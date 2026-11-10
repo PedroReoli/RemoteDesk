@@ -1,0 +1,91 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Entidade unificada de usuário (Padrão Apache Guacamole / RELATORIO-TIME-v2 §10.2)
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         String        @default("OPERATOR") // ADMIN, OPERATOR, CLIENT_VIEWER
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sessions     AccessSession[]
+
+  @@map("users")
+}
+
+// Empresa cliente da Domus com contrato ativo
+model ClientCompany {
+  id           String        @id @default(uuid())
+  cnpj         String        @unique
+  corporateName String
+  tradeName    String
+  contractStatus String      @default("ACTIVE") // ACTIVE, SUSPENDED, TRIAL
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  devices      Device[]
+
+  @@map("client_companies")
+}
+
+// Computador ou servidor cadastrado no cliente
+model Device {
+  id              String        @id // 9-digit public identifier
+  clientCompanyId String
+  clientCompany   ClientCompany @relation(fields: [clientCompanyId], references: [id])
+  hostname        String
+  osName          String
+  osVersion       String
+  publicKeyEd25519 String       // Chave pública para autenticação do peer (Padrão RustDesk Server)
+  
+  // Configurações de streaming tipadas (Proibido EAV - RELATORIO-TIME-v2 §10.4)
+  targetFps       Int           @default(30)
+  codec           String        @default("h264")
+  scaleFilter     String        @default("bilinear")
+  
+  isOnline        Boolean       @default(false)
+  lastSeenAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  sessions        AccessSession[]
+
+  @@map("devices")
+}
+
+// Sessão de suporte remoto - Estado Corrente (RELATORIO-TIME-v2 §10.4)
+model AccessSession {
+  id           String         @id @default(uuid())
+  deviceId     String
+  device       Device         @relation(fields: [deviceId], references: [id])
+  operatorId   String
+  operator     User           @relation(fields: [operatorId], references: [id])
+  status       String         @default("ACTIVE") // CONNECTING, ACTIVE, ENDED, REJECTED
+  ipOrigin     String
+  ipTarget     String
+  startedAt    DateTime       @default(now())
+  endedAt      DateTime?
+  events       SessionEvent[]
+
+  @@map("access_sessions")
+}
+
+// Tabela Append-Only de Eventos da Sessão (Registra reconexões e incidentes - RELATORIO-TIME-v2 §10.4)
+model SessionEvent {
+  id         String        @id @default(uuid())
+  sessionId  String
+  session    AccessSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  eventType  String        // CONNECTED, RECONNECTED, PACKET_LOSS, CONSENT_DENIED, TERMINATED
+  details    Json?
+  createdAt  DateTime      @default(now())
+
+  @@index([sessionId, createdAt])
+  @@map("session_events")
+}

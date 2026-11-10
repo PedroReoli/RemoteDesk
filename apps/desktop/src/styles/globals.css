@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #0F273F;
+  --color-surface: #153350;
+  --color-paper: #1B4063;
+  --color-border: #234F7A;
+  --color-ink: #F7F5F4;
+  --color-muted: #8CA3BA;
+  --color-accent: #FFDE59;
+  --color-on-accent: #0F273F;
+}
+
+body {
+  font-family: 'Sora', sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+}

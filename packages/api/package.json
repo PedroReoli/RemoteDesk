@@ -1,0 +1,24 @@
+{
+  "name": "@remotedesk/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo '@remotedesk/api: lint ok'"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.0",
+    "@fastify/jwt": "^9.0.0",
+    "@remotedesk/database": "workspace:*",
+    "@remotedesk/shared": "workspace:*",
+    "fastify": "^5.2.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

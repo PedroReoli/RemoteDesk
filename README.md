@@ -1,0 +1,43 @@
+# Domus RemoteDesk — Suporte & Helpdesk Corporativo
+
+Plataforma proprietária de controle e assistência remota a estações de trabalho e servidores, desenvolvida pela **Domus — Sua Solução Digital**.
+
+---
+
+## 🛠️ Stack Tecnológica
+
+* **Desktop:** Tauri 2.0 (Rust) + React 19 + TypeScript + TailwindCSS + Lucide Icons
+* **API de Retaguarda:** Fastify + TypeScript + Zod + JWT
+* **Banco de Dados & ORM:** PostgreSQL + Prisma (Modelagem com histórico de sessões append-only)
+* **Infraestrutura VPS (Hostinger São Paulo):** Docker Compose (`hbbs` sinalização + `hbbr` relay + PostgreSQL)
+
+---
+
+## 🚀 Como Iniciar & Operar
+
+O projeto utiliza um CLI operacional interativo inspirado no padrão da Autocom3:
+
+```bash
+# Instalação das dependências do monorepo (pnpm)
+pnpm install
+
+# Abrir o CLI Operacional unificado
+pnpm ops
+# ou
+npm run ops
+```
+
+### Opções do Menu `pnpm ops`:
+* `[1] DEV AMBIENTE`: Inicia o aplicativo desktop localmente.
+* `[2] BUILDS DO PROJETO`: Gera instalador desktop ou compila a API.
+* `[3] BANCO & BACKUPS`: Dispara backup seguro compactado fora da árvore git.
+* `[4] TESTES AUTOMATIZADOS`: Executa a suíte de testes unitários.
+* `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint e limite máximo de 750 linhas por arquivo.
+* `[6] DEPLOY NA VPS`: Script de atualização atômica na Hostinger com trava de segurança.
+
+---
+
+## 🏛️ Governança & Boas Práticas
+
+* Limite de código: nenhum arquivo de código ultrapassa **750 linhas** (`pnpm check:lines`).
+* Isolamento de segredos: chaves, `.env` e backups são estritamente mantidos fora do controle de versão (ver `THIRD-PARTY-NOTICES.md`).

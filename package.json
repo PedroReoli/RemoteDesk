@@ -1,0 +1,27 @@
+{
+  "name": "domus-remotedesk-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Domus RemoteDesk — Plataforma corporativa de suporte remoto e helpdesk",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "ops": "node scripts/ops.js",
+    "dev:desktop": "pnpm --filter @remotedesk/desktop dev",
+    "dev:api": "pnpm --filter @remotedesk/api dev",
+    "build:desktop": "pnpm --filter @remotedesk/desktop build",
+    "build:api": "pnpm --filter @remotedesk/api build",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "check:lines": "node scripts/quality/check-lines.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
