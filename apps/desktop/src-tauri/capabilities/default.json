@@ -1,9 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-config-schema/schema.json",
   "identifier": "default",
-  "description": "Permissões mínimas necessárias para o Domus RemoteDesk",
+  "description": "Domus RemoteDesk default window permissions",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-emit"
   ]
 }

@@ -6,9 +6,11 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "echo '@remotedesk/shared: lint ok'"
+    "lint": "echo '@remotedesk/shared: lint ok'",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.0"
   }
 }

@@ -7,23 +7,107 @@ import {
   Settings,
   HelpCircle,
   Laptop,
+  X,
+  Radio,
 } from 'lucide-react'
 import type { ConnectionState } from '@remotedesk/shared'
+import { RemoteCanvasViewer } from './components/RemoteCanvasViewer'
+import { useRemoteViewer } from './hooks/useRemoteViewer'
 
 export default function App() {
   const [remoteId, setRemoteId] = useState('')
-  const [connectionStatus] = useState<ConnectionState>('idle')
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionState>('idle')
 
   // Identificador e senha da máquina local (Modo Host)
   const [localId] = useState('849 201 394')
   const [localPassword] = useState('7xK9pL')
 
-  const handleConnect = (e: React.FormEvent) => {
+  const viewer = useRemoteViewer({
+    autoStart: false,
+    onStatusChange: (status) => {
+      if (status === 'connected') setConnectionStatus('connected')
+      else if (status === 'reconnecting') setConnectionStatus('reconnecting')
+      else if (status === 'error') setConnectionStatus('error')
+      else if (status === 'ended') setConnectionStatus('idle')
+    },
+  })
+
+  const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!remoteId.trim()) return
-    alert(`Iniciando conexão segura com a máquina: ${remoteId}`)
+    setConnectionStatus('connecting')
+    await viewer.start()
   }
 
+  const handleDisconnect = async () => {
+    await viewer.stop()
+    setConnectionStatus('idle')
+  }
+
+  // Visualizador Remoto Ativo (quando conectado ou conectando)
+  if (
+    connectionStatus === 'connected' ||
+    connectionStatus === 'connecting' ||
+    connectionStatus === 'reconnecting'
+  ) {
+    return (
+      <div className="flex flex-col h-screen w-screen bg-domus-bg text-domus-ink">
+        {/* Barra de controle da sessão remota */}
+        <header className="flex items-center justify-between px-6 py-3 border-b border-domus-border bg-domus-surface z-10">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-domus-accent flex items-center justify-center font-bold text-domus-on-accent text-lg">
+              D
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm text-domus-ink font-mono">
+                  {remoteId || 'Sessão Remota'}
+                </span>
+                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-domus-paper text-domus-accent font-semibold">
+                  {connectionStatus}
+                </span>
+              </div>
+              <p className="text-xs text-domus-muted">
+                {viewer.fps > 0 ? `${viewer.fps} FPS • Baixa Latência` : 'Sincronizando stream...'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-domus-muted">
+              <Radio className="w-3.5 h-3.5 text-domus-success animate-pulse" />
+              <span>Criptografia Ponta a Ponta</span>
+            </div>
+            <button
+              onClick={handleDisconnect}
+              className="px-3.5 py-1.5 rounded-lg bg-domus-danger/15 hover:bg-domus-danger/25 text-domus-danger border border-domus-danger/30 text-xs font-semibold transition flex items-center gap-1.5"
+            >
+              <X className="w-3.5 h-3.5" />
+              Desconectar
+            </button>
+          </div>
+        </header>
+
+        {/* Área do Visualizador Canvas */}
+        <main className="flex-1 relative overflow-hidden bg-domus-bg">
+          <RemoteCanvasViewer
+            currentFrame={viewer.currentFrame}
+            status={
+              viewer.status === 'idle'
+                ? connectionStatus === 'connecting'
+                  ? 'connecting'
+                  : 'connected'
+                : viewer.status
+            }
+            isReducedQuality={viewer.isReducedQuality}
+            errorMessage={viewer.errorMessage}
+          />
+        </main>
+      </div>
+    )
+  }
+
+  // Painel Launcher Principal
   return (
     <div className="flex flex-col h-screen w-screen bg-domus-bg text-domus-ink">
       {/* Header institucional Domus */}
@@ -117,7 +201,7 @@ export default function App() {
 
               <button
                 type="submit"
-                className="w-full bg-domus-accent hover:bg-yellow-400 text-domus-on-accent font-semibold py-3.5 px-4 rounded-xl transition flex items-center justify-center gap-2 text-sm shadow-md"
+                className="w-full bg-domus-accent hover:bg-domus-accent/90 text-domus-on-accent font-semibold py-3.5 px-4 rounded-xl transition flex items-center justify-center gap-2 text-sm shadow-md"
               >
                 Conectar Agora
                 <ArrowRight className="w-4 h-4" />
