@@ -34,10 +34,11 @@ npm run ops
 * `[4] TESTES AUTOMATIZADOS`: Executa a suíte de testes unitários.
 * `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint e limite máximo de 750 linhas por arquivo.
 * `[6] DEPLOY NA VPS`: Script de atualização atômica na Hostinger com trava de segurança.
+* `[7] LIMPAR CACHES LOCAIS`: Limpa caches e artefatos de build locais (`git clean -fdX`).
 
 ---
 
 ## 🏛️ Governança & Boas Práticas
 
 * Limite de código: nenhum arquivo de código ultrapassa **750 linhas** (`pnpm check:lines`).
-* Isolamento de segredos: chaves, `.env` e backups são estritamente mantidos fora do controle de versão (ver `THIRD-PARTY-NOTICES.md`).
+* Isolamento de segredos: chaves, `.env` e backups são estritamente mantidos fora do controle de versão (ver `docs/02-PADROES-ARQUITETURA.md` e `.gitignore`).
