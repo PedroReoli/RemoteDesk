@@ -2,90 +2,359 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-
 generator client {
   provider = "prisma-client-js"
 }
 
-// Entidade unificada de usuário (Padrão Apache Guacamole / RELATORIO-TIME-v2 §10.2)
+// ---- Enums ----
+enum UserRole {
+  ADMIN
+  OPERATOR
+  CLIENT_VIEWER
+}
+
+enum ContractStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+}
+
+enum DeviceCodec {
+  H264
+  VP8
+  VP9
+  AV1
+}
+
+enum SessionStatus {
+  CONNECTING
+  ACTIVE
+  ENDED
+  REJECTED
+}
+
+enum SessionEventType {
+  CONNECTED
+  RECONNECTED
+  PACKET_LOSS
+  CONSENT_DENIED
+  CONSENT_GRANTED
+  TERMINATED
+  QUALITY_REDUCED
+  QUALITY_RESTORED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum PermissionAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  EXECUTE
+}
+
+enum RecordingStatus {
+  PENDING
+  RECORDING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+// ---- Entidades base ----
+
 model User {
-  id           String        @id @default(uuid())
-  email        String        @unique
+  id           String         @id @default(uuid())
+  email        String         @unique
   name         String
   passwordHash String
-  role         String        @default("OPERATOR") // ADMIN, OPERATOR, CLIENT_VIEWER
-  isActive     Boolean       @default(true)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  role         UserRole       @default(OPERATOR)
+  isActive     Boolean        @default(true)
+  deletedAt    DateTime?      @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(6)
   sessions     AccessSession[]
-
+  ticketsCreated Ticket[]     @relation("TicketCreator")
+  ticketsAssigned Ticket[]    @relation("TicketAssignee")
+  userRoles    UserRoleAssignment[]
+  groupMembers GroupMember[]
+  @@index([role, isActive])
   @@map("users")
 }
 
-// Empresa cliente da Domus com contrato ativo
 model ClientCompany {
-  id           String        @id @default(uuid())
-  cnpj         String        @unique
+  id            String         @id @default(uuid())
+  cnpj          String         @unique
   corporateName String
-  tradeName    String
-  contractStatus String      @default("ACTIVE") // ACTIVE, SUSPENDED, TRIAL
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  devices      Device[]
-
+  tradeName     String
+  contractStatus ContractStatus @default(ACTIVE)
+  slaPolicyId   String?
+  slaPolicy     SlaPolicy?     @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  deletedAt     DateTime?      @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
+  devices       Device[]
+  tickets       Ticket[]
+  @@index([contractStatus])
   @@map("client_companies")
 }
 
-// Computador ou servidor cadastrado no cliente
 model Device {
-  id              String        @id // 9-digit public identifier
+  id              String         @id
   clientCompanyId String
-  clientCompany   ClientCompany @relation(fields: [clientCompanyId], references: [id])
+  clientCompany   ClientCompany  @relation(fields: [clientCompanyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   hostname        String
   osName          String
   osVersion       String
-  publicKeyEd25519 String       // Chave pública para autenticação do peer (Padrão RustDesk Server)
-  
-  // Configurações de streaming tipadas (Proibido EAV - RELATORIO-TIME-v2 §10.4)
-  targetFps       Int           @default(30)
-  codec           String        @default("h264")
-  scaleFilter     String        @default("bilinear")
-  
-  isOnline        Boolean       @default(false)
-  lastSeenAt      DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  publicKeyEd25519 String
+  targetFps       Int            @default(30)
+  codec           DeviceCodec    @default(H264)
+  scaleFilter     String         @default("bilinear")
+  isOnline        Boolean        @default(false)
+  lastSeenAt      DateTime?      @db.Timestamptz(6)
+  deletedAt       DateTime?      @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
   sessions        AccessSession[]
-
+  tickets         Ticket[]
+  @@index([clientCompanyId])
+  @@index([isOnline, lastSeenAt])
   @@map("devices")
 }
 
-// Sessão de suporte remoto - Estado Corrente (RELATORIO-TIME-v2 §10.4)
 model AccessSession {
-  id           String         @id @default(uuid())
-  deviceId     String
-  device       Device         @relation(fields: [deviceId], references: [id])
-  operatorId   String
-  operator     User           @relation(fields: [operatorId], references: [id])
-  status       String         @default("ACTIVE") // CONNECTING, ACTIVE, ENDED, REJECTED
-  ipOrigin     String
-  ipTarget     String
-  startedAt    DateTime       @default(now())
-  endedAt      DateTime?
-  events       SessionEvent[]
-
+  id               String         @id @default(uuid())
+  deviceId         String
+  device           Device         @relation(fields: [deviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  operatorId       String
+  operator         User           @relation(fields: [operatorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ticketId         String?
+  ticket           Ticket?        @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  status           SessionStatus  @default(CONNECTING)
+  ipOrigin         String
+  ipTarget         String
+  consentGrantedAt DateTime?      @db.Timestamptz(6)
+  consentBy        String?
+  startedAt        DateTime       @default(now()) @db.Timestamptz(6)
+  endedAt          DateTime?      @db.Timestamptz(6)
+  maxDurationSec   Int?
+  idleTimeoutSec   Int?
+  slaDeadline      DateTime?      @db.Timestamptz(6)
+  bytesSent        BigInt         @default(0)
+  bytesReceived    BigInt         @default(0)
+  avgFps           Float?
+  events           SessionEvent[]
+  recordings       Recording[]
+  consents         ConsentRecord[]
+  @@index([deviceId, startedAt])
+  @@index([operatorId, startedAt])
+  @@index([status, startedAt])
+  @@index([ticketId])
   @@map("access_sessions")
 }
 
-// Tabela Append-Only de Eventos da Sessão (Registra reconexões e incidentes - RELATORIO-TIME-v2 §10.4)
 model SessionEvent {
+  id         String            @id @default(uuid())
+  sessionId  String
+  session    AccessSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  eventType  SessionEventType
+  actorId    String?
+  ip         String?
+  userAgent  String?
+  correlationId String?
+  previousState String?
+  newState   String?
+  details    Json?
+  createdAt  DateTime          @default(now()) @db.Timestamptz(6)
+  @@index([sessionId, createdAt])
+  @@map("session_events")
+}
+
+// ---- Helpdesk: Ticket ----
+
+model Ticket {
+  id            String         @id @default(uuid())
+  number        Int            @unique @default(autoincrement())
+  title         String
+  description   String
+  status        TicketStatus   @default(OPEN)
+  priority      TicketPriority @default(MEDIUM)
+  clientCompanyId String
+  clientCompany ClientCompany  @relation(fields: [clientCompanyId], references: [id], onDelete: Restrict)
+  deviceId      String?
+  device        Device?        @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  creatorId     String
+  creator       User           @relation("TicketCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  assigneeId    String?
+  assignee      User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  slaPolicyId   String?
+  slaPolicy     SlaPolicy?     @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  slaDeadline   DateTime?      @db.Timestamptz(6)
+  resolvedAt    DateTime?      @db.Timestamptz(6)
+  closedAt      DateTime?      @db.Timestamptz(6)
+  deletedAt     DateTime?      @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
+  comments      TicketComment[]
+  attachments   Attachment[]
+  sessions      AccessSession[]
+  @@index([status, priority])
+  @@index([clientCompanyId, createdAt])
+  @@index([assigneeId, status])
+  @@map("tickets")
+}
+
+model TicketComment {
+  id        String   @id @default(uuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  body      String
+  isInternal Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  @@index([ticketId, createdAt])
+  @@map("ticket_comments")
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  ticketId   String?
+  ticket     Ticket?  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sessionId  String?
+  session    AccessSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  filename   String
+  mimeType   String
+  sizeBytes  BigInt
+  storageKey String
+  checksum   String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  @@index([ticketId])
+  @@index([sessionId])
+  @@map("attachments")
+}
+
+// ---- RBAC ----
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(6)
+  permissions RolePermission[]
+  users       UserRoleAssignment[]
+  @@map("roles")
+}
+
+model Permission {
+  id        String           @id @default(uuid())
+  resource  String
+  action    PermissionAction
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+  roles     RolePermission[]
+  @@unique([resource, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRoleAssignment {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@id([userId, roleId])
+  @@map("user_role_assignments")
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+  members     GroupMember[]
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([groupId, userId])
+  @@map("group_members")
+}
+
+// ---- SLA ----
+
+model SlaPolicy {
+  id             String          @id @default(uuid())
+  name           String          @unique
+  description    String?
+  firstResponseMin Int
+  resolutionMin  Int
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
+  companies      ClientCompany[]
+  tickets        Ticket[]
+  @@map("sla_policies")
+}
+
+// ---- Recording ----
+
+model Recording {
+  id          String          @id @default(uuid())
+  sessionId   String
+  session     AccessSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  status      RecordingStatus @default(PENDING)
+  storageKey  String?
+  durationSec Int?
+  sizeBytes   BigInt?
+  checksum    String?
+  startedAt   DateTime?       @db.Timestamptz(6)
+  endedAt     DateTime?       @db.Timestamptz(6)
+  expiresAt   DateTime?       @db.Timestamptz(6)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(6)
+  @@index([sessionId, status])
+  @@map("recordings")
+}
+
+// ---- Consentimento (LGPD) ----
+
+model ConsentRecord {
   id         String        @id @default(uuid())
   sessionId  String
   session    AccessSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  eventType  String        // CONNECTED, RECONNECTED, PACKET_LOSS, CONSENT_DENIED, TERMINATED
-  details    Json?
-  createdAt  DateTime      @default(now())
-
-  @@index([sessionId, createdAt])
-  @@map("session_events")
+  grantedBy  String
+  grantedAt  DateTime      @default(now()) @db.Timestamptz(6)
+  ip         String?
+  userAgent  String?
+  scope      String
+  revokedAt  DateTime?     @db.Timestamptz(6)
+  @@index([sessionId])
+  @@map("consent_records")
 }
