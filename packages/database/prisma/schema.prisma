@@ -160,6 +160,7 @@ model AccessSession {
   events           SessionEvent[]
   recordings       Recording[]
   consents         ConsentRecord[]
+  attachments      Attachment[]
   @@index([deviceId, startedAt])
   @@index([operatorId, startedAt])
   @@index([status, startedAt])
@@ -357,4 +358,21 @@ model ConsentRecord {
   revokedAt  DateTime?     @db.Timestamptz(6)
   @@index([sessionId])
   @@map("consent_records")
+}
+
+// ---- AiAction (audit de ações de IA) ----
+model AiAction {
+  id           String   @id @default(uuid())
+  actor        String   @default("ai")
+  action       String
+  target       String?
+  payload      Json?
+  ip           String?
+  userAgent    String?
+  correlationId String?
+  status       String   @default("ok")
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  @@index([actor, createdAt])
+  @@index([action])
+  @@map("ai_actions")
 }
