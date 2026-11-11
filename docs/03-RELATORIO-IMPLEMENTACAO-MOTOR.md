@@ -57,7 +57,7 @@ flowchart TD
 | **Checagem de Tipagem** | Zero erros de tsc | 0 erros em todos os 4 workspaces | ✅ **LIMPO** |
 | **Compilação do Executável** | Build nativo do Windows | `domus_remotedesk.exe` compilado | ✅ **SUCESSO** |
 | **Build Frontend** | Bundle de produção Vite | Concluído em 4.71 segundos | ✅ **SUCESSO** |
-| **Teto de Linhas por Arquivo** | Máximo de 750 linhas | 35 arquivos de código-fonte (.ts/.tsx/.rs), maior com 416 linhas | ✅ **100% CONFORME** |
+| **Teto de Linhas por Arquivo** | Máximo de 750 linhas | 35 arquivos de código-fonte (.ts/.tsx/.rs — ver `pnpm count:sources`), maior com 416 linhas | ✅ **100% CONFORME** |
 | **Isolamento de Segredos** | Zero credenciais no Git | 0 segredos; backups em `~/.domus_backups/` | ✅ **SEGURO** |
 | **Isolamento de VPS** | Sem deploy não autorizado | 0 ações de deploy disparadas | ✅ **CONFORME** |
 
