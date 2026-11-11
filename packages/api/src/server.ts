@@ -3,6 +3,7 @@ import cors from '@fastify/cors'
 import type { PrismaClient } from '@remotedesk/database'
 import { deviceRoutes } from './routes/devices.js'
 import { sessionRoutes } from './routes/sessions.js'
+import { idempotencyPlugin } from './plugins/idempotency.js'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -24,7 +25,19 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     reply.header('x-request-id', id)
   })
 
-  server.register(cors, { origin: true })
+  server.register(cors, { origin: process.env.CORS_ORIGIN || false, credentials: true })
+
+  // Idempotency-Key (in-memory store)
+  server.register(idempotencyPlugin)
+
+  // Security headers (Helmet-equivalent)
+  server.addHook('onSend', async (_req, reply) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('x-frame-options', 'DENY')
+    reply.header('referrer-policy', 'no-referrer')
+    reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains')
+    reply.header('content-security-policy', "default-src 'self'")
+  })
 
   // Rate limiting (in-memory, simple)
   const buckets = new Map<string, { count: number; reset: number }>()

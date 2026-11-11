@@ -12,7 +12,10 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",
+    "@fastify/helmet": "^13.2.0",
     "@fastify/jwt": "^9.0.0",
+    "@fastify/swagger": "^9.9.3",
+    "@fastify/swagger-ui": "^6.1.3",
     "@remotedesk/database": "workspace:*",
     "@remotedesk/shared": "workspace:*",
     "fastify": "^5.2.0",
