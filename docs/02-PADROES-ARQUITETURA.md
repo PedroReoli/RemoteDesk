@@ -40,6 +40,10 @@ A interface do aplicativo desktop utiliza **TailwindCSS** estruturado com **Desi
 * Texto Secundário (`--color-muted`): `#8CA3BA`
 * Destaque Comercial (`--color-accent`): `#FFDE59` (Ouro Domus)
 * Texto sobre Destaque (`--color-on-accent`): `#0F273F`
+* Estado de Sucesso (`--color-success`): `#10B981`
+* Estado de Aviso (`--color-warning`): `#F59E0B`
+* Estado de Erro (`--color-danger`): `#EF4444`
+* Estado Informativo (`--color-info`): `#3B82F6`
 
 > ⚠️ **Regra:** Cores hexadecimais soltas no código de componentes são terminantemente proibidas. Use classes utilitárias baseadas nos tokens (ex: `bg-domus-surface`, `text-domus-accent`).
 
