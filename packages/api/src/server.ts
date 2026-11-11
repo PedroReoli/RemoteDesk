@@ -8,10 +8,6 @@ export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
 }
 
-/**
- * Server factory creating and configuring the Fastify instance
- * with CORS, health checks, route plugins, and standardized error handling.
- */
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const { prisma, ...fastifyOptions } = options
   const server = Fastify({
@@ -21,34 +17,67 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     ...fastifyOptions,
   })
 
-  // Fastify CORS plugin
-  server.register(cors, {
-    origin: true,
+  // Correlation id
+  server.addHook('onRequest', async (request, reply) => {
+    const id = (request.headers['x-request-id'] as string) || request.id
+    request.headers['x-request-id'] = id
+    reply.header('x-request-id', id)
   })
 
-  // Rota de Healthcheck para a VPS e CLI Ops (PROJECT.md)
-  server.get('/health', async () => {
-    return {
-      status: 'ok',
-      service: 'domus-remotedesk-api',
-      timestamp: new Date().toISOString(),
-      version: '0.1.0',
+  server.register(cors, { origin: true })
+
+  // Rate limiting (in-memory, simple)
+  const buckets = new Map<string, { count: number; reset: number }>()
+  server.addHook('onRequest', async (request, reply) => {
+    const key = request.ip
+    const now = Date.now()
+    const windowMs = 60_000
+    const limit = 120
+    let b = buckets.get(key)
+    if (!b || b.reset < now) {
+      b = { count: 0, reset: now + windowMs }
+      buckets.set(key, b)
+    }
+    b.count++
+    if (b.count > limit) {
+      return reply.status(429).send({
+        type: 'https://remotedesk/errors/rate-limited',
+        title: 'Too Many Requests',
+        status: 429,
+        code: 'RATE_LIMITED',
+        requestId: request.id,
+      })
     }
   })
 
-  // Machine Catalog and Session Audit route plugins
-  server.register(deviceRoutes, { prisma })
-  server.register(sessionRoutes, { prisma })
+  // Health checks
+  server.get('/healthz', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  server.get('/readyz', async (request, reply) => {
+    try {
+      if (prisma) await prisma.$queryRaw`SELECT 1`
+      return { status: 'ready' }
+    } catch {
+      return reply.status(503).send({ status: 'not-ready' })
+    }
+  })
+  // backward compat
+  server.get('/health', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
 
-  // Standardized error handler
-  server.setErrorHandler((error, _request, reply) => {
+  // Versioned routes only (tests updated to /api/v1)
+  server.register(deviceRoutes, { prisma, prefix: '/api/v1/devices' })
+  server.register(sessionRoutes, { prisma, prefix: '/api/v1/sessions' })
+
+  server.setErrorHandler((error, request, reply) => {
     server.log.error(error)
-    const err = error as { statusCode?: number; message?: string }
+    const err = error as { statusCode?: number; message?: string; code?: string }
     const statusCode = err.statusCode || 500
     const message = err.message || 'Internal Server Error'
     return reply.status(statusCode).send({
-      error: message,
-      statusCode,
+      type: `https://remotedesk/errors/${statusCode}`,
+      title: message,
+      status: statusCode,
+      code: err.code || 'INTERNAL_ERROR',
+      requestId: request.id,
     })
   })
 
@@ -56,11 +85,9 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 }
 
 const server = buildServer()
-
 export { server }
 export default server
 
-// Start server when executed directly (not in test runners)
 const isDirectRun =
   !process.env.VITEST &&
   process.env.NODE_ENV !== 'test' &&

@@ -13,9 +13,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   const db = opts.prisma ?? defaultPrisma
 
   const isPrefixed = Boolean(fastify.prefix && fastify.prefix !== '')
-  const rootPath = isPrefixed ? '/' : '/devices'
-  const idPath = isPrefixed ? '/:id' : '/devices/:id'
-  const heartbeatPath = isPrefixed ? '/:id/heartbeat' : '/devices/:id/heartbeat'
+  const rootPath = '/'
+  const idPath = '/:id'
+  const heartbeatPath = '/:id/heartbeat'
 
   // GET /devices: Query machines with tenant filtering (clientCompanyId) and online presence (isOnline)
   fastify.get(rootPath, async (request, reply) => {

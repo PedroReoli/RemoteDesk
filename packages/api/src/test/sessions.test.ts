@@ -15,7 +15,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
     // Enroll target device for session tests
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: testDeviceId,
         clientCompanyId: 'comp-domus-1',
@@ -37,7 +37,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
 
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload,
     })
 
@@ -53,7 +53,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
     // Verify initial CONNECTED audit event was automatically recorded
     const auditResp = await app.inject({
       method: 'GET',
-      url: `/sessions/${session.id}/audit`,
+      url: `/api/v1/sessions/${session.id}/audit`,
     })
     expect(auditResp.statusCode).toBe(200)
     const audit = JSON.parse(auditResp.body)
@@ -65,7 +65,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
     // Initialize session
     const startResp = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId: testDeviceId,
         operatorId: 'operator-1',
@@ -88,7 +88,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
 
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions/audit',
+      url: '/api/v1/sessions/audit',
       payload: auditEvent,
     })
 
@@ -103,7 +103,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
     // Initialize session
     const startResp = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId: testDeviceId,
         operatorId: 'operator-1',
@@ -115,7 +115,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
 
     const endResp = await app.inject({
       method: 'PATCH',
-      url: `/sessions/${session.id}/end`,
+      url: `/api/v1/sessions/${session.id}/end`,
       payload: { reason: 'Chamado concluído pelo operador' },
     })
 
@@ -127,7 +127,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
     // Verify TERMINATED event was recorded
     const auditResp = await app.inject({
       method: 'GET',
-      url: `/sessions/${session.id}/audit`,
+      url: `/api/v1/sessions/${session.id}/audit`,
     })
     const audit = JSON.parse(auditResp.body)
     const lastEvent = audit.events[audit.events.length - 1]
@@ -137,7 +137,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
   it('[T1.4] GET /sessions/:id/audit returns complete session record with events array', async () => {
     const startResp = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId: testDeviceId,
         operatorId: 'operator-1',
@@ -149,7 +149,7 @@ describe('Session Lifecycle & Structured Audit API — Feature Coverage (Tier 1)
 
     const auditResp = await app.inject({
       method: 'GET',
-      url: `/sessions/${session.id}/audit`,
+      url: `/api/v1/sessions/${session.id}/audit`,
     })
 
     expect(auditResp.statusCode).toBe(200)
@@ -171,7 +171,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
   it('[T2.1] POST /sessions returns 400 Bad Request when parameters are missing', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: { deviceId: '123' }, // missing operatorId, ipOrigin, ipTarget
     })
 
@@ -183,7 +183,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
   it('[T2.2] POST /sessions returns 404 Not Found when target device does not exist', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId: '000 000 000',
         operatorId: 'op-1',
@@ -200,7 +200,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
   it('[T2.3] POST /sessions/audit returns 404 Not Found for non-existent session', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions/audit',
+      url: '/api/v1/sessions/audit',
       payload: {
         sessionId: 'sess-non-existent',
         deviceId: '849 201 394',
@@ -219,7 +219,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
   it('[T2.4] POST /sessions/audit returns 400 Bad Request when audit fields are missing', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/sessions/audit',
+      url: '/api/v1/sessions/audit',
       payload: {
         sessionId: 'sess-1',
         // missing eventType, deviceId, operatorId, ipOrigin, ipTarget
@@ -235,7 +235,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
     // Enroll device and session
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '111 222 333',
         clientCompanyId: 'comp-1',
@@ -248,7 +248,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
 
     const startResp = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId: '111 222 333',
         operatorId: 'op-1',
@@ -259,10 +259,10 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
     const session = JSON.parse(startResp.body)
 
     // First end succeeds
-    await app.inject({ method: 'PATCH', url: `/sessions/${session.id}/end` })
+    await app.inject({ method: 'PATCH', url: `/api/v1/sessions/${session.id}/end` })
 
     // Second end returns 400 Bad Request
-    const secondEnd = await app.inject({ method: 'PATCH', url: `/sessions/${session.id}/end` })
+    const secondEnd = await app.inject({ method: 'PATCH', url: `/api/v1/sessions/${session.id}/end` })
     expect(secondEnd.statusCode).toBe(400)
     const json = JSON.parse(secondEnd.body)
     expect(json.error).toContain('already ended')
@@ -271,7 +271,7 @@ describe('Session Lifecycle & Structured Audit API — Boundary & Error Handling
   it('[T2.6] GET /sessions/:id/audit returns 404 Not Found for non-existent session', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/sessions/sess-missing/audit',
+      url: '/api/v1/sessions/sess-missing/audit',
     })
 
     expect(response.statusCode).toBe(404)
@@ -289,7 +289,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
 
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: deviceId,
         clientCompanyId: 'comp-domus',
@@ -305,7 +305,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
     // Step 1: Operator initiates session
     const startResp = await app.inject({
       method: 'POST',
-      url: '/sessions',
+      url: '/api/v1/sessions',
       payload: {
         deviceId,
         operatorId: 'tecnico-lucas',
@@ -319,7 +319,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
     // Step 2: Network fluctuation emits PACKET_LOSS audit event
     await app.inject({
       method: 'POST',
-      url: '/sessions/audit',
+      url: '/api/v1/sessions/audit',
       payload: {
         sessionId: session.id,
         deviceId,
@@ -335,7 +335,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
     // Step 3: Connection recovers and emits RECONNECTED audit event
     await app.inject({
       method: 'POST',
-      url: '/sessions/audit',
+      url: '/api/v1/sessions/audit',
       payload: {
         sessionId: session.id,
         deviceId,
@@ -351,7 +351,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
     // Step 4: Operator finishes remote assistance and closes session
     const endResp = await app.inject({
       method: 'PATCH',
-      url: `/sessions/${session.id}/end`,
+      url: `/api/v1/sessions/${session.id}/end`,
       payload: { reason: 'Suporte finalizado com sucesso' },
     })
     expect(endResp.statusCode).toBe(200)
@@ -359,7 +359,7 @@ describe('Session Structured Audit Trail & Chronology (Tier 3 & Tier 4)', () => 
     // Step 5: LGPD / Forensic compliance check: Fetch full immutable audit ledger
     const auditResp = await app.inject({
       method: 'GET',
-      url: `/sessions/${session.id}/audit`,
+      url: `/api/v1/sessions/${session.id}/audit`,
     })
     expect(auditResp.statusCode).toBe(200)
     const auditData = JSON.parse(auditResp.body)

@@ -14,10 +14,10 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (fa
   const db = opts.prisma ?? defaultPrisma
 
   const isPrefixed = Boolean(fastify.prefix && fastify.prefix !== '')
-  const rootPath = isPrefixed ? '/' : '/sessions'
-  const auditPath = isPrefixed ? '/audit' : '/sessions/audit'
-  const endPath = isPrefixed ? '/:id/end' : '/sessions/:id/end'
-  const getAuditPath = isPrefixed ? '/:id/audit' : '/sessions/:id/audit'
+  const rootPath = '/'
+  const auditPath = '/audit'
+  const endPath = '/:id/end'
+  const getAuditPath = '/:id/audit'
 
   // POST /sessions: Initialize authorized access session
   fastify.post(rootPath, async (request, reply) => {

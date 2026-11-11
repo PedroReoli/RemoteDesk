@@ -15,7 +15,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
   it('[T1.1] GET /health returns 200 OK with service identifier and timestamp', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/health',
+      url: '/healthz',
     })
 
     expect(response.statusCode).toBe(200)
@@ -42,7 +42,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload,
     })
 
@@ -58,7 +58,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     // Enroll device
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '123 456 789',
         clientCompanyId: 'comp-1',
@@ -71,7 +71,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
     const response = await app.inject({
       method: 'GET',
-      url: '/devices/123 456 789',
+      url: '/api/v1/devices/123 456 789',
     })
 
     expect(response.statusCode).toBe(200)
@@ -84,7 +84,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     // Enroll device
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '321 654 987',
         clientCompanyId: 'comp-1',
@@ -97,7 +97,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
     const heartbeatResp = await app.inject({
       method: 'POST',
-      url: '/devices/321 654 987/heartbeat',
+      url: '/api/v1/devices/321 654 987/heartbeat',
     })
 
     expect(heartbeatResp.statusCode).toBe(200)
@@ -108,7 +108,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     // Verify online state updated in catalog
     const getResp = await app.inject({
       method: 'GET',
-      url: '/devices/321 654 987',
+      url: '/api/v1/devices/321 654 987',
     })
     const device = JSON.parse(getResp.body)
     expect(device.isOnline).toBe(true)
@@ -132,7 +132,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: invalidPayload,
     })
 
@@ -153,7 +153,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload,
     })
 
@@ -175,7 +175,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
     // First registration succeeds
     const resp1 = await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload,
     })
     expect(resp1.statusCode).toBe(201)
@@ -183,7 +183,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
     // Second registration with same ID fails with 409 Conflict
     const resp2 = await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: { ...payload, hostname: 'DESKTOP-DUPLICATE' },
     })
     expect(resp2.statusCode).toBe(409)
@@ -194,7 +194,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
   it('[T2.4] GET /devices/:id returns 404 Not Found for non-existent machine ID', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/devices/999 999 999',
+      url: '/api/v1/devices/999 999 999',
     })
 
     expect(response.statusCode).toBe(404)
@@ -205,7 +205,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
   it('[T2.5] POST /devices/:id/heartbeat returns 404 Not Found for non-existent machine ID', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/devices/999 999 999/heartbeat',
+      url: '/api/v1/devices/999 999 999/heartbeat',
     })
 
     expect(response.statusCode).toBe(404)
@@ -225,7 +225,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     // Populate multiple machines across 2 companies
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '111 222 333',
         clientCompanyId: 'company-alpha',
@@ -238,7 +238,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '111 222 444',
         clientCompanyId: 'company-alpha',
@@ -251,7 +251,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
     await app.inject({
       method: 'POST',
-      url: '/devices',
+      url: '/api/v1/devices',
       payload: {
         id: '888 777 666',
         clientCompanyId: 'company-beta',
@@ -265,14 +265,14 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     // Set ALPHA-PC-1 online via heartbeat
     await app.inject({
       method: 'POST',
-      url: '/devices/111 222 333/heartbeat',
+      url: '/api/v1/devices/111 222 333/heartbeat',
     })
   })
 
   it('[T3.1] filters machines strictly by clientCompanyId (Multi-Tenant Isolation)', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/devices?clientCompanyId=company-alpha',
+      url: '/api/v1/devices?clientCompanyId=company-alpha',
     })
 
     expect(response.statusCode).toBe(200)
@@ -285,7 +285,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
   it('[T3.2] filters machines strictly by isOnline presence status', async () => {
     const onlineResp = await app.inject({
       method: 'GET',
-      url: '/devices?isOnline=true',
+      url: '/api/v1/devices?isOnline=true',
     })
 
     expect(onlineResp.statusCode).toBe(200)
@@ -295,7 +295,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
     const offlineResp = await app.inject({
       method: 'GET',
-      url: '/devices?isOnline=false',
+      url: '/api/v1/devices?isOnline=false',
     })
 
     expect(offlineResp.statusCode).toBe(200)
