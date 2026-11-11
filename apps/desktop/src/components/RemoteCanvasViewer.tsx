@@ -14,7 +14,7 @@ import {
 } from '../services/tauriIpc'
 
 // Domus Dark Petroleum institutional background color for 2D Canvas fallback
-const DOMUS_BG_COLOR = '#0F273F'
+const DOMUS_BG_COLOR = (typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim() : '') || '#0F273F'
 
 export interface FrameData {
   display_id: number

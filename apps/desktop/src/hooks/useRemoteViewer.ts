@@ -167,12 +167,12 @@ export function useRemoteViewer(
           bitmap.close()
         } catch {
           // Fallback se atob/decode falhar em testes
-          ctx.fillStyle = '#0F273F'
+          ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim() || '#0F273F'
           ctx.fillRect(0, 0, canvas.width, canvas.height)
         }
       } else {
         // Fallback em ambiente de teste ou payload stub
-        ctx.fillStyle = '#0F273F'
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim() || '#0F273F'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
       }
 
