@@ -7,6 +7,8 @@
 
 import React, { useEffect, useRef, useState, useTransition } from 'react'
 import { calculateCoordinateMapping } from '../hooks/useCoordinateMapper'
+import { normalizeWheelDelta, createWheelAccumulator, type WheelAccumulator } from '../hooks/useWheelAccumulator'
+import { createFpsHarness, type FpsHarness, type FpsSample } from '../hooks/useFpsHarness'
 import {
   injectMouse,
   injectKeyboard,
@@ -57,6 +59,10 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [, startTransition] = useTransition()
   const [renderedFrameCount, setRenderedFrameCount] = useState<number>(0)
+  const [fpsSample, setFpsSample] = useState<FpsSample | null>(null)
+  const wheelAccRef = useRef<WheelAccumulator | null>(null)
+  const fpsRef = useRef<FpsHarness | null>(null)
+  if (!fpsRef.current) fpsRef.current = createFpsHarness()
 
   // Renderizar o frame atual no canvas
   useEffect(() => {
@@ -101,6 +107,15 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
     startTransition(() => {
       setRenderedFrameCount((prev) => prev + 1)
     })
+    // Registra timestamp real do frame para o harness de FPS (avg/p95/jank).
+    fpsRef.current?.record(
+      typeof performance !== 'undefined' ? performance.now() : Date.now()
+    )
+    const snapshot = fpsRef.current?.snapshot() ?? null
+    // Atualiza o monitor a cada 30 frames para não re-renderizar por frame.
+    if (snapshot && (snapshot.frames % 30 === 0 || snapshot.frames < 5)) {
+      setFpsSample(snapshot)
+    }
   }, [currentFrame])
 
   // Helper para obter mapeamento de coordenadas do canvas
@@ -203,7 +218,25 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
     }
   }
 
-  // Rolagem de Scroll do Mouse
+  // Rolagem de Scroll do Mouse — delta normalizado (deltaMode) + acumulador
+  // com flush por janela de 100ms para coalescer trackpads de alta frequência.
+  const dispatchScroll = (
+    xNorm: number,
+    yNorm: number,
+    acc: { deltaX: number; deltaY: number; events: number }
+  ) => {
+    onMouseEvent?.({ kind: 'scroll', xNorm, yNorm })
+    if (enableIpcDispatch) {
+      injectMouse({
+        kind: 'scroll',
+        x_norm: xNorm,
+        y_norm: yNorm,
+        delta_x: acc.deltaX,
+        delta_y: acc.deltaY,
+      }).catch(() => {})
+    }
+  }
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current) return
     const canvas = canvasRef.current
@@ -222,16 +255,18 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       remoteWidth,
       remoteHeight,
     })
+    if (!mapping.insideViewport) return
 
-    if (enableIpcDispatch && mapping.insideViewport) {
-      injectMouse({
-        kind: 'scroll',
-        x_norm: mapping.xNorm,
-        y_norm: mapping.yNorm,
-        delta_x: e.deltaX,
-        delta_y: e.deltaY,
-      }).catch(() => {})
+    const norm = normalizeWheelDelta(
+      { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode },
+      typeof window !== 'undefined' ? window.innerHeight : 800
+    )
+    if (!wheelAccRef.current) {
+      wheelAccRef.current = createWheelAccumulator((acc) => {
+        dispatchScroll(mapping.xNorm, mapping.yNorm, acc)
+      })
     }
+    wheelAccRef.current.push(norm.deltaX, norm.deltaY)
   }
 
   // Prevenir menu de contexto local no clique com botão direito
@@ -282,13 +317,16 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       aria-label="Transmissão Remota de Tela"
       className={`relative flex items-center justify-center w-full h-full bg-domus-bg overflow-hidden select-none ${className}`}
     >
-      {/* Live accessibility announcements */}
+      {/* Live accessibility announcements — cobre todos os 6 ViewerStates (idle incluído) */}
       <div
         role="status"
         aria-live="polite"
         className="sr-only"
         data-testid="a11y-status-announcer"
+        data-viewer-state={status}
       >
+        {status === 'idle' && 'Aguardando início da transmissão remota.'}
+        {status === 'connecting' && 'Conectando ao agente remoto...'}
         {status === 'connected' && 'Transmissão remota conectada.'}
         {status === 'reconnecting' && 'Conexão instável. Reconectando ao agente remoto...'}
         {status === 'error' && `Erro na transmissão: ${errorMessage || 'Falha de conexão'}`}
@@ -312,11 +350,26 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
         className="max-w-full max-h-full object-contain cursor-crosshair shadow-2xl focus:outline-none"
       />
 
+      {/* FPS monitor — médias reais de frames recebidos, sem medição inventada */}
+      {fpsSample && status === 'connected' && (
+        <div
+          role="status"
+          aria-label="Métricas de quadros por segundo"
+          data-testid="fps-monitor"
+          data-avg-fps={fpsSample.avgFps.toFixed(1)}
+          data-p95-ms={fpsSample.p95IntervalMs.toFixed(1)}
+          data-jank-rate={fpsSample.jankRate.toFixed(3)}
+          className="absolute bottom-2 right-2 rounded-md bg-domus-surface/90 px-2 py-1 font-mono text-[10px] text-domus-muted"
+        >
+          {fpsSample.avgFps.toFixed(1)} fps · p95 {fpsSample.p95IntervalMs.toFixed(1)}ms · jank {(fpsSample.jankRate * 100).toFixed(1)}%
+        </div>
+      )}
+
       {/* Visual Status Overlays */}
       {status === 'reconnecting' && (
         <div
           data-testid="status-reconnecting"
-          className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-md bg-domus-surface border border-domus-border text-domus-accent shadow-lg animate-pulse"
+          className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-md bg-domus-surface border border-domus-border text-domus-accent shadow-lg motion-safe:animate-pulse motion-reduce:animate-none"
         >
           <span className="w-2.5 h-2.5 rounded-full bg-domus-accent" />
           <span className="text-xs font-semibold tracking-wide">Reconectando...</span>

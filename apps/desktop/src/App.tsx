@@ -11,7 +11,7 @@ import {
   Radio,
 } from 'lucide-react'
 import type { ConnectionState } from '@remotedesk/shared'
-import { RemoteCanvasViewer } from './components/RemoteCanvasViewer'
+import { ComputerUsePanel } from './components/computerUse'
 import { useRemoteViewer } from './hooks/useRemoteViewer'
 
 export default function App() {
@@ -75,7 +75,7 @@ export default function App() {
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs text-domus-muted">
-              <Radio className="w-3.5 h-3.5 text-domus-success animate-pulse" />
+              <Radio className="w-3.5 h-3.5 text-domus-success motion-safe:animate-pulse motion-reduce:animate-none" />
               <span>Criptografia Ponta a Ponta</span>
             </div>
             <button
@@ -88,9 +88,10 @@ export default function App() {
           </div>
         </header>
 
-        {/* Área do Visualizador Canvas */}
-        <main className="flex-1 relative overflow-hidden bg-domus-bg">
-          <RemoteCanvasViewer
+        {/* Área do Computer-Use (viewport + MCP bridge + ações IA) */}
+        <main data-testid="app-computer-use" className="flex-1 relative overflow-hidden bg-domus-bg">
+          <ComputerUsePanel
+            deviceId={remoteId}
             currentFrame={viewer.currentFrame}
             status={
               viewer.status === 'idle'
@@ -129,7 +130,7 @@ export default function App() {
 
         <div className="flex items-center gap-4 text-xs text-domus-muted">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-domus-success animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-domus-success motion-safe:animate-pulse motion-reduce:animate-none" />
             <span className="text-domus-ink font-medium">VPS Brasil Online</span>
           </div>
           <button className="p-2 rounded-lg hover:bg-domus-paper text-domus-muted hover:text-domus-ink transition">

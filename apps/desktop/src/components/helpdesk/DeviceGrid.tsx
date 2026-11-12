@@ -31,7 +31,7 @@ export function DeviceGrid({
   const online = devices.filter((d) => d.online).length
 
   return (
-    <section aria-label="Dispositivos" className="bg-domus-surface border border-domus-border rounded-2xl p-4">
+    <section aria-label="Dispositivos" data-testid="device-grid" className="bg-domus-surface border border-domus-border rounded-2xl p-4">
       <header className="flex flex-wrap items-center gap-3 mb-4">
         <h2 className="font-bold text-sm text-domus-ink">Dispositivos</h2>
         <span role="status" className="text-[11px] px-2 py-0.5 rounded-full bg-domus-success/15 text-domus-success border border-domus-success/30 font-semibold">
@@ -53,7 +53,7 @@ export function DeviceGrid({
             <li key={d.id}>
               <article className="bg-domus-paper border border-domus-border rounded-xl p-4 hover:border-domus-accent/50 transition group">
                 <div className="flex items-center gap-2.5">
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${d.online ? 'bg-domus-success animate-pulse' : 'bg-domus-muted'}`}
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${d.online ? 'bg-domus-success motion-safe:animate-pulse motion-reduce:animate-none' : 'bg-domus-muted'}`}
                     role="status" aria-label={d.online ? 'Online' : 'Offline'} />
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-sm text-domus-ink truncate">{d.name}</h3>

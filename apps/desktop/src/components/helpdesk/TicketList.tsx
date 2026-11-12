@@ -52,7 +52,7 @@ export function TicketList({
   )
 
   return (
-    <section aria-label="Lista de tickets" className="bg-domus-surface border border-domus-border rounded-2xl overflow-hidden">
+    <section aria-label="Lista de tickets" data-testid="ticket-list" className="bg-domus-surface border border-domus-border rounded-2xl overflow-hidden">
       {/* Filtros por fila — osTicket queues */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-domus-border overflow-x-auto" role="tablist" aria-label="Filas">
         {(['all', 'new', 'open', 'pending', 'resolved', 'closed'] as const).map((s) => (

@@ -26,7 +26,7 @@ export function TicketKanban({
   }
 
   return (
-    <section aria-label="Kanban de tickets" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+    <section aria-label="Kanban de tickets" data-testid="ticket-kanban" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
       {COLUMNS.map((col) => {
         const cards = tickets.filter((t) => t.status === col)
         return (
