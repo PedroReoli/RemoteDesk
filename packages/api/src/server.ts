@@ -1,9 +1,14 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
+import helmet from '@fastify/helmet'
+import swagger from '@fastify/swagger'
+import swaggerUi from '@fastify/swagger-ui'
 import type { PrismaClient } from '@remotedesk/database'
 import { deviceRoutes } from './routes/devices.js'
 import { sessionRoutes } from './routes/sessions.js'
-import { idempotencyPlugin } from './plugins/idempotency.js'
+import { mcpRoutes } from './routes/mcp.js'
+import { registerIdempotencyHooks } from './plugins/idempotency.js'
+import { authPlugin } from './plugins/auth.js'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -12,13 +17,10 @@ export interface BuildServerOptions extends FastifyServerOptions {
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const { prisma, ...fastifyOptions } = options
   const server = Fastify({
-    logger: {
-      level: process.env.LOG_LEVEL || 'info',
-    },
+    logger: { level: process.env.LOG_LEVEL || 'info' },
     ...fastifyOptions,
   })
 
-  // Correlation id
   server.addHook('onRequest', async (request, reply) => {
     const id = (request.headers['x-request-id'] as string) || request.id
     request.headers['x-request-id'] = id
@@ -26,44 +28,45 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   })
 
   server.register(cors, { origin: process.env.CORS_ORIGIN || false, credentials: true })
-
-  // Idempotency-Key (in-memory store)
-  server.register(idempotencyPlugin)
-
-  // Security headers (Helmet-equivalent)
-  server.addHook('onSend', async (_req, reply) => {
-    reply.header('x-content-type-options', 'nosniff')
-    reply.header('x-frame-options', 'DENY')
-    reply.header('referrer-policy', 'no-referrer')
-    reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains')
-    reply.header('content-security-policy', "default-src 'self'")
+  server.register(helmet, {
+    contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
+    hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   })
+  server.register(authPlugin)
+  registerIdempotencyHooks(server, prisma)
 
-  // Rate limiting (in-memory, simple)
+  server.register(swagger, {
+    openapi: {
+      openapi: '3.0.0',
+      info: { title: 'Domus RemoteDesk API', version: '0.1.0', description: 'Sprint 2 — devices, sessions, MCP-bridge' },
+      servers: [{ url: '/api/v1' }],
+      components: { securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        apiKey: { type: 'apiKey', name: 'x-api-key', in: 'header' },
+      } },
+    },
+  })
+  server.register(swaggerUi, { routePrefix: '/docs' })
+
+  // Rate limiting (in-memory, simple; per-key override for MCP)
   const buckets = new Map<string, { count: number; reset: number }>()
   server.addHook('onRequest', async (request, reply) => {
-    const key = request.ip
+    const apiKey = request.headers['x-api-key'] as string | undefined
+    const key = apiKey ? `key:${apiKey}` : request.ip
     const now = Date.now()
     const windowMs = 60_000
     const limit = 120
     let b = buckets.get(key)
-    if (!b || b.reset < now) {
-      b = { count: 0, reset: now + windowMs }
-      buckets.set(key, b)
-    }
+    if (!b || b.reset < now) { b = { count: 0, reset: now + windowMs }; buckets.set(key, b) }
     b.count++
     if (b.count > limit) {
       return reply.status(429).send({
         type: 'https://remotedesk/errors/rate-limited',
-        title: 'Too Many Requests',
-        status: 429,
-        code: 'RATE_LIMITED',
-        requestId: request.id,
+        title: 'Too Many Requests', status: 429, code: 'RATE_LIMITED', requestId: request.id,
       })
     }
   })
 
-  // Health checks
   server.get('/healthz', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
   server.get('/readyz', async (request, reply) => {
     try {
@@ -73,12 +76,12 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
       return reply.status(503).send({ status: 'not-ready' })
     }
   })
-  // backward compat
   server.get('/health', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  server.get('/openapi.json', async () => server.swagger())
 
-  // Versioned routes only (tests updated to /api/v1)
   server.register(deviceRoutes, { prisma, prefix: '/api/v1/devices' })
   server.register(sessionRoutes, { prisma, prefix: '/api/v1/sessions' })
+  server.register(mcpRoutes, { prisma, prefix: '/api/v1/mcp' })
 
   server.setErrorHandler((error, request, reply) => {
     server.log.error(error)
@@ -87,10 +90,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     const message = err.message || 'Internal Server Error'
     return reply.status(statusCode).send({
       type: `https://remotedesk/errors/${statusCode}`,
-      title: message,
-      status: statusCode,
-      code: err.code || 'INTERNAL_ERROR',
-      requestId: request.id,
+      title: message, status: statusCode, code: err.code || 'INTERNAL_ERROR', requestId: request.id,
     })
   })
 
@@ -102,10 +102,8 @@ export { server }
 export default server
 
 const isDirectRun =
-  !process.env.VITEST &&
-  process.env.NODE_ENV !== 'test' &&
+  !process.env.VITEST && process.env.NODE_ENV !== 'test' &&
   Boolean(process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js')))
-
 if (isDirectRun) {
   const start = async () => {
     try {

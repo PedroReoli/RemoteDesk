@@ -14,6 +14,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
   it('[T1.1] GET /health returns 200 OK with service identifier and timestamp', async () => {
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/healthz',
     })
@@ -41,6 +42,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     }
 
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload,
@@ -57,6 +59,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
   it('[T1.3] GET /devices/:id returns the registered device record (200 OK)', async () => {
     // Enroll device
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: {
@@ -70,6 +73,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     })
 
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices/123 456 789',
     })
@@ -83,6 +87,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
   it('[T1.4] POST /devices/:id/heartbeat acknowledges presence and marks device online', async () => {
     // Enroll device
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: {
@@ -96,6 +101,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     })
 
     const heartbeatResp = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices/321 654 987/heartbeat',
     })
@@ -107,6 +113,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
     // Verify online state updated in catalog
     const getResp = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices/321 654 987',
     })
@@ -131,6 +138,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
     }
 
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: invalidPayload,
@@ -152,6 +160,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
     }
 
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload,
@@ -174,6 +183,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
     // First registration succeeds
     const resp1 = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload,
@@ -182,6 +192,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
     // Second registration with same ID fails with 409 Conflict
     const resp2 = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: { ...payload, hostname: 'DESKTOP-DUPLICATE' },
@@ -193,6 +204,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
   it('[T2.4] GET /devices/:id returns 404 Not Found for non-existent machine ID', async () => {
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices/999 999 999',
     })
@@ -204,6 +216,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
   it('[T2.5] POST /devices/:id/heartbeat returns 404 Not Found for non-existent machine ID', async () => {
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices/999 999 999/heartbeat',
     })
@@ -224,6 +237,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
     // Populate multiple machines across 2 companies
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: {
@@ -237,6 +251,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     })
 
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: {
@@ -250,6 +265,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     })
 
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices',
       payload: {
@@ -264,6 +280,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
     // Set ALPHA-PC-1 online via heartbeat
     await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'POST',
       url: '/api/v1/devices/111 222 333/heartbeat',
     })
@@ -271,6 +288,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
   it('[T3.1] filters machines strictly by clientCompanyId (Multi-Tenant Isolation)', async () => {
     const response = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices?clientCompanyId=company-alpha',
     })
@@ -284,6 +302,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
   it('[T3.2] filters machines strictly by isOnline presence status', async () => {
     const onlineResp = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices?isOnline=true',
     })
@@ -294,6 +313,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     expect(onlineDevices[0].id).toBe('111 222 333')
 
     const offlineResp = await app.inject({
+      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/api/v1/devices?isOnline=false',
     })
