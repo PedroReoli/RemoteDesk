@@ -23,6 +23,10 @@ avaliação jurídica/LGPD.
 - O WebView2 mantém caches técnicos normais no perfil local. Respostas autenticadas
   da API e requisições do cliente usam `no-store`, mas isso não remove caches já
   criados pelo runtime.
+- A API não mantém arquivo ou cache geral de idempotência. Somente pedidos de sessão
+  guardam chave, hash e referência da resposta no PostgreSQL, dentro da mesma
+  transação. A janela de replay é de até 24 horas; o registro físico segue a política
+  de retenção ainda pendente, conforme `packages/api/SESSION_REQUESTS.md`.
 
 ## Ausência de política automática
 

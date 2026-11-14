@@ -92,6 +92,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Rotas legadas de sessão/MCP continuam publicadas como indisponíveis, mas não mantêm
   mais handlers falsos, estado em memória ou respostas de sucesso inalcançáveis. Seus
   schemas declaram diretamente apenas os resultados realmente possíveis.
+- O cache geral de idempotência era inalcançável e foi removido junto com DDL em
+  runtime, arquivo JSON, memória e timer. Somente pedidos de sessão conservam a
+  implementação transacional, vinculada ao operador; outras mutações com a chave
+  continuam falhando explicitamente com 503.
 - Hooks Tauri selecionam explicitamente o workspace desktop, e a opção NSIS do CLI
   usa a invocação direta/travada também adotada pela CI. O gate de segurança vigia
   esses comandos depois que uma invocação antiga falhou antes do empacotamento.
