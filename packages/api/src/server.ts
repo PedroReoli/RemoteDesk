@@ -58,7 +58,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
   })
 
-  server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN), credentials: true })
+  server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN) })
   server.register(helmet, {
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,

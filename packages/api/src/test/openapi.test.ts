@@ -19,6 +19,25 @@ it('validates operational API configuration without permissive fallbacks', () =>
   }
 })
 
+it('allows the configured desktop origin without enabling browser credentials', async () => {
+  const previous = process.env.CORS_ORIGIN
+  process.env.CORS_ORIGIN = 'http://tauri.localhost'
+  const app = buildServer({ prisma: createMockPrisma(), logger: false })
+  try {
+    const response = await app.inject({
+      method: 'OPTIONS', url: '/healthz',
+      headers: { origin: 'http://tauri.localhost', 'access-control-request-method': 'GET' },
+    })
+    expect(response.statusCode).toBe(204)
+    expect(response.headers['access-control-allow-origin']).toBe('http://tauri.localhost')
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined()
+  } finally {
+    await app.close()
+    if (previous === undefined) delete process.env.CORS_ORIGIN
+    else process.env.CORS_ORIGIN = previous
+  }
+})
+
 it('keeps a directly started signaling relay on loopback unless an IP is explicit', () => {
   expect(signalingListenHost()).toBe('127.0.0.1')
   expect(signalingListenHost(' 127.0.0.1 ')).toBe('127.0.0.1')
