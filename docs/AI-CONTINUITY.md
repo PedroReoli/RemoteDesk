@@ -24,7 +24,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Controles não dependem mais de estilos globais concorrentes: Button, Input,
   Select, Checkbox e Label concentram aparência, foco e estado desabilitado. A tela
   principal anuncia a operação em curso por `aria-busy`/status, orienta vazios e
-  mostra horários de auditoria legíveis preservando o timestamp original.
+  mostra horários de auditoria legíveis preservando o timestamp original. Pedidos
+  exibem escopo/estado em português, com badges semânticos e validade localizada.
 - Frontend: 87 testes e typecheck aprovados. API: 61 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
   nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.

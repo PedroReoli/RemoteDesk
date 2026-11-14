@@ -10,6 +10,8 @@ verdade; este resumo não substitui a execução dos comandos.
   cobertura do aplicativo acessível.
 - Após a consolidação das primitivas e estados operacionais, os 87 testes do desktop,
   o build Vite e o gate que exclui a galeria de desenvolvimento continuaram verdes.
+  Os testes focados também cobrem pedidos pendentes, aprovados, revogados e expirados
+  após a tradução dos estados visíveis.
 - API: 61 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
 - Database: nove testes de backup/restauração; shared: 14 testes de contratos.
