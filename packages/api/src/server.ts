@@ -31,6 +31,17 @@ export function signalingListenHost(value?: string): string {
   return host
 }
 
+export function listenPort(name: string, value: string | undefined, fallback: number): number {
+  const configured = value?.trim()
+  if (!configured) return fallback
+  if (!/^\d+$/.test(configured)) throw new Error(`${name} must be an integer between 1 and 65535`)
+  const port = Number(configured)
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be an integer between 1 and 65535`)
+  }
+  return port
+}
+
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const { prisma, ...fastifyOptions } = options
   const server = Fastify({
@@ -209,7 +220,7 @@ const isDirectRun =
 if (isDirectRun) {
   const start = async () => {
     try {
-      const port = Number(process.env.PORT) || 3001
+      const port = listenPort('PORT', process.env.PORT, 3001)
       if (process.env.SIGNALING_RELAY_ENABLED === 'true') {
         const certPath = process.env.SIGNALING_TLS_CERT_PATH; const keyPath = process.env.SIGNALING_TLS_KEY_PATH
         if (!certPath || !keyPath) throw new Error('TLS certificate and key paths are required for signaling relay')
@@ -218,7 +229,8 @@ if (isDirectRun) {
         server.addHook('onClose', async () => { await relay.closeRelay() })
         await server.ready()
         const relayHost = signalingListenHost(process.env.SIGNALING_LISTEN_HOST)
-        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(Number(process.env.SIGNALING_PORT) || 3002, relayHost, () => { relay.off('error', reject); resolve() }) })
+        const relayPort = listenPort('SIGNALING_PORT', process.env.SIGNALING_PORT, 3002)
+        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(relayPort, relayHost, () => { relay.off('error', reject); resolve() }) })
       }
       const host = process.env.API_HOST || '127.0.0.1'
       await server.listen({ port, host })

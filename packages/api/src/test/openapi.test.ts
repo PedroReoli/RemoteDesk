@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildServer, signalingListenHost } from '../server.js'
+import { buildServer, listenPort, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
 it('keeps a directly started signaling relay on loopback unless an IP is explicit', () => {
@@ -7,6 +7,14 @@ it('keeps a directly started signaling relay on loopback unless an IP is explici
   expect(signalingListenHost(' 127.0.0.1 ')).toBe('127.0.0.1')
   expect(signalingListenHost('0.0.0.0')).toBe('0.0.0.0')
   expect(() => signalingListenHost('localhost')).toThrow('explicit IP address')
+})
+
+it('rejects malformed or out-of-range API and relay ports instead of using defaults', () => {
+  expect(listenPort('PORT', undefined, 3001)).toBe(3001)
+  expect(listenPort('SIGNALING_PORT', ' 3002 ', 1)).toBe(3002)
+  for (const value of ['0', '65536', '-1', '1.5', 'abc']) {
+    expect(() => listenPort('SIGNALING_PORT', value, 3002)).toThrow('between 1 and 65535')
+  }
 })
 
 it('documents the API paths against the correct server base', async () => {

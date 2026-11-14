@@ -33,6 +33,17 @@ function configured(name, minimum = 1) {
   return true
 }
 
+function port(name) {
+  const value = process.env[name]?.trim() ?? ''
+  const number = Number(value)
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < 1 || number > 65535) {
+    block(`${name} deve ser inteiro entre 1 e 65535`)
+    return false
+  }
+  ok(`${name} usa uma porta válida sem exibir o valor`)
+  return true
+}
+
 console.log('Domus RemoteDesk — preflight somente leitura do piloto\n')
 
 const node = command('node')
@@ -95,9 +106,11 @@ const postgresPasswordReady = configured('POSTGRES_PASSWORD', 16)
 const jwtReady = configured('JWT_SECRET', 32)
 const corsReady = configured('CORS_ORIGIN', 8)
 const relayBindReady = configured('SIGNALING_BIND_ADDRESS', 7)
+const apiPortReady = port('PORT')
+const relayPortReady = port('SIGNALING_PORT')
 const certConfigured = configured('SIGNALING_TLS_CERT_FILE', 3)
 const keyConfigured = configured('SIGNALING_TLS_KEY_FILE', 3)
-const environmentReady = [postgresPasswordReady, jwtReady, corsReady, relayBindReady, certConfigured, keyConfigured].every(Boolean)
+const environmentReady = [postgresPasswordReady, jwtReady, corsReady, relayBindReady, apiPortReady, relayPortReady, certConfigured, keyConfigured].every(Boolean)
 
 if (corsReady) {
   try {
