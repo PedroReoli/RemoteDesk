@@ -78,7 +78,11 @@ jobs:
           pnpm build:api
           node packages/api/dist/server.js &
           api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          cleanup() {
+            kill -KILL "$api_pid" 2>/dev/null || true
+            wait "$api_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
           for attempt in {1..20}; do
             if curl --fail --silent --max-time 2 "$REMOTEDESK_API/readyz" >/dev/null; then
               break
@@ -106,6 +110,23 @@ jobs:
             assert.equal(results.at(-1).ok, true);
             assert.equal(results.find(({command}) => command === "devices")?.data?.count, 0);
           ' "$RUNNER_TEMP/remotedesk-readiness.jsonl"
+          kill -TERM "$api_pid"
+          for attempt in {1..15}; do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if kill -0 "$api_pid" 2>/dev/null; then
+            echo 'API did not finish graceful shutdown within 15 seconds'
+            exit 1
+          fi
+          set +e
+          wait "$api_pid"
+          api_status=$?
+          set -e
+          test "$api_status" -eq 0
+          trap - EXIT
       - name: Back up and restore the isolated database
         env:
           PGHOST: 127.0.0.1

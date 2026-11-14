@@ -8,10 +8,12 @@ verdade; este resumo não substitui a execução dos comandos.
 - Desktop React: 99 testes aprovados e typecheck aprovado.
 - API: 61 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
+- Database: nove testes de backup/restauração; shared: 14 testes de contratos.
 - Rust: 100 testes unitários e 14 adversariais aprovados. Cinco testes físicos são
   `ignored` por padrão e não devem ser executados em um computador em uso.
 - A CI `database.yml` aplica migrations em PostgreSQL descartável e cobre seed,
-  integrações, backup/restauração e drift do schema.
+  integrações, backup/restauração, drift do schema e encerramento gracioso da API
+  compilada por `SIGTERM`.
 - A CI `windows.yml` cobre frontend, testes Rust unitários/adversariais, build NSIS,
   hashes e o estado Authenticode esperado.
 - A CI `security.yml` audita dependências de produção Node e o `Cargo.lock` com

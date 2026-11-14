@@ -16,7 +16,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
 - Frontend: 99 testes e typecheck aprovados. API: 61 testes aprovados e oito
-  integrações PostgreSQL ignoradas por ausência do ambiente isolado.
+  integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
+  nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.
 - Rust: 114 testes automatizados aprovados (100 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
   também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
@@ -53,6 +54,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   estreitados na fronteira; não há `any` explícito no TypeScript de produção.
 - O SHA truncado de `actions/setup-node` em `database.yml` foi corrigido.
   `pnpm check:versions` também exige SHA Git completo nas 13 actions remotas.
+- O workflow de banco agora envia `SIGTERM`, aguarda até 15 segundos e exige saída
+  zero da API compilada, em vez de apenas matar o processo no trap.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
