@@ -4,6 +4,8 @@ import { createCipheriv, createDecipheriv, createHash, createPublicKey, diffieHe
 export interface E2eContext { requestId: string; operatorId: string; deviceId: string; operatorPublicKey: string; agentPublicKey: string }
 type Role = 'operator' | 'agent'
 type Packet = { seq: number; ciphertext: string; tag: string }
+const MAX_PLAINTEXT = 24 * 1024
+const MAX_CIPHERTEXT_BASE64 = Math.ceil(MAX_PLAINTEXT / 3) * 4
 
 function parsePublic(value: string): KeyObject {
   const der = Buffer.from(value, 'base64url')
@@ -43,7 +45,7 @@ export class ExperimentalCipher {
   }
   private nonce(sequence: number): Buffer { const nonce = Buffer.alloc(12); nonce.writeBigUInt64BE(BigInt(sequence), 4); return nonce }
   encrypt(plaintext: Buffer): Packet {
-    if (this.destroyed || !Buffer.isBuffer(plaintext) || !plaintext.length || plaintext.length > 8192 || this.sendSeq >= Number.MAX_SAFE_INTEGER) throw new Error('Invalid E2E payload')
+    if (this.destroyed || !Buffer.isBuffer(plaintext) || !plaintext.length || plaintext.length > MAX_PLAINTEXT || this.sendSeq >= Number.MAX_SAFE_INTEGER) throw new Error('Invalid E2E payload')
     const seq = this.sendSeq; const cipher = createCipheriv('aes-256-gcm', this.keys.send, this.nonce(seq))
     cipher.setAAD(this.aad(seq, this.role))
     const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]).toString('base64url')
@@ -52,9 +54,9 @@ export class ExperimentalCipher {
   }
   decrypt(packet: Packet): Buffer {
     try {
-      if (this.destroyed || !packet || !Number.isSafeInteger(packet.seq) || packet.seq >= Number.MAX_SAFE_INTEGER || packet.seq !== this.receiveSeq || typeof packet.ciphertext !== 'string' || packet.ciphertext.length > 10923 || typeof packet.tag !== 'string') throw new Error('Invalid E2E packet')
+      if (this.destroyed || !packet || !Number.isSafeInteger(packet.seq) || packet.seq >= Number.MAX_SAFE_INTEGER || packet.seq !== this.receiveSeq || typeof packet.ciphertext !== 'string' || packet.ciphertext.length > MAX_CIPHERTEXT_BASE64 || typeof packet.tag !== 'string') throw new Error('Invalid E2E packet')
       const ciphertext = Buffer.from(packet.ciphertext, 'base64url'); const tag = Buffer.from(packet.tag, 'base64url')
-      if (!ciphertext.length || ciphertext.length > 8192 || ciphertext.toString('base64url') !== packet.ciphertext || tag.length !== 16 || tag.toString('base64url') !== packet.tag) throw new Error('Invalid E2E packet')
+      if (!ciphertext.length || ciphertext.length > MAX_PLAINTEXT || ciphertext.toString('base64url') !== packet.ciphertext || tag.length !== 16 || tag.toString('base64url') !== packet.tag) throw new Error('Invalid E2E packet')
       const decipher = createDecipheriv('aes-256-gcm', this.keys.receive, this.nonce(packet.seq))
       decipher.setAAD(this.aad(packet.seq, this.role === 'operator' ? 'agent' : 'operator')); decipher.setAuthTag(tag)
       const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]); this.receiveSeq++

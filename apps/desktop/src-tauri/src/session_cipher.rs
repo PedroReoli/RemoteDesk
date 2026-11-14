@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
+pub const MAX_PLAINTEXT: usize = 24 * 1024;
+const MAX_CIPHERTEXT_BASE64: usize = ((MAX_PLAINTEXT + 2) / 3) * 4;
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Packet {
@@ -143,7 +146,7 @@ impl Cipher {
     pub fn seal(&mut self, plain: &[u8]) -> Result<Packet, String> {
         if self.closed
             || plain.is_empty()
-            || plain.len() > 8192
+            || plain.len() > MAX_PLAINTEXT
             || self.send_seq >= 9_007_199_254_740_991
         {
             self.close();
@@ -176,14 +179,14 @@ impl Cipher {
         if self.closed
             || p.seq != self.receive_seq
             || p.seq >= 9_007_199_254_740_991
-            || p.ciphertext.len() > 10923
+            || p.ciphertext.len() > MAX_CIPHERTEXT_BASE64
             || p.tag.len() != 22
         {
             return Err("Replay, lacuna ou pacote excessivo.".into());
         }
         let mut bytes = Zeroizing::new(decode(&p.ciphertext, None)?);
         let tag = decode(&p.tag, Some(16))?;
-        if bytes.is_empty() || bytes.len() > 8192 {
+        if bytes.is_empty() || bytes.len() > MAX_PLAINTEXT {
             return Err("Payload cifrado inválido.".into());
         }
         bytes.extend_from_slice(&tag);

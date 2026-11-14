@@ -87,3 +87,41 @@ fn encrypted_session_rejects_authorized_ciphertext_with_forbidden_message_or_dup
         assert!(receiver.confirmation().is_err());
     }
 }
+#[test]
+fn encrypted_session_carries_a_bounded_frame_larger_than_the_old_envelope() {
+    let c = context();
+    let mut agent = session("agent", "VIEW", &c);
+    let mut operator = session("operator", "VIEW", &c);
+    operator.receive(&agent.confirmation().unwrap()).unwrap();
+    agent.receive(&operator.confirmation().unwrap()).unwrap();
+    let mut seed = 12345u32;
+    let pixels = image::RgbaImage::from_fn(1920, 1080, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        image::Rgba([seed as u8, (seed >> 8) as u8, (seed >> 16) as u8, 255])
+    });
+    let fragments = crate::native_session::bounded_frame(
+        &pixels,
+        &mut crate::capture::FrameEncoder::new(40),
+        0,
+        1,
+        123,
+    )
+    .unwrap();
+    assert!(fragments.len() <= 4);
+    let mut received = None;
+    let mut crossed_old_limit = false;
+    for fragment in fragments {
+        let json = serde_json::to_string(&fragment).unwrap();
+        let envelope = agent.send(&json).unwrap();
+        crossed_old_limit |= envelope.len() > 8192;
+        received = match operator.receive(&envelope).unwrap() {
+            Received::Frame(frame) => Some(frame),
+            Received::Partial => received,
+            _ => panic!("unexpected encrypted media result"),
+        };
+    }
+    assert!(crossed_old_limit);
+    assert!(received.is_some());
+}

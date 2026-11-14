@@ -99,3 +99,13 @@ fn cipher_never_resets_counter_and_closes_on_exhaustion() {
     assert!(cipher.closed);
     assert!(Cipher::derive(&[5; 32], "operator", &c).is_err());
 }
+#[test]
+fn cipher_accepts_the_bounded_media_payload_and_rejects_one_byte_more() {
+    let c = context();
+    let mut sender = Cipher::derive(&[1; 32], "operator", &c).unwrap();
+    let mut receiver = Cipher::derive(&[2; 32], "agent", &c).unwrap();
+    let payload = vec![7; MAX_PLAINTEXT];
+    let packet = sender.seal(&payload).unwrap();
+    assert_eq!(receiver.open(&packet).unwrap().as_slice(), payload);
+    assert!(sender.seal(&vec![0; MAX_PLAINTEXT + 1]).is_err());
+}

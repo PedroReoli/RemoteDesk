@@ -12,7 +12,9 @@ fn frames() -> Vec<Fragment> {
             seed as u8
         })
         .collect();
-    encode_rgba(
+    // This helper exercises the separate structured API test plane, whose
+    // legacy fragment contract intentionally remains capped at 6144 bytes.
+    encode_rgba_chunked(
         &mut FrameEncoder::new(80),
         Fragment {
             message_type: "frame".into(),
@@ -28,6 +30,7 @@ fn frames() -> Vec<Fragment> {
             data: String::new(),
         },
         &rgba,
+        6144,
     )
     .unwrap()
 }

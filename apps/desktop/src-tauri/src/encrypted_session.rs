@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 pub const INTERNAL_DATA_KIND: &str = "native-session-data-v1";
 pub const CIPHER_KIND: &str = "remotedesk-cipher:v1";
+pub const MAX_ENVELOPE: usize = 32 * 1024;
+const MAX_MESSAGE_JSON: usize = 22 * 1024;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Wrapped {
@@ -79,8 +81,8 @@ impl EncryptedSession {
             })
             .map_err(|_| "Payload inválido.")?,
         );
-        if plain.len() > 4096 {
-            return Err("Dados excedem 4 KiB antes da cifra; fragmente o JPEG.".into());
+        if plain.len() > crate::session_cipher::MAX_PLAINTEXT {
+            return Err("Dados excedem o limite antes da cifra; fragmente o JPEG.".into());
         }
         let packet = self.cipher.seal(&plain)?;
         let text = serde_json::to_string(&Wrapped {
@@ -88,7 +90,7 @@ impl EncryptedSession {
             packet,
         })
         .map_err(|_| "Pacote inválido.")?;
-        if text.len() > 8192 {
+        if text.len() > MAX_ENVELOPE {
             return Err("Envelope excede o relay.".into());
         }
         Ok(text)
@@ -106,7 +108,7 @@ impl EncryptedSession {
         self.seal(serde_json::json!({"type":kind,"token":token}))
     }
     pub fn send(&mut self, json: &str) -> Result<String, String> {
-        if !self.confirmed || json.len() > 3600 {
+        if !self.confirmed || json.len() > MAX_MESSAGE_JSON {
             return Err("Chaves não confirmadas ou mensagem excessiva.".into());
         }
         let value: serde_json::Value =
@@ -130,7 +132,7 @@ impl EncryptedSession {
         result
     }
     fn receive_inner(&mut self, text: &str) -> Result<Received, String> {
-        if text.len() > 8192 {
+        if text.len() > MAX_ENVELOPE {
             return Err("Envelope excessivo.".into());
         }
         let wrapped: Wrapped =
@@ -139,7 +141,7 @@ impl EncryptedSession {
             return Err("Domínio cifrado inválido.".into());
         }
         let plain = self.cipher.open(&wrapped.packet)?;
-        if plain.len() > 4096 {
+        if plain.len() > crate::session_cipher::MAX_PLAINTEXT {
             return Err("Plaintext excede o limite local.".into());
         }
         let content: Content =

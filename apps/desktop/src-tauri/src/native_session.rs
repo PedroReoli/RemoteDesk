@@ -292,7 +292,7 @@ impl NativeSession {
             if Instant::now() < next {
                 continue;
             }
-            next = Instant::now() + Duration::from_millis(500);
+            next = Instant::now() + Duration::from_millis(250);
             let mut pixels = self.lease.with_io(false, |p| device.capture(p))?;
             use zeroize::Zeroize;
             let timestamp = std::time::SystemTime::now()
@@ -348,7 +348,7 @@ pub(crate) fn bounded_frame(
     timestamp: u64,
 ) -> Result<Vec<crate::session_frames::Fragment>, String> {
     use zeroize::Zeroize;
-    for cap in [320.0, 160.0, 80.0] {
+    for cap in [640.0, 320.0, 160.0, 80.0] {
         let scale = (cap / f64::from(pixels.width().max(pixels.height()))).min(1.0);
         let width = (f64::from(pixels.width()) * scale).round().max(1.0) as u32;
         let height = (f64::from(pixels.height()) * scale).round().max(1.0) as u32;
@@ -367,7 +367,7 @@ pub(crate) fn bounded_frame(
             timestamp,
             data: String::new(),
         };
-        let result = crate::session_frames::encode_rgba_chunked(encoder, meta, &small, 2048);
+        let result = crate::session_frames::encode_rgba(encoder, meta, &small);
         small.as_mut().zeroize();
         let frames = result?;
         if frames.len() <= 4 {

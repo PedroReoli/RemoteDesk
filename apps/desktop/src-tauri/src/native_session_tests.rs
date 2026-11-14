@@ -283,13 +283,35 @@ fn native_session_large_synthetic_image_degrades_without_breaking_frame_budget()
     )
     .unwrap();
     assert!(packets.len() <= 4);
-    assert!(packets[0].width <= 160);
+    assert!(packets[0].width <= 320);
     let mut receiver = crate::session_frames::FrameAssembler::default();
     let mut frame = None;
     for packet in packets {
         frame = receiver.push(packet, Instant::now()).unwrap()
     }
     assert!(frame.is_some());
+}
+#[test]
+fn native_session_preserves_640_pixels_when_the_frame_fits_the_bounded_budget() {
+    let pixels = image::RgbaImage::from_fn(1920, 1080, |x, y| {
+        let block = ((x / 80) + (y / 80)) % 2;
+        if block == 0 {
+            image::Rgba([18, 52, 86, 255])
+        } else {
+            image::Rgba([230, 210, 70, 255])
+        }
+    });
+    let packets = super::bounded_frame(
+        &pixels,
+        &mut crate::capture::FrameEncoder::new(40),
+        0,
+        1,
+        123,
+    )
+    .unwrap();
+    assert!(packets.len() <= 4);
+    assert_eq!(packets[0].width, 640);
+    assert_eq!(packets[0].height, 360);
 }
 #[test]
 fn native_session_worker_encodes_selected_pixels_and_cleans_input_on_stop_or_failure() {

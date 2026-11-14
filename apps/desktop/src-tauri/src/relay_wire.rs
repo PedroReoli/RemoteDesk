@@ -18,6 +18,9 @@ pub struct Signal {
     pub kind: String,
     pub payload: String,
 }
+const MAX_SIGNAL_PAYLOAD: usize = 8 * 1024;
+const MAX_CIPHER_PAYLOAD: usize = crate::encrypted_session::MAX_ENVELOPE;
+const MAX_WIRE_LINE: usize = 40 * 1024;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum Incoming {
@@ -58,7 +61,15 @@ pub fn valid_signal(role: &str, signal: &Signal, outgoing: bool) -> bool {
     } else {
         "agent"
     };
-    signal.payload.len() <= 8192
+    let cipher = signal.kind == "ice"
+        && serde_json::from_str::<serde_json::Value>(&signal.payload)
+            .is_ok_and(|value| value["type"] == crate::encrypted_session::CIPHER_KIND);
+    signal.payload.len()
+        <= if cipher {
+            MAX_CIPHER_PAYLOAD
+        } else {
+            MAX_SIGNAL_PAYLOAD
+        }
         && (signal.kind == "ice"
             || (sender == "operator" && signal.kind == "offer")
             || (sender == "agent" && signal.kind == "answer"))
@@ -125,7 +136,7 @@ where
         return Err("Autorização local encerrada antes do join.".into());
     }
     let (read, mut write) = tokio::io::split(socket);
-    let mut lines = FramedRead::new(read, LinesCodec::new_with_max_length(16384));
+    let mut lines = FramedRead::new(read, LinesCodec::new_with_max_length(MAX_WIRE_LINE));
     let join = Zeroizing::new(serde_json::json!({ "type": "join", "role": config.role, "token": config.token.as_str(), "requestId": config.request_id, "scope": config.scope }).to_string() + "\n");
     if join.len() > 16385 {
         return Err("Join excedeu o limite do protocolo.".into());
@@ -246,7 +257,7 @@ where
                 if !valid || config.expires <= Instant::now() { return Err("Autorização encerrada antes do envio.".into()); }
                 let (kind,payload)=if native_data {("ice".to_string(),encrypted.as_mut().ok_or("Canal cifrado ausente.")?.send(&signal.payload)?)}else{(signal.kind,signal.payload)};
                 let text = serde_json::json!({ "type": "signal", "kind": kind, "payload": payload }).to_string() + "\n";
-                if text.len() > 16385 { return Err("Linha excedeu 16 KiB.".into()); }
+                if text.len() > MAX_WIRE_LINE { return Err("Linha TLS excedeu o limite.".into()); }
                 tokio::select! { biased; _ = stopped.changed() => return Ok(()), result = tokio::time::timeout(Duration::from_secs(2), write.write_all(text.as_bytes())) => { result.map_err(|_| "Timeout de envio.")?.map_err(|_| "Conexão fechada no envio.")?; } }
             }
         }

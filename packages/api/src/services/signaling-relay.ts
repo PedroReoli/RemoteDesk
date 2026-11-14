@@ -65,7 +65,8 @@ export function createSignalingRelay(options: {
     const identities = await tx.$queryRaw<Array<{ publicKey: string; version: number; revokedAt: Date | null }>>`SELECT "publicKey", version, "revokedAt" FROM operator_identities WHERE "userId" = ${room.binding.operator.sub} FOR UPDATE`
     return Boolean(identities[0] && !identities[0].revokedAt && identities[0].publicKey === room.verifiedOperator.publicKey && identities[0].version === room.verifiedOperator.version)
   })
-  const maxLine = 16 * 1024; const maxSockets = 200; const maxQueue = 64 * 1024
+  const maxSignalPayload = 8 * 1024; const maxCipherPayload = 32 * 1024
+  const maxLine = 40 * 1024; const maxSockets = 200; const maxQueue = 256 * 1024
   const maxUnauthenticatedPerAddress = Math.max(1, Math.min(options.maxUnauthenticatedPerAddress ?? 8, 32))
   const server = createServer({ ...options.tls, minVersion: 'TLSv1.2', handshakeTimeout: 5_000 }, socket => {
     if (sockets.size >= maxSockets) { socket.destroy(); return }
@@ -185,9 +186,11 @@ export function createSignalingRelay(options: {
       }
       let forwarded: Record<string, unknown> | null = null
       if (message.type === 'signal') {
-        if (!['offer', 'answer', 'ice'].includes(message.kind) || typeof message.payload !== 'string' || Buffer.byteLength(message.payload) > 8192 || (message.kind === 'offer' && peer.role !== 'operator') || (message.kind === 'answer' && peer.role !== 'agent')) { fail(); return }
+        if (!['offer', 'answer', 'ice'].includes(message.kind) || typeof message.payload !== 'string' || (message.kind === 'offer' && peer.role !== 'operator') || (message.kind === 'answer' && peer.role !== 'agent')) { fail(); return }
         let reserved: unknown
         try { reserved = JSON.parse(message.payload) } catch { reserved = null }
+        const cipherEnvelope = message.kind === 'ice' && reserved && typeof reserved === 'object' && (reserved as { type?: unknown }).type === 'remotedesk-cipher:v1'
+        if (Buffer.byteLength(message.payload) > (cipherEnvelope ? maxCipherPayload : maxSignalPayload)) { fail(); return }
         if (!room.verifiedOperator) {
           const proof = reserved as { type?: string; role?: string; signature?: string; challenge?: Record<string, unknown> } | null
           const expected = { requestId: room.binding.requestId, operatorId: room.binding.operator.sub, deviceId: room.binding.agent.sub, operatorPublicKey: room.keys?.operator, agentPublicKey: room.keys?.agent, nonce: room.nonce }

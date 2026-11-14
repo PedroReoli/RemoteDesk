@@ -8,8 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const CHUNK: usize = 6144;
-pub const MAX_BYTES: usize = CHUNK * 256;
+pub const CHUNK: usize = 16 * 1024;
+// Independent from CHUNK so transport tuning never widens the decode budget.
+pub const MAX_BYTES: usize = 6 * 1024 * 256;
+const MAX_ENCODED_CHUNK: usize = ((CHUNK + 2) / 3) * 4;
 pub const MAX_PIXELS: u64 = 4096 * 2160;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
 
@@ -57,7 +59,7 @@ impl Fragment {
                 .frame_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-            || self.data.len() > 8192
+            || self.data.len() > MAX_ENCODED_CHUNK
         {
             return Err("Fragmento inválido.".into());
         }
