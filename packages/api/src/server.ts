@@ -142,9 +142,19 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   server.register(mcpRoutes, { prisma, prefix: '/api/v1/mcp' })
 
   server.setErrorHandler((error, request, reply) => {
-    server.log.error(error)
     const err = error as { statusCode?: number; message?: string; code?: string; validation?: Array<{ keyword?: string; params?: { missingProperty?: string }; message?: string }> }
-    const statusCode = err.statusCode || 500
+    const statusCode = typeof err.statusCode === 'number' && Number.isInteger(err.statusCode) &&
+      err.statusCode >= 400 && err.statusCode <= 599 ? err.statusCode : 500
+    if (statusCode >= 500) {
+      request.log.error({ requestId: request.id, statusCode, route: request.routeOptions.url }, 'Request failed')
+      return reply.status(statusCode).send({
+        type: `https://remotedesk/errors/${statusCode}`,
+        title: statusCode === 503 ? 'Service Unavailable' : 'Internal Server Error',
+        status: statusCode,
+        code: statusCode === 503 ? 'SERVICE_UNAVAILABLE' : 'INTERNAL_ERROR',
+        requestId: request.id,
+      })
+    }
     // Contrato de erro de validação (400): o Ajv valida o schema ANTES dos preHandlers
     // (validação-before-auth — payload inválido sem credencial retorna 400, não 401).
     // Normaliza o formato padrão do Fastify para o contrato { error, code } usado pelos
