@@ -49,6 +49,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   vira UUID, e header, corpo de erro e log compartilham a mesma correlação.
 - CORS mantém uma única origem exata e não anuncia credenciais de navegador; o
   desktop autentica por header explícito, sem cookies.
+- JSON do relay e claims da identidade do operador entram como `unknown` e são
+  estreitados na fronteira; não há `any` explícito no TypeScript de produção.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

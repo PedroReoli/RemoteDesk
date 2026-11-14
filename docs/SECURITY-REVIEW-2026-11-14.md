@@ -27,6 +27,7 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
 
 Commits principais: `f68ceae`, `d41a328`, `079aa7e`, `b7a7c68`, `e00df80` e
 `0269cc8`.
+Fronteiras do relay e identidade também foram estreitadas sem `any` em `027b48f`.
 
 ## Evidência automatizada
 
