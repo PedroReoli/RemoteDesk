@@ -9,6 +9,11 @@
     "node": ">=24.0.0",
     "pnpm": ">=10.0.0"
   },
+  "pnpm": {
+    "overrides": {
+      "minimatch": "^11.0.1"
+    }
+  },
   "scripts": {
     "ops": "node scripts/ops.js",
     "dev:desktop": "pnpm --filter @remotedesk/desktop dev",
