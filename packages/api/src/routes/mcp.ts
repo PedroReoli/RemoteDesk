@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database'
 import { requireRole } from '../plugins/auth.js'
+import { remoteAccessUnavailable } from '../plugins/remoteAccessUnavailable.js'
 import { errorSchema } from '../schemas/common.js'
 
 export interface McpRoutesOptions { prisma?: PrismaClient }
@@ -22,18 +23,16 @@ export const mcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (fastify, o
   const state = new Map<string, { deviceId: string; state: unknown; updatedAt: string }>()
 
   fastify.post('/commands', {
-    preHandler: requireRole('OPERATOR'),
+    preHandler: [requireRole('OPERATOR', db), remoteAccessUnavailable],
     schema: {
-      description: 'Enqueue an MCP command for a device',
+      operationId: 'enqueueMcpCommand', summary: 'Submit MCP command', description: 'Unavailable: returns 503.',
       tags: ['mcp'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       body: { type: 'object', required: ['deviceId', 'command'], properties: {
         deviceId: { type: 'string' }, command: { type: 'string' },
         args: { type: 'object', additionalProperties: true },
       } },
-      response: { 200: { type: 'object', properties: {
-        accepted: { type: 'boolean' }, commandId: { type: 'string' }, deviceId: { type: 'string' },
-      } }, 400: errorSchema, 401: errorSchema, 403: errorSchema },
+      response: { 200: { type: 'object', additionalProperties: true }, 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => {
     const body = (request.body ?? {}) as { deviceId?: string; command?: string; args?: unknown }
@@ -45,14 +44,12 @@ export const mcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (fastify, o
   })
 
   fastify.get('/state', {
-    preHandler: requireRole('CLIENT_VIEWER'),
+    preHandler: [requireRole('CLIENT_VIEWER', db), remoteAccessUnavailable],
     schema: {
-      description: 'Current MCP state for a device', tags: ['mcp'],
+      operationId: 'getMcpState', summary: 'Get MCP state', description: 'Unavailable: returns 503.', tags: ['mcp'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       querystring: { type: 'object', required: ['deviceId'], properties: { deviceId: { type: 'string' } } },
-      response: { 200: { type: 'object', properties: {
-        deviceId: { type: 'string' }, state: { type: 'object', additionalProperties: true }, updatedAt: { type: 'string' },
-      } }, 400: errorSchema, 401: errorSchema, 403: errorSchema },
+      response: { 200: { type: 'object', additionalProperties: true }, 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => {
     const q = request.query as { deviceId?: string }
@@ -63,14 +60,12 @@ export const mcpRoutes: FastifyPluginAsync<McpRoutesOptions> = async (fastify, o
   })
 
   fastify.post('/screenshot', {
-    preHandler: requireRole('OPERATOR'),
+    preHandler: [requireRole('OPERATOR', db), remoteAccessUnavailable],
     schema: {
-      description: 'Request a screenshot from a device', tags: ['mcp'],
+      operationId: 'requestMcpScreenshot', summary: 'Request a screenshot', description: 'Unavailable: returns 503.', tags: ['mcp'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       body: { type: 'object', required: ['deviceId'], properties: { deviceId: { type: 'string' } } },
-      response: { 200: { type: 'object', properties: {
-        deviceId: { type: 'string' }, imageBase64: { type: 'string' }, real: { type: 'boolean' }, capturedAt: { type: 'string' },
-      } }, 400: errorSchema, 401: errorSchema, 403: errorSchema },
+      response: { 200: { type: 'object', additionalProperties: true }, 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => {
     const body = (request.body ?? {}) as { deviceId?: string }

@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest'
+import { buildServer } from '../server.js'
+import { createMockPrisma } from './mockPrisma.js'
+
+it('documents the API paths against the correct server base', async () => {
+  const app = buildServer({ prisma: createMockPrisma(), logger: false })
+  try {
+    const response = await app.inject({ method: 'GET', url: '/openapi.json' })
+    expect(response.statusCode).toBe(200)
+    const spec = response.json()
+    expect(spec.servers[0].url).toBe('/')
+    expect(spec.paths['/api/v1/devices/'].get.security).toEqual([{ bearerAuth: [] }, { apiKey: [] }])
+    expect(spec.paths['/api/v1/mcp/commands'].post).toBeDefined()
+    expect(spec.paths['/api/v1/mcp/commands'].post.responses['503']).toBeDefined()
+    expect(spec.paths['/api/v1/sessions/'].post.responses['503']).toBeDefined()
+    expect(spec.paths['/api/v1/mcp/commands'].post.responses['200']).toBeUndefined()
+    expect(spec.paths['/api/v1/sessions/'].post.responses['201']).toBeUndefined()
+    expect(spec.paths['/api/v1/auth/login'].post.operationId).toBe('login')
+    expect(spec.paths['/api/v1/device-access/grant'].post.security).toEqual([{ bearerAuth: [] }])
+    expect(spec.paths['/api/v1/agent-pairing/invitations'].post.security).toEqual([{ bearerAuth: [] }])
+    expect(spec.paths['/api/v1/agent-pairing/accept'].post.operationId).toBe('acceptAgentPairing')
+    expect(spec.paths['/api/v1/agent-auth/challenge'].post.operationId).toBe('createAgentChallenge')
+    expect(spec.paths['/api/v1/agent-auth/challenge'].post.requestBody.content['application/json'].schema.required).toEqual(expect.arrayContaining(['deviceId', 'timestamp', 'clientNonce', 'signature']))
+    expect(spec.paths['/api/v1/session-authorization/check'].post.operationId).toBe('checkSessionAuthorization')
+    expect(spec.paths['/api/v1/agent-auth/me'].get.security).toEqual([{ bearerAuth: [] }])
+    expect(spec.paths['/api/v1/session-requests/'].post.operationId).toBe('createSessionRequest')
+    expect(spec.paths['/api/v1/session-requests/'].post.parameters).toEqual(expect.arrayContaining([expect.objectContaining({ in: 'header', name: 'idempotency-key' })]))
+    expect(spec.paths['/api/v1/session-requests/mine/{id}/audit'].get.operationId).toBe('getOwnSessionRequestAudit')
+    expect(spec.paths['/api/v1/session-requests/{id}/decision'].post.operationId).toBe('decideSessionRequest')
+    for (const [path, method] of [
+      ['/healthz', 'get'], ['/health', 'get'], ['/readyz', 'get'], ['/openapi.json', 'get'],
+      ['/api/v1/devices/', 'get'], ['/api/v1/devices/', 'post'], ['/api/v1/devices/{id}', 'get'],
+      ['/api/v1/devices/{id}/heartbeat', 'post'], ['/api/v1/sessions/', 'post'],
+      ['/api/v1/sessions/audit', 'post'], ['/api/v1/sessions/{id}/end', 'patch'],
+      ['/api/v1/sessions/{id}/audit', 'get'], ['/api/v1/mcp/commands', 'post'],
+      ['/api/v1/mcp/state', 'get'], ['/api/v1/mcp/screenshot', 'post'],
+    ]) {
+      expect(spec.paths[path]?.[method]?.operationId, `${method} ${path}`).toBeTruthy()
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+it('validates Prisma enums and accepts the existing lowercase codec', async () => {
+  const app = buildServer({ prisma: createMockPrisma(), logger: false })
+  const headers = { 'x-test-role': 'OPERATOR' }
+  const device = { id: '123456789', clientCompanyId: 'c1', hostname: 'host', osName: 'Windows', osVersion: '11', publicKeyEd25519: 'key' }
+  try {
+    const invalidCodec = await app.inject({ method: 'POST', url: '/api/v1/devices', headers, payload: { ...device, codec: 'invalid' } })
+    expect(invalidCodec.statusCode).toBe(400)
+    const created = await app.inject({ method: 'POST', url: '/api/v1/devices', headers, payload: { ...device, codec: 'h264' } })
+    expect(created.statusCode).toBe(201)
+    expect(created.json().codec).toBe('H264')
+    const invalidEvent = await app.inject({ method: 'POST', url: '/api/v1/sessions/audit', headers, payload: {
+      sessionId: 's', deviceId: device.id, operatorId: 'op', eventType: 'INVALID', ipOrigin: '1', ipTarget: '2',
+    } })
+    expect(invalidEvent.statusCode).toBe(400)
+  } finally {
+    await app.close()
+  }
+})

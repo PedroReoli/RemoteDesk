@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import jwt from '@fastify/jwt'
+import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database'
 
 export type Role = 'ADMIN' | 'OPERATOR' | 'CLIENT_VIEWER'
 
@@ -17,7 +18,7 @@ export function roleFromRequest(request: FastifyRequest): Role | null {
   return null
 }
 
-export function requireRole(min: Role) {
+export function requireRole(min: Role, db: PrismaClient = defaultPrisma) {
   return async function (request: FastifyRequest, reply: FastifyReply) {
     const url = request.url || ''
     // Public endpoints
@@ -27,11 +28,20 @@ export function requireRole(min: Role) {
     ) return
     // Authenticate: JWT verify, or test-role header in test env
     let authenticated = false
+    let verifiedJwt = false
     try {
       await request.jwtVerify()
-      authenticated = true
+      verifiedJwt = true
     } catch {
       authenticated = false
+    }
+    const claims = (request as unknown as { user?: { sub?: unknown; exp?: unknown; kind?: unknown } }).user
+    if (verifiedJwt && claims?.kind !== 'agent' && typeof claims?.exp === 'number' && typeof claims.sub === 'string' && claims.sub) {
+      const user = await db.user.findUnique({ where: { id: claims.sub } })
+      if (user?.isActive && !user.deletedAt) {
+        ;(request as unknown as { user: unknown }).user = { sub: user.id, role: user.role }
+        authenticated = true
+      }
     }
     if (!authenticated && (process.env.VITEST || process.env.NODE_ENV === 'test')) {
       const t = String(request.headers['x-test-role'] || '')

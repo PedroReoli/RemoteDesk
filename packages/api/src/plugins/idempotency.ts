@@ -210,8 +210,16 @@ export function registerIdempotencyHooks(fastify: FastifyInstance, prisma?: unkn
 
   fastify.addHook('preHandler', async (request, reply) => {
     if (request.method !== 'POST' && request.method !== 'PATCH' && request.method !== 'PUT') return
+    if (request.url.split('?')[0] === '/api/v1/auth/login') return
+    // This one operation handles idempotency inside its authorized database transaction.
+    if (request.method === 'POST' && /^\/api\/v1\/session-requests\/?$/.test(request.url.split('?')[0])) return
     const key = request.headers['idempotency-key'] as string | undefined
     if (!key) return
+    // The store is not scoped to an authenticated principal and runs before route guards.
+    // Disable it for protected routes until replay can be performed after authorization.
+    if (request.url.split('?')[0].startsWith('/api/v1/')) {
+      return reply.status(503).send({ error: 'Idempotency is temporarily unavailable', code: 'IDEMPOTENCY_UNAVAILABLE' })
+    }
     const bodyHash = bodyHashOf(request.body)
     const ckey = compositeKey(key, request.method, requestUrl(request), bodyHash)
     const hit = await store.get(ckey)

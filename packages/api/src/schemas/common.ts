@@ -11,7 +11,7 @@ export const deviceSchema = {
     codec: { type: 'string' },
     scaleFilter: { type: 'string' },
     isOnline: { type: 'boolean' },
-    lastSeenAt: { type: 'string' },
+    lastSeenAt: { type: 'string', nullable: true },
     createdAt: { type: 'string' },
     updatedAt: { type: 'string' },
   },
@@ -22,6 +22,9 @@ export const errorSchema = {
   properties: {
     error: { type: 'string' },
     code: { type: 'string' },
+    message: { type: 'string' },
+    requestId: { type: 'string' },
+    required: { type: 'string' },
   },
 } as const
 
@@ -35,7 +38,7 @@ export const sessionSchema = {
     ipOrigin: { type: 'string' },
     ipTarget: { type: 'string' },
     startedAt: { type: 'string' },
-    endedAt: { type: ['string', 'null'] },
+    endedAt: { type: 'string', nullable: true },
     createdAt: { type: 'string' },
     updatedAt: { type: 'string' },
   },

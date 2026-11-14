@@ -81,6 +81,10 @@ export function createMockPrisma(): PrismaClient {
     },
 
     user: {
+      findUnique: async ({ where }: { where: { id?: string; email?: string } }) => {
+        if (where.id) return users.get(where.id) || null
+        return Array.from(users.values()).find((user) => user.email === where.email) || null
+      },
       upsert: async ({ where, update, create }: { where: { id: string }; update: any; create: any }) => {
         const existing = users.get(where.id)
         if (existing) {
@@ -172,6 +176,8 @@ export function createMockPrisma(): PrismaClient {
       },
     },
 
+    $transaction: async (fn: (tx: any) => Promise<unknown>) => fn(mock),
+    $queryRaw: async (parts: TemplateStringsArray) => parts.join('').includes('operator_password_limits') ? [{ attempts: 1 }] : [],
     $connect: async () => {},
     $disconnect: async () => {},
   }

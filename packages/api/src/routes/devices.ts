@@ -3,6 +3,9 @@ import { prisma as defaultPrisma, type PrismaClient, type Prisma } from '@remote
 import { requireRole } from '../plugins/auth.js'
 import { deviceSchema, errorSchema } from '../schemas/common.js'
 
+const codecs = ['H264', 'VP8', 'VP9', 'AV1'] as const
+type Codec = (typeof codecs)[number]
+
 export interface DeviceRoutesOptions {
   prisma?: PrismaClient
 }
@@ -19,9 +22,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   const heartbeatPath = '/:id/heartbeat'
 
   fastify.get(rootPath, {
-    preHandler: requireRole('CLIENT_VIEWER'),
+    preHandler: requireRole('CLIENT_VIEWER', db),
     schema: {
-      description: 'List devices', tags: ['devices'],
+      operationId: 'listDevices', summary: 'List devices', description: 'List devices, optionally filtered by company or online state. The company filter does not enforce tenant isolation.', tags: ['devices'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       querystring: { type: 'object', properties: {
         clientCompanyId: { type: 'string' }, isOnline: { type: 'string', enum: ['true', 'false'] },
@@ -38,15 +41,15 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   })
 
   fastify.post(rootPath, {
-    preHandler: requireRole('OPERATOR'),
+    preHandler: requireRole('OPERATOR', db),
     schema: {
-      description: 'Enroll device', tags: ['devices'],
+      operationId: 'enrollDevice', summary: 'Enroll device', description: 'Register a device in the catalog. This does not establish device identity or pairing.', tags: ['devices'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
-      body: { type: 'object', properties: {
+      body: { type: 'object', required: ['id', 'clientCompanyId', 'hostname', 'osName', 'osVersion', 'publicKeyEd25519'], properties: {
           id: { type: 'string' }, clientCompanyId: { type: 'string' }, clientCompanyName: { type: 'string' },
           hostname: { type: 'string' }, osName: { type: 'string' }, osVersion: { type: 'string' },
           publicKeyEd25519: { type: 'string' }, targetFps: { type: 'number' },
-          codec: { type: 'string' }, scaleFilter: { type: 'string' },
+          codec: { type: 'string', enum: [...codecs, ...codecs.map((codec) => codec.toLowerCase())] }, scaleFilter: { type: 'string' },
         } },
       response: { 201: deviceSchema, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema },
     },
@@ -68,7 +71,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
       create: { id: clientCompanyId, cnpj: `cnpj-${clientCompanyId}`, corporateName: clientCompanyName, tradeName: clientCompanyName, contractStatus: 'ACTIVE' },
     })
     const targetFps = typeof body.targetFps === 'number' ? body.targetFps : 30
-    const codec = typeof body.codec === 'string' ? body.codec : 'h264'
+    const codecValue = typeof body.codec === 'string' ? body.codec.toUpperCase() : 'H264'
+    if (!codecs.some((codec) => codec === codecValue)) return reply.status(400).send({ error: 'Unsupported codec' })
+    const codec = codecValue as Codec
     const scaleFilter = typeof body.scaleFilter === 'string' ? body.scaleFilter : 'bilinear'
     const created = await db.device.create({
       data: { id: id.trim(), clientCompanyId, hostname, osName, osVersion, publicKeyEd25519, targetFps, codec, scaleFilter, isOnline: false, lastSeenAt: new Date() },
@@ -77,9 +82,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   })
 
   fastify.get(idPath, {
-    preHandler: requireRole('CLIENT_VIEWER'),
+    preHandler: requireRole('CLIENT_VIEWER', db),
     schema: {
-      description: 'Get device', tags: ['devices'],
+      operationId: 'getDevice', summary: 'Get device', tags: ['devices'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       response: { 200: deviceSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema },
@@ -92,9 +97,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   })
 
   fastify.post(heartbeatPath, {
-    preHandler: requireRole('OPERATOR'),
+    preHandler: requireRole('OPERATOR', db),
     schema: {
-      description: 'Device heartbeat', tags: ['devices'],
+      operationId: 'deviceHeartbeat', summary: 'Record device heartbeat', description: 'Marks a catalog device online; the caller is not authenticated as that device.', tags: ['devices'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       response: { 200: { type: 'object', properties: { acknowledged: { type: 'boolean' }, timestamp: { type: 'string' } } },

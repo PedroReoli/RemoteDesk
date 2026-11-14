@@ -25,17 +25,15 @@ describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
     expect(ok.statusCode).toBe(200)
   })
 
-  it('idempotencia: mesmo key+body replays; key reuse com body diferente = 422', async () => {
+  it('idempotencia protegida é bloqueada até o replay ser autorizado', async () => {
     const payload = { id: '444555666', clientCompanyId: 'c1', hostname: 'H', osName: 'W', osVersion: '1', publicKeyEd25519: 'k' }
     const h = { ...OP, 'idempotency-key': 'idem-1' }
     const r1 = await app.inject({ method: 'POST', url: '/api/v1/devices', headers: h, payload })
-    expect(r1.statusCode).toBe(201)
+    expect(r1.statusCode).toBe(503)
     const r2 = await app.inject({ method: 'POST', url: '/api/v1/devices', headers: h, payload })
-    expect(r2.statusCode).toBe(201)
-    expect(r2.headers['x-idempotent-replayed']).toBe('true')
-    expect(r2.body).toBe(r1.body)
+    expect(r2.statusCode).toBe(503)
     const r3 = await app.inject({ method: 'POST', url: '/api/v1/devices', headers: h, payload: { ...payload, hostname: 'OTHER' } })
-    expect(r3.statusCode).toBe(422)
+    expect(r3.statusCode).toBe(503)
   })
 
   it('/docs e /openapi.json expostos', async () => {
@@ -47,17 +45,15 @@ describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
     expect(Object.keys(json.paths || {}).some((p) => p.includes('/devices'))).toBe(true)
   })
 
-  it('MCP: 401 sem auth; 200 comandos/state/screenshot com OPERATOR', async () => {
+  it('MCP: 401 sem auth; 503 mesmo com OPERATOR', async () => {
     const noAuth = await app.inject({ method: 'POST', url: '/api/v1/mcp/commands', payload: { deviceId: 'd1', command: 'exec' } })
     expect(noAuth.statusCode).toBe(401)
     const cmd = await app.inject({ method: 'POST', url: '/api/v1/mcp/commands', headers: OP, payload: { deviceId: 'd1', command: 'exec' } })
-    expect(cmd.statusCode).toBe(200)
-    expect(JSON.parse(cmd.body).accepted).toBe(true)
+    expect(cmd.statusCode).toBe(503)
     const state = await app.inject({ method: 'GET', url: '/api/v1/mcp/state?deviceId=d1', headers: OP })
-    expect(state.statusCode).toBe(200)
+    expect(state.statusCode).toBe(503)
     const shot = await app.inject({ method: 'POST', url: '/api/v1/mcp/screenshot', headers: OP, payload: { deviceId: 'd1' } })
-    expect(shot.statusCode).toBe(200)
-    expect(JSON.parse(shot.body).real).toBe(false)
+    expect(shot.statusCode).toBe(503)
   })
 
   it('security headers presentes (helmet)', async () => {

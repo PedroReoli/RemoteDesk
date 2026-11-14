@@ -8,7 +8,17 @@ import { deviceRoutes } from './routes/devices.js'
 import { sessionRoutes } from './routes/sessions.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { registerIdempotencyHooks } from './plugins/idempotency.js'
-import { authPlugin } from './plugins/auth.js'
+import jwt from '@fastify/jwt'
+import { loginRoutes } from './routes/login.js'
+import { deviceGrantRoutes } from './routes/device-grants.js'
+import { agentPairingRoutes } from './routes/agent-pairing.js'
+import { agentAuthRoutes } from './routes/agent-auth.js'
+import { sessionAuthorizationRoutes } from './routes/session-authorization.js'
+import { sessionRequestRoutes } from './routes/session-requests.js'
+import { operatorIdentityRoutes } from './routes/operator-identity.js'
+import { createSignalingRelay } from './services/signaling-relay.js'
+import { prisma as defaultPrisma } from '@remotedesk/database'
+import { readFileSync } from 'node:fs'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -32,30 +42,68 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   })
-  server.register(authPlugin)
+  const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'remotedesk-dev-secret-change-me')
+  if (!jwtSecret) throw new Error('JWT_SECRET is required in production')
+  server.register(jwt, { secret: jwtSecret })
   registerIdempotencyHooks(server, prisma)
 
   server.register(swagger, {
+    transformObject: (document) => {
+      if (!('openapiObject' in document)) return document.swaggerObject
+      const openapiObject = document.openapiObject
+      // The legacy handlers remain in source but their guards always stop execution.
+      // Publish only responses currently reachable for these blocked operations.
+      for (const [path, methods] of Object.entries(openapiObject.paths ?? {})) {
+        if (!path.startsWith('/api/v1/sessions') && !path.startsWith('/api/v1/mcp')) continue
+        if (!methods) continue
+        for (const method of ['get', 'post', 'patch'] as const) {
+          const operation = methods[method]
+          if (!operation?.responses) continue
+          delete operation.responses['200']
+          delete operation.responses['201']
+          delete operation.responses['404']
+        }
+      }
+      return openapiObject
+    },
     openapi: {
       openapi: '3.0.0',
       info: { title: 'Domus RemoteDesk API', version: '0.1.0', description: 'Sprint 2 — devices, sessions, MCP-bridge' },
-      servers: [{ url: '/api/v1' }],
+      servers: [{ url: '/' }],
+      tags: [
+        { name: 'devices', description: 'Device catalog and heartbeat' },
+        { name: 'sessions', description: 'Remote sessions and audit events' },
+        { name: 'mcp', description: 'MCP bridge operations' },
+        { name: 'service', description: 'Health and API description' },
+        { name: 'auth', description: 'Account authentication' },
+        { name: 'device access', description: 'Administrative device grants; does not imply consent' },
+        { name: 'agent pairing', description: 'One-use pairing with proof of key possession' },
+        { name: 'agent auth', description: 'One-use challenge authentication for paired agents' },
+        { name: 'session authorization', description: 'Checks prerequisites without opening a session' },
+        { name: 'session requests', description: 'Requests and agent-attested decisions; remote transport remains blocked' },
+      ],
       components: { securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         apiKey: { type: 'apiKey', name: 'x-api-key', in: 'header' },
       } },
     },
   })
-  server.register(swaggerUi, { routePrefix: '/docs' })
+  server.register(swaggerUi, {
+    routePrefix: '/docs',
+    uiConfig: { deepLinking: true, filter: true, displayRequestDuration: true, docExpansion: 'list' },
+  })
 
-  // Rate limiting (in-memory, simple; per-key override for MCP)
+  // Per-IP limit before authentication; bounded per-process storage.
   const buckets = new Map<string, { count: number; reset: number }>()
   server.addHook('onRequest', async (request, reply) => {
-    const apiKey = request.headers['x-api-key'] as string | undefined
-    const key = apiKey ? `key:${apiKey}` : request.ip
+    const key = request.ip
     const now = Date.now()
     const windowMs = 60_000
     const limit = 120
+    if (buckets.size >= 10000) {
+      for (const [entry, bucket] of buckets) if (bucket.reset <= now) buckets.delete(entry)
+      if (buckets.size >= 10000 && !buckets.has(key)) return reply.status(503).send({ error: 'Rate limit capacity reached' })
+    }
     let b = buckets.get(key)
     if (!b || b.reset < now) { b = { count: 0, reset: now + windowMs }; buckets.set(key, b) }
     b.count++
@@ -67,26 +115,62 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     }
   })
 
-  server.get('/healthz', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
-  server.get('/readyz', async (request, reply) => {
+  server.register(async (service) => {
+  const healthResponse = { type: 'object', properties: { status: { type: 'string' }, service: { type: 'string' }, timestamp: { type: 'string' }, version: { type: 'string' } } }
+  service.get('/healthz', { schema: { operationId: 'healthz', summary: 'Liveness check', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  service.get('/readyz', { schema: { operationId: 'readyz', summary: 'Readiness check', description: 'Checks connectivity to the configured database.', tags: ['service'], response: { 200: { type: 'object', properties: { status: { type: 'string' } } }, 503: { type: 'object', properties: { status: { type: 'string' } } } } } }, async (request, reply) => {
     try {
-      if (prisma) await prisma.$queryRaw`SELECT 1`
+      await (prisma ?? defaultPrisma).$queryRaw`SELECT 1`
       return { status: 'ready' }
     } catch {
       return reply.status(503).send({ status: 'not-ready' })
     }
   })
-  server.get('/health', async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
-  server.get('/openapi.json', async () => server.swagger())
+  service.get('/health', { schema: { operationId: 'health', summary: 'Liveness check (alias)', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  service.get('/openapi.json', { schema: { operationId: 'getOpenapi', summary: 'Get OpenAPI document', tags: ['service'] } }, async () => server.swagger())
+  })
 
   server.register(deviceRoutes, { prisma, prefix: '/api/v1/devices' })
+  server.register(loginRoutes, { prisma, prefix: '/api/v1/auth' })
+  server.register(operatorIdentityRoutes, { prisma, prefix: '/api/v1/operator-identity' })
+  server.register(deviceGrantRoutes, { prisma, prefix: '/api/v1/device-access' })
+  server.register(agentPairingRoutes, { prisma, prefix: '/api/v1/agent-pairing' })
+  server.register(agentAuthRoutes, { prisma, prefix: '/api/v1/agent-auth' })
+  server.register(sessionAuthorizationRoutes, { prisma, prefix: '/api/v1/session-authorization' })
+  server.register(sessionRequestRoutes, { prisma, prefix: '/api/v1/session-requests' })
   server.register(sessionRoutes, { prisma, prefix: '/api/v1/sessions' })
   server.register(mcpRoutes, { prisma, prefix: '/api/v1/mcp' })
 
   server.setErrorHandler((error, request, reply) => {
     server.log.error(error)
-    const err = error as { statusCode?: number; message?: string; code?: string }
+    const err = error as { statusCode?: number; message?: string; code?: string; validation?: Array<{ keyword?: string; params?: { missingProperty?: string }; message?: string }> }
     const statusCode = err.statusCode || 500
+    // Contrato de erro de validação (400): o Ajv valida o schema ANTES dos preHandlers
+    // (validação-before-auth — payload inválido sem credencial retorna 400, não 401).
+    // Normaliza o formato padrão do Fastify para o contrato { error, code } usado pelos
+    // handlers manuais, mantendo as mensagens canônicas esperadas pelos testes Tier-2.
+    if (statusCode === 400 && err.code === 'FST_ERR_VALIDATION' && Array.isArray(err.validation)) {
+      const missing = err.validation
+        .filter((v) => v.keyword === 'required' && v.params?.missingProperty)
+        .map((v) => String(v.params?.missingProperty))
+      const url = request.url.split('?')[0]
+      let errorMessage = err.message || 'Request validation failed'
+      if (request.method === 'POST' && url === '/api/v1/devices' && missing.length > 0) {
+        errorMessage = 'Missing required fields: id, clientCompanyId, hostname, osName, osVersion, publicKeyEd25519'
+      } else if (request.method === 'POST' && url === '/api/v1/sessions' && missing.length > 0) {
+        errorMessage = 'Missing required session parameters: deviceId, ipOrigin, ipTarget'
+      } else if (request.method === 'POST' && url === '/api/v1/sessions/audit' && missing.length > 0) {
+        errorMessage = 'Missing required audit event parameters'
+      } else if (missing.length > 0) {
+        errorMessage = `Missing required properties: ${missing.join(', ')}`
+      }
+      return reply.status(400).send({
+        error: errorMessage,
+        code: 'FST_ERR_VALIDATION',
+        message: err.message,
+        requestId: request.id,
+      })
+    }
     const message = err.message || 'Internal Server Error'
     return reply.status(statusCode).send({
       type: `https://remotedesk/errors/${statusCode}`,
@@ -108,6 +192,15 @@ if (isDirectRun) {
   const start = async () => {
     try {
       const port = Number(process.env.PORT) || 3001
+      if (process.env.SIGNALING_RELAY_ENABLED === 'true') {
+        const certPath = process.env.SIGNALING_TLS_CERT_PATH; const keyPath = process.env.SIGNALING_TLS_KEY_PATH
+        if (!certPath || !keyPath) throw new Error('TLS certificate and key paths are required for signaling relay')
+        const relay = createSignalingRelay({ db: defaultPrisma, verifyToken: token => server.jwt.verify<Record<string, unknown>>(token),
+          tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) } })
+        server.addHook('onClose', async () => { await relay.closeRelay() })
+        await server.ready()
+        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(Number(process.env.SIGNALING_PORT) || 3002, '0.0.0.0', () => { relay.off('error', reject); resolve() }) })
+      }
       await server.listen({ port, host: '0.0.0.0' })
       console.log(`🚀 Domus RemoteDesk API rodando na porta ${port}`)
     } catch (err) {
