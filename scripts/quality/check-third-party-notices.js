@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const read = path => readFileSync(join(root, path), 'utf8')
 const notices = read('THIRD-PARTY-NOTICES.md')
+const tauri = JSON.parse(read('apps/desktop/src-tauri/tauri.conf.json'))
+if (tauri.bundle?.resources?.['../../../THIRD-PARTY-NOTICES.md'] !== 'THIRD-PARTY-NOTICES.md') {
+  throw new Error('O bundle Tauri deve distribuir o aviso de terceiros na raiz dos recursos.')
+}
 
 const manifests = [
   'apps/desktop/package.json',
