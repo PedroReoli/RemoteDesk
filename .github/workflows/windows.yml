@@ -52,7 +52,7 @@ jobs:
         run: pnpm build:desktop
       - run: pnpm --filter @remotedesk/desktop exec vitest run --maxWorkers=2
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Check Rust formatting
         run: cargo +1.99.1 fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check
       - name: Lint all Rust targets
