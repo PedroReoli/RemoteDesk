@@ -47,7 +47,8 @@ e `docs/DESEMPENHO-WINDOWS.md`.
    achado; os três achados desta rodada foram corrigidos.
 5. Assinar binário e instalador com Authenticode e definir o processo de release.
 6. Fechar decisões de LGPD sobre controlador, finalidade, retenção e exclusão,
-   inclusive para o arquivo local de provas confirmadas.
+   inclusive para o arquivo local de provas confirmadas. O mapa técnico está em
+   `docs/DADOS-E-RETENCAO.md` e não autoriza prazos nem exclusões.
 7. Medir latência, fluidez, CPU e memória durante uma sessão remota real.
 
 ## Próxima ação recomendada
