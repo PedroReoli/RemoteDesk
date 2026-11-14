@@ -17,8 +17,8 @@ import { argv } from 'node:process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const API = process.env.REMOTEDESK_API || 'http://localhost:3000';
-const FRONTEND = process.env.REMOTEDESK_FRONTEND || 'http://localhost:5173';
+const API = process.env.REMOTEDESK_API || 'http://localhost:3001';
+const FRONTEND = process.env.REMOTEDESK_FRONTEND || 'http://localhost:1420';
 const RAW = argv.slice(2);
 const JSON_MODE = RAW.includes('--json');
 const WANT_REAL = RAW.includes('--real');
@@ -53,6 +53,8 @@ async function http(path, opts = {}) {
   const t0 = performance.now();
   const res = await fetch(API + path, {
     ...opts,
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
     headers: { 'content-type': 'application/json', ...authHeaders(), ...(opts.headers || {}) },
   });
   const dt = performance.now() - t0;
@@ -151,7 +153,7 @@ const commands = {
     } catch (e) { return fail('scenario:rbac', e); }
   },
 
-  /** Runner completo: health + rbac + crud. */
+  /** Diagnóstico somente leitura: processo, banco e catálogo da conta. */
   async run() {
     const results = [];
     const wrap = async (name, fn) => {
@@ -165,8 +167,17 @@ const commands = {
     };
     let allOk = true;
     allOk = await wrap('health', async () => commands.scenario(['health'])) && allOk;
-    allOk = await wrap('rbac', async () => commands['scenario:rbac']()) && allOk;
-    allOk = await wrap('crud', async () => commands['scenario:crud']()) && allOk;
+    allOk = await wrap('readiness', async () => {
+      const r = await http('/readyz');
+      const ok = r.status === 200 && r.body?.status === 'ready';
+      return out({ ok, command: 'readyz', data: { status: r.status }, ms: r.ms, error: ok ? undefined : 'Banco indisponível ou resposta de prontidão inválida.' });
+    }) && allOk;
+    allOk = await wrap('devices', async () => {
+      if (!process.env.REMOTEDESK_TOKEN) return fail('devices', 'Configure REMOTEDESK_TOKEN com o JWT de uma conta ativa.');
+      const r = await http('/api/v1/devices/');
+      const ok = r.status === 200 && Array.isArray(r.body);
+      return out({ ok, command: 'devices', data: { status: r.status, count: ok ? r.body.length : undefined }, ms: r.ms, error: ok ? undefined : 'Catálogo indisponível ou acesso negado.' });
+    }) && allOk;
     return out({ ok: allOk, command: 'run', data: { results }, error: allOk ? undefined : 'runner com falhas (ver results)' });
   },
 
@@ -259,7 +270,7 @@ const commands = {
     console.log(`Comandos:
   navigate [frontend|api|url]        Verifica alcançabilidade
   scenario <health|crud|rbac|devices>  Cenários E2E
-  run                                Runner completo (health+rbac+crud)
+  run                                Diagnóstico somente leitura (API, banco e catálogo)
   exec <deviceId> <cmd> [args-json]  MCP: enfileira comando
   state <deviceId>                   MCP: estado atual
   click <deviceId> <x> <y>           MCP: clique
