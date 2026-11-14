@@ -31,9 +31,20 @@ function requireText(source, expected, message) {
 
 try {
   const dockerfile = readFileSync(join(root, 'packages/api/Dockerfile'), 'utf8')
+  const dockerignore = readFileSync(join(root, '.dockerignore'), 'utf8')
   const compose = readFileSync(join(root, 'infra/docker/docker-compose.vps.yml'), 'utf8')
   const workflow = readFileSync(join(root, '.github/workflows/database.yml'), 'utf8')
   const runtime = dockerfile.slice(dockerfile.lastIndexOf('FROM runtime-base AS runtime'))
+
+  if (dockerignore.trimStart().split(/\r?\n/, 1)[0] !== '**') {
+    throw new Error('O contexto Docker deve usar allowlist a partir de **.')
+  }
+  for (const required of [
+    '!package.json', '!pnpm-lock.yaml', '!pnpm-workspace.yaml',
+    '!packages/api/**', '!packages/database/**', '!packages/shared/**',
+    '**/.env.*', '**/*.pem', '**/*.key', '**/*.pfx', '**/*.p12',
+    '**/id_ed25519.*', '**/backups/', '**/data/',
+  ]) requireText(dockerignore, required, `Proteção ausente no contexto Docker: ${required}`)
 
   for (const stage of [
     'FROM node:24-bookworm-slim AS runtime-base',
