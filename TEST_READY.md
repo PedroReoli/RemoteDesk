@@ -21,8 +21,8 @@ verdade; este resumo não substitui a execução dos comandos.
 - `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos
   workflows estão fixadas em SHA Git completo.
 - `pnpm lint` executa ESLint real com zero warnings; também é gate de
-  `database.yml`. Vitest/Happy DOM foram atualizados para versões sem os achados
-  altos ou críticos anteriormente presentes nas dependências de teste.
+  `database.yml`. Vitest, Happy DOM e a dependência transitiva `minimatch` foram
+  atualizados; `pnpm audit` termina sem vulnerabilidades conhecidas.
 
 ## Gates locais sem interface gráfica
 

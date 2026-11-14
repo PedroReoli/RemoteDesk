@@ -39,9 +39,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Dependências de produção passaram em `pnpm audit`: zero vulnerabilidades
   conhecidas. JWT aceita somente HS256, não reutiliza cache de claims e exige segredo
   de produção com pelo menos 32 caracteres.
-- Vitest 5.1.0 e Happy DOM 21.0.4 removeram os achados altos/críticos da cadeia de
-  testes. A auditoria completa ainda reporta uma vulnerabilidade moderada em
-  `minimatch`, transitiva do `typescript-eslint`; não afeta o artefato de produção.
+- Vitest 5.1.0, Happy DOM 21.0.4 e o override corrigido de `minimatch` removeram os
+  achados da cadeia de desenvolvimento. `pnpm audit` e a auditoria restrita a
+  produção terminam sem vulnerabilidades conhecidas.
 - A migration `20261114000000_append_only_audit` rejeita `UPDATE` e `DELETE` em
   `ai_actions`. O teste PostgreSQL correspondente está escrito, mas ainda precisa
   ser executado no ambiente isolado/CI após a migration.
