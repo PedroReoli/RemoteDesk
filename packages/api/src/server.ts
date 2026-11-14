@@ -20,6 +20,7 @@ import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
+import { apiListenHost, corsOrigin, logLevel } from './services/runtime-config.js'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -45,7 +46,7 @@ export function listenPort(name: string, value: string | undefined, fallback: nu
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const { prisma, ...fastifyOptions } = options
   const server = Fastify({
-    logger: { level: process.env.LOG_LEVEL || 'info' },
+    logger: { level: logLevel(process.env.LOG_LEVEL) },
     ...fastifyOptions,
   })
 
@@ -56,7 +57,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
   })
 
-  server.register(cors, { origin: process.env.CORS_ORIGIN || false, credentials: true })
+  server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN), credentials: true })
   server.register(helmet, {
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
@@ -231,16 +232,21 @@ if (isDirectRun) {
         const certPath = process.env.SIGNALING_TLS_CERT_PATH; const keyPath = process.env.SIGNALING_TLS_KEY_PATH
         if (!certPath || !keyPath) throw new Error('TLS certificate and key paths are required for signaling relay')
         const relay = createSignalingRelay({ db: defaultPrisma, verifyToken: token => server.jwt.verify<Record<string, unknown>>(token),
-          tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) } })
+          tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) },
+          onOperationalEvent: event => {
+            const data = { component: 'signaling-relay', ...event }
+            if (event.type.startsWith('connection_')) server.log.debug(data, 'Signaling relay connection changed')
+            else server.log.info(data, 'Signaling relay room changed')
+          } })
         server.addHook('onClose', async () => { await relay.closeRelay() })
         await server.ready()
         const relayHost = signalingListenHost(process.env.SIGNALING_LISTEN_HOST)
         const relayPort = listenPort('SIGNALING_PORT', process.env.SIGNALING_PORT, 3002)
         await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(relayPort, relayHost, () => { relay.off('error', reject); resolve() }) })
+        server.log.info({ component: 'signaling-relay', host: relayHost, port: relayPort }, 'Signaling relay listening')
       }
-      const host = process.env.API_HOST || '127.0.0.1'
+      const host = apiListenHost(process.env.API_HOST)
       await server.listen({ port, host })
-      console.log(`🚀 Domus RemoteDesk API rodando em ${host}:${port}`)
     } catch (err) {
       server.log.error(err)
       process.exit(1)

@@ -2,6 +2,22 @@ import { expect, it } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { buildServer, listenPort, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
+import { apiListenHost, corsOrigin, logLevel } from '../services/runtime-config.js'
+
+it('validates operational API configuration without permissive fallbacks', () => {
+  expect(apiListenHost()).toBe('127.0.0.1')
+  expect(apiListenHost(' 0.0.0.0 ')).toBe('0.0.0.0')
+  expect(() => apiListenHost('localhost')).toThrow('explicit IP address')
+  expect(logLevel()).toBe('info')
+  expect(logLevel(' WARN ')).toBe('warn')
+  expect(() => logLevel('verbose')).toThrow('LOG_LEVEL')
+  expect(corsOrigin()).toBe(false)
+  expect(corsOrigin('https://support.example.com')).toBe('https://support.example.com')
+  expect(corsOrigin('http://tauri.localhost')).toBe('http://tauri.localhost')
+  for (const origin of ['*', 'http://example.com', 'https://example.com/path', 'https://user@example.com']) {
+    expect(() => corsOrigin(origin)).toThrow('CORS_ORIGIN')
+  }
+})
 
 it('keeps a directly started signaling relay on loopback unless an IP is explicit', () => {
   expect(signalingListenHost()).toBe('127.0.0.1')

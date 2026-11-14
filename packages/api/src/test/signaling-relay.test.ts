@@ -8,6 +8,7 @@ import { expect, it } from 'vitest'
 import type { PrismaClient } from '@remotedesk/database'
 import { buildServer } from '../server.js'
 import { createSignalingRelay } from '../services/signaling-relay.js'
+import type { RelayOperationalEvent } from '../services/signaling-relay.js'
 import { mutualProofTranscript } from '../services/experimental-mutual-proof.js'
 
 it.each([false, true])('relays TLS signaling and gates experimental data (test mode: %s)', async (experimental) => {
@@ -24,6 +25,7 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
   const pairedAt = new Date('2026-01-01'); const publicKey = encode(agentIdentity.publicKey); const keyHash = createHash('sha256').update(publicKey).digest('hex')
   const grant = { revokedAt: null as Date | null }
   const auditActions: Array<{ action: string; payload?: { requestId?: string; reason?: string } }> = []
+  const operationalEvents: RelayOperationalEvent[] = []
   let databaseUnavailable = false
   const identity = { deviceId: 'd1', publicKey, pairedAt, expiresAt: new Date('2099-01-01'), revokedAt: null }
   const row = { id: 'r1', deviceId: 'd1', operatorId: 'u1', scope: 'VIEW', status: 'APPROVED', expiresAt: new Date('2099-01-01') }
@@ -46,7 +48,7 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     await app.ready()
     const operatorToken = app.jwt.sign({ sub: 'u1' }, { expiresIn: '2m' })
     const agentToken = app.jwt.sign({ kind: 'agent', sub: 'd1', challengeId: 'c1', keyHash, pairedAt: pairedAt.toISOString() }, { expiresIn: '2m' })
-    relay = createSignalingRelay({ db, tls: { key, cert }, verifyToken: token => app.jwt.verify<Record<string, unknown>>(token), monitorIntervalMs: 30, maxUnauthenticatedPerAddress: 2, experimentalDataPlaneForTests: experimental })
+    relay = createSignalingRelay({ db, tls: { key, cert }, verifyToken: token => app.jwt.verify<Record<string, unknown>>(token), monitorIntervalMs: 30, maxUnauthenticatedPerAddress: 2, onOperationalEvent: event => operationalEvents.push(event), experimentalDataPlaneForTests: experimental })
     await new Promise<void>(resolve => relay!.listen(0, '127.0.0.1', resolve))
     const address = relay.address(); if (!address || typeof address === 'string') throw new Error('missing address')
     const port = address.port
@@ -185,6 +187,16 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     await relay.closeRelay()
     await Promise.all([shutdownOp.closed, shutdownAgent.closed])
     expect(auditActions.some(event => event.action === 'transport:closed' && event.payload?.reason === 'relay_shutdown')).toBe(true)
+    expect(operationalEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'connection_accepted' }),
+      expect.objectContaining({ type: 'connection_rejected', reason: 'unauthenticated_address_limit' }),
+      expect.objectContaining({ type: 'room_ready' }),
+      expect.objectContaining({ type: 'handshake_verified' }),
+      expect.objectContaining({ type: 'room_closed', reason: 'relay_shutdown' }),
+    ]))
+    for (const event of operationalEvents) {
+      expect(Object.keys(event).every(key => ['type', 'reason', 'activeSockets', 'activeRooms'].includes(key))).toBe(true)
+    }
   } finally {
     for (const c of clients) c.destroy()
     if (relay?.listening) await relay.closeRelay()

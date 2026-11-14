@@ -11,6 +11,13 @@ import { verifyExperimentalMutualProof } from './experimental-mutual-proof.js'
 type Role = 'operator' | 'agent'
 type Peer = { socket: TLSSocket; role: Role; requestId: string; scope: 'VIEW' | 'CONTROL'; operator?: { sub: string; exp: number }; agent?: AgentClaims; ready: boolean; start: number; count: number; dataState: DataValidationState }
 type CloseReason = 'authorization_lost' | 'idle_timeout' | 'peer_disconnected' | 'protocol_error' | 'relay_shutdown'
+type AdmissionReason = 'socket_capacity' | 'unauthenticated_address_limit'
+export type RelayOperationalEvent = {
+  type: 'connection_accepted' | 'connection_rejected' | 'connection_closed' | 'room_ready' | 'handshake_verified' | 'room_closed'
+  reason?: CloseReason | AdmissionReason
+  activeSockets: number
+  activeRooms: number
+}
 type Room = { operator?: Peer; agent?: Peer; binding?: TransportBinding; stop?: () => void; closing: boolean; openAudit?: Promise<void>; keys?: Partial<Record<Role, string>>; signatures?: Partial<Record<Role, string>>; nonce?: string; preparing?: boolean; verifying?: boolean; verifiedOperator?: { publicKey: string; version: number } }
 type Claims = Record<string, unknown>
 
@@ -28,6 +35,7 @@ export function createSignalingRelay(options: {
   tls: SecureContextOptions & { key: string | Buffer; cert: string | Buffer }
   monitorIntervalMs?: number
   maxUnauthenticatedPerAddress?: number
+  onOperationalEvent?: (event: RelayOperationalEvent) => void
   /** Isolated tests only; the running application never enables media or input. */
   experimentalDataPlaneForTests?: boolean
 }): Server & { closeRelay: () => Promise<void> } {
@@ -36,6 +44,9 @@ export function createSignalingRelay(options: {
   const sockets = new Set<TLSSocket>()
   const unauthenticatedByAddress = new Map<string, number>()
   const auditWrites = new Set<Promise<void>>()
+  const observe = (type: RelayOperationalEvent['type'], reason?: RelayOperationalEvent['reason']) => {
+    try { options.onOperationalEvent?.({ type, reason, activeSockets: sockets.size, activeRooms: rooms.size }) } catch {}
+  }
   const trackAudit = (write: Promise<void>) => {
     auditWrites.add(write)
     void write.finally(() => auditWrites.delete(write)).catch(() => {})
@@ -58,6 +69,7 @@ export function createSignalingRelay(options: {
     room.closing = true; room.stop?.(); rooms.delete(requestId)
     if (room.openAudit) trackAudit(room.openAudit.then(() => auditTransport(room, 'transport:closed', { reason })))
     room.operator?.socket.destroy(); room.agent?.socket.destroy()
+    observe('room_closed', reason)
   }
   const checkRoom = async (room: Room): Promise<boolean> => options.db.$transaction(async tx => {
     if (!room.binding || !(await checkTransportPrerequisitesInTransaction(tx, room.binding))) return false
@@ -69,10 +81,10 @@ export function createSignalingRelay(options: {
   const maxLine = 40 * 1024; const maxSockets = 200; const maxQueue = 256 * 1024
   const maxUnauthenticatedPerAddress = Math.max(1, Math.min(options.maxUnauthenticatedPerAddress ?? 8, 32))
   const server = createServer({ ...options.tls, minVersion: 'TLSv1.2', handshakeTimeout: 5_000 }, socket => {
-    if (sockets.size >= maxSockets) { socket.destroy(); return }
+    if (sockets.size >= maxSockets) { observe('connection_rejected', 'socket_capacity'); socket.destroy(); return }
     const remoteAddress = socket.remoteAddress || 'unknown'
     const unauthenticated = unauthenticatedByAddress.get(remoteAddress) ?? 0
-    if (unauthenticated >= maxUnauthenticatedPerAddress) { socket.destroy(); return }
+    if (unauthenticated >= maxUnauthenticatedPerAddress) { observe('connection_rejected', 'unauthenticated_address_limit'); socket.destroy(); return }
     unauthenticatedByAddress.set(remoteAddress, unauthenticated + 1)
     let admissionReleased = false
     const releaseAdmission = () => {
@@ -82,7 +94,7 @@ export function createSignalingRelay(options: {
       if (remaining > 0) unauthenticatedByAddress.set(remoteAddress, remaining)
       else unauthenticatedByAddress.delete(remoteAddress)
     }
-    sockets.add(socket); socket.setTimeout(30_000, () => socket.destroy())
+    sockets.add(socket); observe('connection_accepted'); socket.setTimeout(30_000, () => socket.destroy())
     const joinDeadline = setTimeout(() => { if (!peer) socket.destroy() }, 5_000)
     let peer: Peer | undefined; let closed = false; let rawBuffer = Buffer.alloc(0); let handling = false
     const send = (target: TLSSocket, data: unknown) => {
@@ -91,7 +103,7 @@ export function createSignalingRelay(options: {
     }
     const fail = () => { if (peer) closeRoom(peer.requestId, 'protocol_error'); socket.destroy() }
     socket.on('error', () => fail())
-    socket.on('close', () => { closed = true; clearTimeout(joinDeadline); releaseAdmission(); sockets.delete(socket); if (peer) closeRoom(peer.requestId, 'peer_disconnected') })
+    socket.on('close', () => { closed = true; clearTimeout(joinDeadline); releaseAdmission(); sockets.delete(socket); observe('connection_closed'); if (peer) closeRoom(peer.requestId, 'peer_disconnected') })
 
     const handle = async (line: Buffer) => {
       let message: any
@@ -131,6 +143,7 @@ export function createSignalingRelay(options: {
           room.stop = monitor.stop; room.operator.ready = true; room.agent.ready = true
           room.operator.socket.setTimeout(30_000, () => closeRoom(peer!.requestId, 'idle_timeout')); room.agent.socket.setTimeout(30_000, () => closeRoom(peer!.requestId, 'idle_timeout'))
           send(room.operator.socket, { type: 'ready' }); send(room.agent.socket, { type: 'ready' })
+          observe('room_ready')
         }
         return
       }
@@ -180,6 +193,7 @@ export function createSignalingRelay(options: {
             if (!valid || room.closing || closed) { fail(); return }
             room.verifiedOperator = valid
             send(room.operator!.socket, { type: 'handshake-verified' }); send(room.agent!.socket, { type: 'handshake-verified' })
+            observe('handshake_verified')
           }
         } catch { fail() }
         return
