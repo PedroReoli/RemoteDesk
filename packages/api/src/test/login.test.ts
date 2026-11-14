@@ -18,7 +18,9 @@ it('authenticates active users and denies wrong credentials and revoked accounts
     expect(response.statusCode).toBe(200)
     expect(response.headers['cache-control']).toBe('no-store')
     const headers = { authorization: `Bearer ${response.json().accessToken}` }
-    expect((await app.inject({ url: '/api/v1/devices', headers })).statusCode).toBe(200)
+    const catalog = await app.inject({ url: '/api/v1/devices', headers })
+    expect(catalog.statusCode).toBe(200)
+    expect(catalog.headers['cache-control']).toBe('no-store')
     const blockedReplay = await app.inject({ method: 'POST', url: '/api/v1/devices', headers: { ...headers, 'idempotency-key': 'key' }, payload: {
       id: '123456789', clientCompanyId: 'c', hostname: 'h', osName: 'w', osVersion: '1', publicKeyEd25519: 'key',
     } })

@@ -4,6 +4,7 @@ import { AiActionPanel } from './AiActionPanel'
 import { ActionHistory, SessionReplay } from './ActionHistory'
 import { useMcpBridge } from '../../hooks/useMcpBridge'
 import type { FrameData } from '../RemoteCanvasViewer'
+import { Button } from '../ui/button'
 
 export interface ComputerUsePanelProps {
   deviceId: string
@@ -26,20 +27,17 @@ export function ComputerUsePanel({ deviceId, currentFrame, status, errorMessage,
             { id: 'history', label: 'Histórico' },
           ] as const
         ).map((t) => (
-          <button
+          <Button
             key={t.id}
             role="tab"
+            size="sm"
+            variant={view === t.id ? 'default' : 'ghost'}
             aria-selected={view === t.id}
             data-testid={`computer-use-tab-${t.id}`}
             onClick={() => setView(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              view === t.id
-                ? 'bg-domus-accent text-domus-on-accent'
-                : 'bg-domus-surface text-domus-muted hover:text-domus-ink'
-            }`}
           >
             {t.label}
-          </button>
+          </Button>
         ))}
         <span role="status" data-testid="computer-use-device" className="ml-auto self-center font-mono text-[11px] text-domus-muted">
           {deviceId || 'sem dispositivo'}

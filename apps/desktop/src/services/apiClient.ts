@@ -45,6 +45,7 @@ const apiError = (status: number) => {
 async function apiJson<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(`${getApiUrl()}${path}`, {
     ...init,
+    cache: 'no-store',
     signal: init.signal ?? AbortSignal.timeout(15000),
     redirect: 'error',
   })

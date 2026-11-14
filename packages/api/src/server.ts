@@ -42,6 +42,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     const id = (request.headers['x-request-id'] as string) || request.id
     request.headers['x-request-id'] = id
     reply.header('x-request-id', id)
+    if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
   })
 
   server.register(cors, { origin: process.env.CORS_ORIGIN || false, credentials: true })

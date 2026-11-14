@@ -1,9 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { ComputerUsePanel } from '../components/computerUse/ComputerUsePanel'
 import { AiActionPanel } from '../components/computerUse/AiActionPanel'
 import { ActionHistory, SessionReplay } from '../components/computerUse/ActionHistory'
+import { useMcpBridge } from '../hooks/useMcpBridge'
+
+function BridgeHistoryProbe({ deviceId, secret }: { deviceId: string; secret?: string }) {
+  const bridge = useMcpBridge(deviceId)
+  useEffect(() => {
+    if (secret) void bridge.dispatch('type', { text: secret })
+  }, [bridge.dispatch, secret])
+  return <output data-testid="bridge-history-json">{JSON.stringify(bridge.history)}</output>
+}
 
 function render(node: React.ReactNode) {
   const container = document.createElement('div')
@@ -79,13 +88,30 @@ describe('computer-use E2E com MCP bridge', () => {
     const { container, root } = render(
       <ActionHistory
         history={[
-          { id: 'h1', command: 'click', args: {}, status: 'sent', at: new Date().toISOString(), commandId: 'c1' },
-          { id: 'h2', command: 'type', args: {}, status: 'error', at: new Date().toISOString(), error: 'boom' },
+          { id: 'h1', command: 'click', status: 'sent', at: new Date().toISOString(), commandId: 'c1' },
+          { id: 'h2', command: 'type', status: 'error', at: new Date().toISOString(), error: 'boom' },
         ]}
       />
     )
     expect(container.querySelector('[data-testid="history-count"]')?.textContent).toContain('2 ações')
     expect(container.querySelectorAll('[role="status"]').length).toBeGreaterThanOrEqual(2)
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('não retém argumentos sensíveis e limpa o histórico ao trocar de dispositivo', async () => {
+    const { container, root } = render(<BridgeHistoryProbe deviceId="DEV-01" secret="segredo-nao-reter" />)
+    await act(async () => { await Promise.resolve() })
+    const history = container.querySelector('[data-testid="bridge-history-json"]')
+    expect(history?.textContent).toContain('type')
+    expect(history?.textContent).not.toContain('segredo-nao-reter')
+    expect(history?.textContent).not.toContain('text')
+
+    await act(async () => {
+      root.render(<BridgeHistoryProbe deviceId="DEV-02" />)
+      await Promise.resolve()
+    })
+    expect(history?.textContent).toBe('[]')
     act(() => root.unmount())
     container.remove()
   })

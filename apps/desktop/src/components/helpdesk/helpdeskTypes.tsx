@@ -19,6 +19,8 @@
  * - RustDesk (AGPL-3.0, via .temp/helpdesk-repos): peer card com ID, alias, status online,
  *   tags, sort por latência.
  */
+import { ClipboardList } from 'lucide-react'
+import { Button } from '../ui/button'
 
 export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent'
 export type TicketStatus = 'new' | 'open' | 'pending' | 'resolved' | 'closed'
@@ -96,17 +98,18 @@ export function HelpdeskEmptyState({
   return (
     <div role="status" className="flex flex-col items-center justify-center py-12 px-6 text-center" data-testid="helpdesk-empty">
       <div className="w-12 h-12 rounded-2xl bg-domus-paper border border-domus-border flex items-center justify-center text-2xl mb-4" aria-hidden="true">
-        📋
+        <ClipboardList className="size-5" />
       </div>
       <h3 className="font-semibold text-domus-ink text-sm">{title}</h3>
       <p className="text-xs text-domus-muted mt-1 max-w-xs">{hint}</p>
       {actionLabel && onAction && (
-        <button
+        <Button
           onClick={onAction}
-          className="mt-4 px-4 py-2 rounded-xl bg-domus-accent text-domus-on-accent text-xs font-semibold hover:bg-domus-accent/90 transition"
+          size="sm"
+          className="mt-4"
         >
           {actionLabel}
-        </button>
+        </Button>
       )}
     </div>
   )

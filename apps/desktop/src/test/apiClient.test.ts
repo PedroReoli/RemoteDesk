@@ -18,6 +18,7 @@ describe('API desktop contracts', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://example.test/api/v1/devices/')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][1].headers['x-api-key']).toBe('example-test-only')
+    expect(fetchMock.mock.calls[0][1].cache).toBe('no-store')
     expect(storage).not.toHaveBeenCalled()
     storage.mockRestore()
     configureApi('http://localhost:3000', '', 'bearer')

@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState, useTransition } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { calculateCoordinateMapping } from '../hooks/useCoordinateMapper'
 import { normalizeWheelDelta, createWheelAccumulator, type WheelAccumulator } from '../hooks/useWheelAccumulator'
 import { createFpsHarness, type FpsHarness, type FpsSample } from '../hooks/useFpsHarness'
@@ -403,7 +404,8 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
           data-testid="status-reduced-quality"
           className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 rounded bg-domus-paper border border-domus-border text-domus-accent text-xs font-medium"
         >
-          <span>⚠ Qualidade Reduzida</span>
+          <TriangleAlert className="size-3.5" aria-hidden="true" />
+          <span>Qualidade reduzida</span>
         </div>
       )}
 
