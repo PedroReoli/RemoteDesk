@@ -28,8 +28,8 @@ verdade; este resumo não substitui a execução dos comandos.
 - A CI `security.yml` audita dependências de produção Node e o `Cargo.lock` com
   RustSec.
 - `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos
-  workflows estão fixadas em SHA Git completo e que API, desktop e CLI anunciam a
-  mesma versão.
+  workflows estão fixadas em SHA Git completo, que API, desktop e CLI anunciam a
+  mesma versão e que cinco ecossistemas permanecem cobertos pelo Dependabot.
 - `pnpm lint` executa ESLint real com zero warnings; também é gate de
   `database.yml`. Vitest, Happy DOM e a dependência transitiva `minimatch` foram
   atualizados; `pnpm audit` termina sem vulnerabilidades conhecidas.

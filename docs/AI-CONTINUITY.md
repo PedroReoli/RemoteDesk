@@ -116,6 +116,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   do Compose e build real do container permanecem para a CI/ambiente isolado. O
   workflow agora constrói e inspeciona `runtime` e `migrate`, mas essa mudança local
   ainda não possui execução remota porque os commits não foram enviados.
+- Dependabot foi configurado semanalmente, com limite de três PRs por ecossistema,
+  para pnpm, Cargo, GitHub Actions, Dockerfile e Compose. `check:versions` exige as
+  cinco entradas e agora roda também no workflow Linux; a automação só começa após
+  estes commits chegarem ao branch padrão.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
