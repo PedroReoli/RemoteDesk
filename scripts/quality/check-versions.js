@@ -57,6 +57,20 @@ const workflowDirectory = join(root, '.github', 'workflows')
 const actionReferences = []
 for (const file of readdirSync(workflowDirectory).filter(file => file.endsWith('.yml') || file.endsWith('.yaml'))) {
   const content = readFileSync(join(workflowDirectory, file), 'utf8')
+  if (!/^permissions:\s*$/m.test(content) || !/^\s{2}contents:\s*read\s*$/m.test(content)) {
+    throw new Error(`${file} deve limitar o token do workflow a contents: read.`)
+  }
+  const jobs = [...content.matchAll(/^\s{4}runs-on:/gm)].length
+  const timeouts = [...content.matchAll(/^\s{4}timeout-minutes:/gm)].length
+  if (jobs === 0 || timeouts !== jobs) {
+    throw new Error(`${file} deve definir timeout-minutes em todos os ${jobs} jobs.`)
+  }
+  for (const checkout of content.matchAll(/^\s*- uses:\s*actions\/checkout@/gm)) {
+    const step = content.slice(checkout.index, checkout.index + 250)
+    if (!/^\s{10}persist-credentials:\s*false\s*$/m.test(step)) {
+      throw new Error(`${file} deve desabilitar persist-credentials no checkout.`)
+    }
+  }
   for (const match of content.matchAll(/^\s*(?:-\s*)?uses:\s*["']?([^\s#"']+)/gm)) {
     const action = match[1]
     if (action.startsWith('./') || action.startsWith('docker://')) continue

@@ -1,8 +1,13 @@
 name: Database
 on: [push, pull_request]
+
+permissions:
+  contents: read
+
 jobs:
   database:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
