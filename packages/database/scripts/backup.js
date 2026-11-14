@@ -42,12 +42,13 @@ function backup() {
   mkdirSync(backupRoot, { recursive: true, mode: 0o700 })
   const dump = join(mkdtempSync(join(backupRoot, 'backup-')), 'remotedesk.dump')
   const partial = dump + '.partial'
-  const { DATABASE_URL: _databaseUrl, ...childEnv } = process.env
+  const childEnv = { ...process.env }
+  delete childEnv.DATABASE_URL
+  delete childEnv.PGHOSTADDR
+  delete childEnv.PGSERVICE
   const result = spawnSync('pg_dump', ['--no-password', '--format=custom', '--file', partial], {
     env: {
       ...childEnv,
-      PGHOSTADDR: '',
-      PGSERVICE: '',
       PGHOST: host,
       PGPORT: connection.port || '5432',
       PGDATABASE: database,
