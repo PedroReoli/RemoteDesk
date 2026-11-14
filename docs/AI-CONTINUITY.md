@@ -21,6 +21,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
   também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
   executados individualmente neste Windows e passado antes destas mudanças.
+- O host agora expõe quadros enfileirados, descartes por backpressure e bytes de
+  payload; o canvas já mede FPS, p95 e jank. O perfil nativo continua deliberadamente
+  limitado a 320 px e 2 FPS pelo orçamento do relay. Não o trate como desempenho de
+  produção nem aumente constantes sem medir carga, revogação e fluidez no piloto.
 - Revisão de segurança concluída: início de IO agora aguarda `MEDIA_STARTED`, troca
   de identidade é bloqueada por auditoria pendente e confirmações são arquivadas
   com DPAPI fora da fila ativa. Veja `docs/SECURITY-REVIEW-2026-11-14.md`.
