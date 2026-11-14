@@ -30,6 +30,11 @@ mensagens internas ao cliente. Monitore externamente indisponibilidade de `/read
 reinícios e repetição anormal de rejeições/fechamentos. Não invente limiares sem medir
 o piloto.
 
+`SIGTERM` e `SIGINT` iniciam fechamento idempotente com prazo de dez segundos: novas
+requisições param, o relay encerra as salas e aguarda suas auditorias, e só então o
+Prisma desconecta. Falha ou timeout encerra o processo com código não zero. O Compose
+concede 15 segundos antes de forçar a parada.
+
 ## Limites
 
 Os contadores do relay são instantâneos e não persistentes. O rate limit HTTP é por
