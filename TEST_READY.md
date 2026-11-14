@@ -22,6 +22,9 @@ verdade; este resumo não substitui a execução dos comandos.
   rejeita fontes e pnpm no runtime e confirma schema/toolchain no alvo de manutenção.
   As inspeções rodam com raiz somente leitura, `/tmp` efêmero, capabilities removidas
   e `no-new-privileges`, iguais às restrições declaradas no Compose.
+- O workflow também usa a imagem `migrate` no PostgreSQL descartável, sobe a imagem
+  `runtime`, exige `/readyz`, envia `SIGTERM` e requer saída zero antes de continuar
+  os testes de banco. Essa execução ainda aguarda o envio dos commits à CI remota.
 - A CI `windows.yml` cobre frontend, testes Rust unitários/adversariais, build NSIS,
   hashes e o estado Authenticode esperado.
 - O NSIS do checkout atual foi construído localmente com dois jobs, e executável e

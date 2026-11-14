@@ -124,6 +124,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   64 MiB, `cap_drop: ALL` e `no-new-privileges`. O gate exige os controles e a CI
   inspeciona as imagens sob as mesmas restrições; execução real remota ainda depende
   do envio dos commits.
+- O workflow Linux foi ampliado para aplicar migrations pela imagem de manutenção,
+  iniciar o runtime endurecido contra o PostgreSQL descartável, aguardar `/readyz`,
+  encerrar por `SIGTERM` e exigir código zero. `HOME=/tmp` evita escrita na raiz; a
+  prova continua pendente até os commits chegarem ao remoto.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
