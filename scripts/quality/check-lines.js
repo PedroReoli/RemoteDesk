@@ -18,6 +18,7 @@ const IGNORE_DIRS = new Set([
   '.git',
   '.temp',
   'backups',
+  'generated',
 ])
 
 const VALID_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.css', '.rs'])

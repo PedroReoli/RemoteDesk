@@ -8,7 +8,8 @@ export default tseslint.config(
     ignores: [
       '**/dist/**', '**/target/**', '**/node_modules/**', '**/coverage/**',
       '.temp/**',
-      'apps/desktop/src-tauri/gen/**', 'packages/database/prisma/migrations/**',
+      'apps/desktop/src-tauri/gen/**', 'packages/database/generated/**',
+      'packages/database/prisma/migrations/**',
     ],
   },
   {
