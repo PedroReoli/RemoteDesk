@@ -17,6 +17,10 @@ pub enum Command {
     Input(NativeInput),
     Release,
 }
+#[derive(Clone)]
+pub(crate) struct NativeAuditBinding {
+    pub pending: crate::native_audit_store::NativeAuditPending,
+}
 pub struct NativeSession {
     pub lease: Arc<Lease>,
     pub role: String,
@@ -30,6 +34,7 @@ pub struct NativeSession {
     remote_display: Mutex<Option<u32>>,
     commands: Mutex<Option<mpsc::SyncSender<Command>>>,
     failure: Mutex<Option<String>>,
+    audit: Mutex<Option<NativeAuditBinding>>,
 }
 #[cfg(test)]
 #[path = "native_session_tests.rs"]
@@ -54,6 +59,7 @@ impl NativeSession {
             remote_display: Mutex::new(None),
             commands: Mutex::new(None),
             failure: Mutex::new(None),
+            audit: Mutex::new(None),
         })
     }
     pub fn stop(&self) {
@@ -83,6 +89,20 @@ impl NativeSession {
     }
     pub fn error(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|s| s.clone())
+    }
+    pub(crate) fn bind_audit(&self, binding: NativeAuditBinding) -> Result<(), String> {
+        let mut audit = self
+            .audit
+            .lock()
+            .map_err(|_| "Estado de auditoria indisponível.")?;
+        if audit.is_some() {
+            return Err("Auditoria nativa já vinculada.".into());
+        }
+        *audit = Some(binding);
+        Ok(())
+    }
+    pub(crate) fn audit_binding(&self) -> Option<NativeAuditBinding> {
+        self.audit.lock().ok().and_then(|binding| binding.clone())
     }
     pub fn shutdown_timeout(&self) {
         if let Ok(mut error) = self.failure.lock() {
@@ -286,7 +306,7 @@ impl Drop for PromptGuard {
         self.0.prompting.store(false, Ordering::SeqCst)
     }
 }
-fn bounded_frame(
+pub(crate) fn bounded_frame(
     pixels: &image::RgbaImage,
     encoder: &mut crate::capture::FrameEncoder,
     seq: u64,

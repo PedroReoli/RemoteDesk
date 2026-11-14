@@ -95,14 +95,12 @@ impl RelayState {
     }
     pub(crate) fn stop_selected(&self, request: &str, generation: u64) -> Result<(), String> {
         let mut state = self.active.lock().map_err(|_| "Estado indisponível.")?;
-        if let Some(a) = state
-            .as_mut()
-            .filter(|a| {
-                a.status.request_id == request
-                    && a.generation == generation
-                    && !matches!(a.status.state.as_str(), "closing" | "closed" | "error")
-            })
-        {
+        if let Some(a) = state.as_mut().filter(|a| {
+            a.status.request_id == request
+                && a.generation == generation
+                && !matches!(a.status.state.as_str(), "closing" | "closed" | "error")
+        }) {
+            let _ = a.stop.send(true);
             a.native.stop();
             a.status.state = "closing".into();
             a.status.message = "Fechamento local solicitado; captura/controle bloqueados.".into();
@@ -198,7 +196,7 @@ async fn start(
     request_id: String,
     operator_token: Option<Zeroizing<String>>,
     port: u16,
-    pinned_peer: Option<String>,
+    pinned_peer: String,
 ) -> Result<RelayStatus, String> {
     if !valid_id(&request_id) || port == 0 {
         return Err("Pedido ou porta de relay inválidos.".into());
@@ -248,6 +246,7 @@ async fn start(
         let consent = app.state::<ConsentState>();
         consent.reconcile(&auth).await?;
         let credentials = auth.credentials().await?;
+        consent.native_audit.reconcile(&credentials).await?;
         let request = consent
             .relay_binding(&auth, &request_id, &credentials)
             .await?;
@@ -272,46 +271,40 @@ async fn start(
         .map_err(|_| "Armazenamento indisponível.")?
         .join("operator-identity");
     let mut bound_operator_key = None;
-    let handshake = if let Some(peer) = pinned_peer.as_ref() {
-        state.stop_for_request(None);
-        if !state.io_idle() {
-            return Err(
-                "Aguarde o encerramento do driver anterior antes de confirmar outra identidade."
-                    .into(),
-            );
-        }
-        crate::mutual_handshake::trusted_peer(peer)?;
-        let key = if role == "operator" {
-            let key = crate::mutual_pin::operator_key(&operator_root, &base, &request.operator_id)?;
-            bound_operator_key = Some(crate::agent_identity::public_key(&key)?);
-            key
-        } else {
-            let root = app
-                .path()
-                .app_local_data_dir()
-                .map_err(|_| "Armazenamento indisponível.")?
-                .join("agent-identity");
-            crate::agent_identity::load_key(&root, &base, false)?
-        };
-        crate::mutual_pin::confirm(
-            &base,
-            &request_id,
-            &request.operator_id,
-            &request.device_id,
-            peer,
-        )?;
-        Some(crate::mutual_handshake::Handshake::new(
-            role,
-            &request_id,
-            &request.operator_id,
-            &request.device_id,
-            key,
-            peer,
-        )?)
+    state.stop_for_request(None);
+    if !state.io_idle() {
+        return Err(
+            "Aguarde o encerramento do driver anterior antes de confirmar outra identidade.".into(),
+        );
+    }
+    crate::mutual_handshake::trusted_peer(&pinned_peer)?;
+    let key = if role == "operator" {
+        let key = crate::mutual_pin::operator_key(&operator_root, &base, &request.operator_id)?;
+        bound_operator_key = Some(crate::agent_identity::public_key(&key)?);
+        key
     } else {
-        None
+        let root = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "Armazenamento indisponível.")?
+            .join("agent-identity");
+        crate::agent_identity::load_key(&root, &base, false)?
     };
-    let mutual = handshake.is_some();
+    crate::mutual_pin::confirm(
+        &base,
+        &request_id,
+        &request.operator_id,
+        &request.device_id,
+        &pinned_peer,
+    )?;
+    let handshake = crate::mutual_handshake::Handshake::new(
+        role,
+        &request_id,
+        &request.operator_id,
+        &request.device_id,
+        key,
+        &pinned_peer,
+    )?;
     let config = WireConfig {
         host: host.clone(),
         port,
@@ -320,7 +313,7 @@ async fn start(
         scope: request.scope.clone(),
         token,
         expires,
-        handshake,
+        handshake: Some(handshake),
     };
     let tls = relay_wire::connector()?;
     let (stop, stopped) = watch::channel(false);
@@ -339,20 +332,16 @@ async fn start(
         message: "Conectando sinalização TLS experimental; mídia/controle bloqueados.".into(),
         ..Default::default()
     };
-    let fingerprint = if let Some(peer) = pinned_peer.as_ref() {
-        use base64::Engine;
-        use sha2::{Digest, Sha256};
-        format!(
-            "{:x}",
-            Sha256::digest(
-                base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(peer)
-                    .map_err(|_| "Pin inválido.")?
-            )
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    let fingerprint = format!(
+        "{:x}",
+        Sha256::digest(
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(&pinned_peer)
+                .map_err(|_| "Pin inválido.")?
         )
-    } else {
-        String::new()
-    };
+    );
     let lease = Arc::new(crate::native_lease::Lease::new(
         crate::native_lease::Binding {
             origin: base.clone(),
@@ -383,6 +372,10 @@ async fn start(
             input_sequence: 0,
         });
     }
+    crate::safety_tray::set_status(
+        &app,
+        "Domus RemoteDesk — canal conectando; use o menu para encerrar",
+    );
     let shared = state.clone();
     let events = shared.clone();
     let bound_origin = base.clone();
@@ -440,12 +433,12 @@ async fn start(
                 {
                     match event {
                         WireEvent::Ready => {
-                            a.status.state = if mutual {"handshaking"} else {"ready"}.into();
-                            a.status.message = if mutual {
-                                "Verificando assinaturas e identidade remota fixada; nenhuma mídia autorizada."
-                            } else {
-                                "Relay pronto apenas para sinalização; mídia/controle bloqueados."
-                            }.into();
+                            crate::safety_tray::set_status(
+                                &app,
+                                "Domus RemoteDesk — canal autenticado; compartilhamento ainda bloqueado",
+                            );
+                            a.status.state = "handshaking".into();
+                            a.status.message = "Verificando assinaturas e identidade remota fixada; nenhuma mídia autorizada.".into();
                         }
                         WireEvent::Received(kind) => {
                             a.status.received += 1;
@@ -457,6 +450,10 @@ async fn start(
                             a.status.last_kind="mutual-proof-verified".into();
                         }
                         WireEvent::CipherReady => {
+                            crate::safety_tray::set_status(
+                                &app,
+                                "Domus RemoteDesk — canal cifrado; use o menu para encerrar",
+                            );
                             a.native.lease.confirmed();
                             a.status.message="Chaves de sessão confirmadas por mensagem cifrada; captura/entrada continuam bloqueadas.".into();
                             a.status.last_kind="cipher-key-confirmed".into();
@@ -482,7 +479,30 @@ async fn start(
             }
         })
         .await;
+        let native_audit = native.audit_binding();
         native.stop();
+        if role == "agent" {
+            if let Some(binding) = native_audit {
+                if let Ok(credentials) = app.state::<PairingState>().credentials().await {
+                    if let Ok(resolution) = crate::host_consent::record_native_event(
+                        &credentials,
+                        &request_id,
+                        &binding.pending.session_id,
+                        "MEDIA_STOPPED",
+                        binding.pending.display_id,
+                        binding.pending.control_enabled,
+                    )
+                    .await
+                    {
+                        let _ = app
+                            .state::<ConsentState>()
+                            .native_audit
+                            .confirm(&binding.pending, &resolution);
+                    }
+                }
+            }
+        }
+        crate::safety_tray::set_status(&app, "Domus RemoteDesk — sem sessão remota");
         let _ = app.emit(
             "session:ended",
             serde_json::json!({"requestId":request_id,"generation":generation}),
@@ -499,35 +519,6 @@ async fn start(
     Ok(status)
 }
 #[tauri::command]
-pub async fn connect_agent_relay(
-    app: tauri::AppHandle,
-    state: State<'_, RelayState>,
-    request_id: String,
-    port: u16,
-) -> Result<RelayStatus, String> {
-    start(app, &state, String::new(), request_id, None, port, None).await
-}
-#[tauri::command]
-pub async fn connect_operator_relay(
-    app: tauri::AppHandle,
-    state: State<'_, RelayState>,
-    api_url: String,
-    request_id: String,
-    token: String,
-    port: u16,
-) -> Result<RelayStatus, String> {
-    start(
-        app,
-        &state,
-        api_url,
-        request_id,
-        Some(Zeroizing::new(token)),
-        port,
-        None,
-    )
-    .await
-}
-#[tauri::command]
 pub async fn connect_agent_mutual_relay(
     app: tauri::AppHandle,
     state: State<'_, RelayState>,
@@ -542,7 +533,7 @@ pub async fn connect_agent_mutual_relay(
         request_id,
         None,
         port,
-        Some(peer_public_key),
+        peer_public_key,
     )
     .await
 }
@@ -563,7 +554,7 @@ pub async fn connect_operator_mutual_relay(
         request_id,
         Some(Zeroizing::new(token)),
         port,
-        Some(peer_public_key),
+        peer_public_key,
     )
     .await
 }
@@ -572,8 +563,15 @@ pub fn relay_status(state: State<'_, RelayState>) -> Result<RelayStatus, String>
     state.status()
 }
 #[tauri::command]
-pub fn close_relay(state: State<'_, RelayState>) -> Result<RelayStatus, String> {
+pub fn close_relay(
+    app: tauri::AppHandle,
+    state: State<'_, RelayState>,
+) -> Result<RelayStatus, String> {
     state.stop_for_request(None);
+    crate::safety_tray::set_status(
+        &app,
+        "Domus RemoteDesk — encerrando canal e operações nativas",
+    );
     state.status()
 }
 #[tauri::command]

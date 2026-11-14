@@ -1,8 +1,11 @@
 # Entrada nativa: mitigação de corrida e cancelamento
 
 Revisão posterior à integração nativa. Escopo apenas desktop; alterações anteriores do
-SecurityGuard preservadas. Não houve execução física de captura/entrada,
-diálogo humano, instalador ou dois computadores.
+SecurityGuard preservadas. Em 14/11/2026, testes opt-in executaram captura física e
+um movimento de cursor no-op neste host, inclusive por cifra e relay TLS local. Outro
+teste clicou e digitou pelo driver real somente numa janela descartável, após verificar
+o processo-alvo, e restaurou o cursor. Não houve diálogo humano, fluxo de entrada pelo
+aplicativo instalado ou dois computadores.
 
 ## Correções
 
@@ -75,7 +78,10 @@ DPI, arraste, teclas pressionadas, revogação, perda de rede e falhas reais.
   liberação por inatividade e descarte do segundo evento já enfileirado ao revogar.
 - Casos TLS existentes exercitam perda de rede, silêncio apesar de sinalização,
   replay, adulteração e revogação com dois clientes Rust e o relay real local.
-  Banco/credenciais e dispositivo são fixtures; não comprovam operações físicas.
+  Banco/credenciais continuam fixtures. Cinco testes `ignored` por padrão exercitam
+  xcap físico, codec, frame cifrado, movimento no-op e clique/digitação confinados a
+  uma janela descartável com o `NativeDevice` real; não comprovam operação entre
+  computadores nem entrada no fluxo remoto instalado.
 
 ```powershell
 cargo test --locked --offline --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
@@ -84,5 +90,7 @@ cargo check --locked --offline --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 Sem alteração de API/banco, commit, push ou deploy. Testes geram build/cache.
 
-Resultado desta revisão: 90 testes Rust passaram, zero falhas e zero ignorados.
-Inclui a rede TLS local e os novos cenários lógicos, sem operações físicas.
+Resultado atual da suíte normal da biblioteca: 94 testes aprovados e cinco testes de
+hardware ignorados por padrão. Os cinco foram executados individualmente neste host e
+passaram. Isso inclui rede TLS local e operações físicas limitadas, sem substituir o
+aceite instalado entre máquinas.

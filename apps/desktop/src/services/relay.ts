@@ -8,12 +8,6 @@ export interface RelayStatus {
   nativeError?: string | null
 }
 function native() { if (!hasNativeAgent()) throw new Error('Relay exige o aplicativo Windows instalado.') }
-export async function connectAgentRelay(requestId: string, port: number) {
-  native(); return invoke<RelayStatus>('connect_agent_relay', { requestId, port })
-}
-export async function connectOperatorRelay(apiUrl: string, requestId: string, token: string, port: number) {
-  native(); return invoke<RelayStatus>('connect_operator_relay', { apiUrl, requestId, token, port })
-}
 export async function connectAgentMutualRelay(requestId: string, port: number, peerPublicKey: string) {
   native(); return invoke<RelayStatus>('connect_agent_mutual_relay', { requestId, port, peerPublicKey })
 }
@@ -22,4 +16,8 @@ export async function connectOperatorMutualRelay(apiUrl: string, requestId: stri
 }
 export async function relayStatus() { native(); return invoke<RelayStatus>('relay_status') }
 export async function closeRelay() { native(); return invoke<RelayStatus>('close_relay') }
+export async function closeRelayIfNative() {
+  if (!hasNativeAgent()) return
+  await invoke<RelayStatus>('close_relay')
+}
 export async function sendRelaySignal(kind: string, payload: string) { native(); return invoke<void>('send_relay_signal', { kind, payload }) }

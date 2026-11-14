@@ -9,11 +9,13 @@ mod relay_client;
 mod relay_wire;
 mod revocation_store;
 mod revocation_sync;
+mod safety_tray;
 // Codecs validate authenticated data; native capture/input remain separately gated.
 mod encrypted_session;
 mod mutual_handshake;
 mod mutual_pin;
 mod native_commands;
+mod native_audit_store;
 mod native_device;
 mod native_lease;
 mod native_monitor;
@@ -52,12 +54,16 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     for _ in 0..100 {
                         if relay.io_idle() {
-                            let _ = window.destroy();
+                            let _ = window.hide();
                             return;
                         }
                         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                     }
                     relay.shutdown_timeout();
+                    safety_tray::set_status(
+                        window.app_handle(),
+                        "Domus RemoteDesk — limpeza nativa incompleta; janela mantida aberta",
+                    );
                 });
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 relay.stop_for_request(None);
@@ -79,8 +85,6 @@ pub fn run() {
             host_consent::revoke_host_request,
             host_consent::host_consent_status,
             host_consent::reconcile_host_revocations,
-            relay_client::connect_agent_relay,
-            relay_client::connect_operator_relay,
             relay_client::connect_agent_mutual_relay,
             relay_client::connect_operator_mutual_relay,
             relay_client::relay_status,
@@ -93,6 +97,7 @@ pub fn run() {
             native_commands::release_session_input,
         ])
         .setup(|app| {
+            safety_tray::install(app)?;
             let root = app.path().app_local_data_dir()?.join("host-revocations");
             // Initialization failures remain latched in the store: UI can report the error,
             // but approval/reconnection cannot silently continue without durable storage.
@@ -100,6 +105,8 @@ pub fn run() {
                 app.state::<host_consent::ConsentState>()
                     .initialize_storage(root),
             );
+            let audit_root = app.path().app_local_data_dir()?.join("native-audit-outbox");
+            let _ = app.state::<host_consent::ConsentState>().initialize_audit_storage(audit_root);
             #[cfg(debug_assertions)]
             {
                 let _window = app.get_webview_window("main");

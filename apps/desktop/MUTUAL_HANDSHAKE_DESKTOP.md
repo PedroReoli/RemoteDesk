@@ -10,8 +10,10 @@ limitações históricas de cifra abaixo antecedem essa extensão. Captura e ent
 continuam bloqueadas.
 
 O cliente nativo implementa os dois papéis do contrato de
-`packages/api/EXPERIMENTAL_MUTUAL_PROOF.md`. Não autoriza captura/entrada nem
-transporta mídia cifrada. O relay normal continua somente sinalização.
+`packages/api/EXPERIMENTAL_MUTUAL_PROOF.md`. Isoladamente, o handshake não autoriza
+captura/entrada. A ponte dedicada posterior usa o vínculo confirmado para envelopes
+cifrados e IO sujeito às condições adicionais de `NATIVE_IO_DESKTOP.md`; o fluxo de
+sinalização comum, sozinho, continua sem liberar mídia.
 
 ## Uso e confiança
 
@@ -20,8 +22,9 @@ transporta mídia cifrada. O relay normal continua somente sinalização.
 2. Exibir a chave pública local na aba Pareamento ou Identidade do operador.
    Trocar **apenas a chave pública** por canal autenticado independente do relay.
    A nova exportação SPKI DER base64url é pública; seeds e JWT não são exportados.
-3. Na aba Relay TLS, ativar “Verificar handshake mútuo experimental” nas duas
-   pontas e informar a chave Ed25519 pública da outra. O Windows mostra o fingerprint
+3. Na aba Relay TLS, informar em ambas as pontas a chave Ed25519 pública da outra;
+   o handshake mútuo é obrigatório e os comandos legados sem pin não são expostos
+   ao renderer. O Windows mostra o fingerprint
    SHA-256 e o vínculo origem/pedido/operador/dispositivo para comparação humana,
    com resposta padrão Não. Não aceitar identidade recebida apenas do relay.
 4. A identidade local é carregada de DPAPI. Não há geração silenciosa de identidade

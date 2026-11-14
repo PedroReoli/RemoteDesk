@@ -1,5 +1,8 @@
 use super::*;
 use crate::encrypted_session::{Received, INTERNAL_DATA_KIND};
+#[cfg(windows)]
+#[path = "physical_cipher_transport_tests.rs"]
+mod physical;
 struct BridgeDevice {
     inputs: Arc<std::sync::atomic::AtomicUsize>,
     released: Arc<AtomicBool>,

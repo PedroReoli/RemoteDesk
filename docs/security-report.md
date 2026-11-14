@@ -4,6 +4,35 @@
 
 Escopo: análise estática read-only de `packages/api` e `packages/shared`, com base nas skills `auth-seguranca` e `security`.
 
+## Reconciliação com o checkout de 14/11/2026
+
+Os achados abaixo permanecem preservados como histórico do estado inicial. Eles não
+descrevem integralmente o código atual. Uma nova revisão independente das mudanças
+locais não encontrou bypass crítico de autorização ou criptografia, mas identificou
+cinco problemas de implantação/ciclo de vida. O worktree passou a incluir correções
+para todos eles, ainda sem commit nem nova execução de CI:
+
+| Achado da revisão atual | Tratamento no worktree | Evidência local |
+| --- | --- | --- |
+| Relay podia publicar em todas as interfaces e esgotar 200 sockets antes do login | Bind IPv4 protegido agora é obrigatório no Compose/preflight; relay limita conexões não autenticadas por endereço | Teste TLS abre duas conexões ociosas e rejeita a terceira com limite reduzido |
+| Execução direta da API ainda fazia o relay escutar em todas as interfaces por padrão | `SIGNALING_LISTEN_HOST` exige IP explícito e assume loopback; somente o container declara `0.0.0.0`, com publicação do host restrita separadamente | Teste unitário fixa loopback padrão e rejeita hostname implícito; Compose documenta as duas camadas de bind |
+| Preflight exigia CORS HTTPS incompatível com o WebView instalado | Piloto exige a origem Windows Tauri 2 `http://tauri.localhost`, separada da URL HTTPS da API | Preflight reconheceu origem e bind sem exibir valores |
+| Auditoria limitada aos 100 eventos mais antigos | Consulta busca os 100 mais recentes e os devolve em ordem cronológica | Teste com mais de 100 encerramentos preserva o estado terminal recente |
+| Restore podia reaplicar ACLs do dump | Validação usa `pg_restore --no-owner --no-acl` | Teste confere os argumentos sem credenciais |
+| Limpar token HTTP podia manter sessão CONTROL nativa | A ação encerra primeiro relay/IO; se o IPC falha, mantém o acesso configurado para nova tentativa | Testes cobrem fechamento nativo, no-op fora do Tauri e falha fail-closed |
+| Comandos Tauri legados permitiam abrir sinalização sem pin remoto, embora IO permanecesse bloqueado | Handler, wrappers e implementação sem handshake foram removidos; toda conexão nativa agora exige chave Ed25519 remota e confirmação do fingerprint | 108 testes Rust e testes do renderer exercitam somente os comandos mútuos; busca no desktop não encontra os nomes legados |
+| Auditoria não distinguia transporte autenticado de driver de mídia/entrada realmente habilitado no host | Host registra início nativo de forma fail-closed, persiste intenção em outbox DPAPI append-only e reconcilia o término por `sessionId`; ausência de início vira `native:media_aborted`, CONTROL confirmado grava atomicamente o intervalo de entrada e cada pedido aceita um único ciclo nativo | Testes Rust cobrem persistência/reinício, reconciliação, confirmação e corrupção; testes API cobrem VIEW/CONTROL, aborto, unicidade por pedido, vínculo, replay, estado parcial, término após revogação e rejeições; teste PostgreSQL condicionado cobre rollback e concorrência |
+
+Também foram corrigidos desde o relatório inicial: CORS fechado por padrão, Helmet,
+JWT com revalidação da conta, autorização por recurso, rate limiting e respostas 5xx
+sem mensagem interna. Rotas legadas de sessão/MCP permanecem publicamente descritas
+como indisponíveis e retornam 503 mesmo com credencial válida.
+
+Riscos ainda abertos: rate limiting é por processo e não substitui firewall/mitigação
+distribuída; auditoria não é tecnicamente imutável no banco; revogação remota não é
+instantânea; uma chamada Windows já iniciada pode terminar; aceite físico, assinatura,
+retenção, exclusão e demais decisões LGPD continuam pendentes.
+
 ## Sumário de bloqueadores
 
 - **S1 (crítico):** 5

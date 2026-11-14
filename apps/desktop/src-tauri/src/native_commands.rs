@@ -4,6 +4,15 @@ use crate::{
     relay_client::{RelayState, RelayStatus},
 };
 use tauri::{Manager, State};
+fn new_session_id() -> Result<String, String> {
+    use base64::Engine;
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0u8; 32];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| "Identificador seguro da sessão indisponível.")?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
 #[tauri::command]
 pub async fn start_native_session(
     app: tauri::AppHandle,
@@ -46,28 +55,72 @@ pub async fn start_native_session(
     consent
         .relay_binding(&auth, &request_id, &credentials)
         .await?;
+    let session_id = new_session_id()?;
+    let control_enabled = request.scope == "CONTROL";
+    let pending = crate::native_audit_store::NativeAuditPending::new(
+        credentials.origin.clone(),
+        credentials.device.clone(),
+        request_id.clone(),
+        session_id.clone(),
+        display_id,
+        control_enabled,
+    );
+    consent.native_audit.record(&pending)?;
     if let Err(error) = session.start(grant) {
+        session.stop();
+        consent.native_audit.confirm(&pending, "NOT_STARTED")?;
+        return Err(error);
+    }
+    if let Err(error) = crate::host_consent::record_native_event(
+        &credentials,
+        &request_id,
+        &session_id,
+        "MEDIA_STARTED",
+        display_id,
+        control_enabled,
+    )
+    .await
+    {
+        session.stop();
+        return Err(format!("{error} Compartilhamento interrompido."));
+    }
+    if let Err(error) = session.bind_audit(crate::native_session::NativeAuditBinding { pending }) {
         session.stop();
         return Err(error);
     }
+    crate::safety_tray::set_status(
+        &app,
+        "Domus RemoteDesk — compartilhamento do host ativo; use o menu para encerrar",
+    );
     relay.status()
 }
 #[tauri::command]
 pub fn open_session_view(
+    app: tauri::AppHandle,
     relay: State<'_, RelayState>,
     request_id: String,
     generation: u64,
 ) -> Result<RelayStatus, String> {
     relay.selected(&request_id, generation)?.open_view()?;
+    crate::safety_tray::set_status(
+        &app,
+        "Domus RemoteDesk — visualização remota ativa; use o menu para encerrar",
+    );
     relay.status()
 }
 #[tauri::command]
 pub fn close_native_session(
+    app: tauri::AppHandle,
     relay: State<'_, RelayState>,
     request_id: String,
     generation: u64,
 ) -> Result<(), String> {
-    relay.stop_selected(&request_id, generation)
+    relay.stop_selected(&request_id, generation)?;
+    crate::safety_tray::set_status(
+        &app,
+        "Domus RemoteDesk — encerrando canal e operações nativas",
+    );
+    Ok(())
 }
 #[tauri::command]
 pub fn send_session_input(

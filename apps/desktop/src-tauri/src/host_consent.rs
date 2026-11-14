@@ -38,6 +38,7 @@ pub struct ConsentState {
     rows: Mutex<BTreeMap<String, Tracked>>,
     operation: Mutex<()>,
     pub(crate) revocations: crate::revocation_store::RevocationStore,
+    pub(crate) native_audit: crate::native_audit_store::NativeAuditStore,
 }
 
 fn identifier(value: &str) -> bool {
@@ -126,6 +127,56 @@ async fn decide(
     Ok(result)
 }
 
+#[derive(Deserialize)]
+struct NativeEventResult {
+    recorded: bool,
+    resolution: String,
+}
+
+pub(crate) async fn record_native_event(
+    credentials: &AgentCredentials,
+    request_id: &str,
+    session_id: &str,
+    event: &str,
+    display_id: u32,
+    control_enabled: bool,
+) -> Result<String, String> {
+    if !matches!(event, "MEDIA_STARTED" | "MEDIA_STOPPED") {
+        return Err("Evento nativo inválido.".into());
+    }
+    let mut url = reqwest::Url::parse(&credentials.origin).map_err(|_| "Origem inválida.")?;
+    url.path_segments_mut()
+        .map_err(|_| "Origem inválida.")?
+        .extend(["api", "v1", "session-requests", request_id, "native-events"]);
+    let result: NativeEventResult = response(
+        client()?
+            .post(url)
+            .bearer_auth(credentials.token.as_str())
+            .json(&serde_json::json!({
+                "sessionId": session_id,
+                "event": event,
+                "displayId": display_id,
+                "controlEnabled": control_enabled,
+            }))
+            .send()
+            .await
+            .map_err(|_| "Auditoria nativa não confirmada pela API.")?,
+    )
+    .await?;
+    if !result.recorded {
+        return Err("Auditoria nativa rejeitada pela API.".into());
+    }
+    let valid = match event {
+        "MEDIA_STARTED" => result.resolution == "STARTED",
+        "MEDIA_STOPPED" => matches!(result.resolution.as_str(), "STOPPED" | "NOT_STARTED"),
+        _ => false,
+    };
+    if !valid {
+        return Err("Resolução de auditoria nativa inválida.".into());
+    }
+    Ok(result.resolution)
+}
+
 #[cfg(windows)]
 fn prompt(request: &Request, origin: &str) -> Result<bool, String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -163,6 +214,9 @@ fn prompt(_: &Request, _: &str) -> Result<bool, String> {
 }
 
 impl ConsentState {
+    pub(crate) fn initialize_audit_storage(&self, root: std::path::PathBuf) -> Result<(), String> {
+        self.native_audit.initialize(root)
+    }
     pub(crate) async fn initialize_storage(&self, root: std::path::PathBuf) -> Result<(), String> {
         self.revocations.initialize(root)?;
         self.restore_blocks().await

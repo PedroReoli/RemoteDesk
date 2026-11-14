@@ -50,7 +50,7 @@ const db = {
     if(query.startsWith('UPDATE transport_nonces')) {if(nonces.get(values[0])!==false)return 0;nonces.set(values[0],true);return 1}
     return 0
   },
-  aiAction:{create:async()=>{writeFileSync(join(root,'handshake-audited'),'yes');return {}}},
+  aiAction:{create:async({data})=>{if(data.action==='transport:handshake')writeFileSync(join(root,'handshake-audited'),'yes');return {}}},
   device: { findUnique: async () => ({ id: 'd1', deletedAt: null }) },
   user: { findUnique: async () => ({ id: 'u1', isActive: true, role: 'OPERATOR', deletedAt: null }) },
   deviceGrant: { findUnique: async () => grant },

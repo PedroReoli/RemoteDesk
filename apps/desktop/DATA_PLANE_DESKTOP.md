@@ -10,15 +10,17 @@ Detalhes atuais em [ENCRYPTED_TRANSPORT_DESKTOP.md](./ENCRYPTED_TRANSPORT_DESKTO
 As seções abaixo registram a preparação anterior; captura, entrada e saída de
 pixels ao renderer continuam bloqueadas.
 
-Estado: **offline, sem captura remota, transmissão de tela ou execução de entrada**.
-O relay do desktop continua aceitando somente sinalização. Não existe opção de
-ambiente, checkbox ou comando IPC que habilite este plano de dados.
+Estado histórico desta etapa: **offline, sem captura remota, transmissão de tela
+ou execução de entrada**. Esse bloqueio foi superado pela ponte dedicada descrita
+em [NATIVE_IO_DESKTOP.md](./NATIVE_IO_DESKTOP.md), mas a execução física instalada
+continua sem validação. Não existe opção de ambiente, checkbox ou comando IPC que
+ignore consentimento, prova mútua ou as revalidações da ponte atual.
 
 Atualização: o handshake nativo experimental e a prova remota independente foram
 integrados conforme [MUTUAL_HANDSHAKE_DESKTOP.md](./MUTUAL_HANDSHAKE_DESKTOP.md),
-incluindo dois clientes Rust simultâneos em TLS local. Isso não remove o bloqueio
-descrito aqui: ainda não há contrato de transporte de pacotes cifrados nem mídia
-E2E integrada. A seção histórica de dependência abaixo registra o estado anterior.
+incluindo dois clientes Rust simultâneos em TLS local. Na etapa registrada por este
+documento ainda não havia pacotes cifrados nem mídia E2E integrada; a ponte atual
+adicionou esses contratos depois. A seção histórica abaixo registra o estado anterior.
 
 ## Implementado
 
