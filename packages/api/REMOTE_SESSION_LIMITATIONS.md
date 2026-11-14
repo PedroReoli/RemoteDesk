@@ -4,7 +4,7 @@ O catálogo e os registros de sessão não implementam acesso remoto. O filtro d
 
 As rotas de sessão e MCP estão bloqueadas por guardas e retornam 503 após autorização.
 
-O incremento `device-access/grant` e `device-access/revoke` permite a administrador autenticado registrar ou revogar autorizações VIEW/CONTROL em `device_grants`, com auditoria na mesma transação. Essas concessões são preparatórias: ainda não são aplicadas ao catálogo ou às sessões, não são consentimento e não habilitam controle. A migration precisa ser aplicada e a transação validada em PostgreSQL; os testes atuais usam um substituto de banco.
+Um administrador autenticado pode registrar ou revogar concessões VIEW/CONTROL em `device_grants`. As concessões são verificadas nos pedidos de sessão e no relay. A revogação encerra os pedidos pendentes e aprovados do mesmo operador, dispositivo e escopo, com auditoria na mesma transação. A CI cobre esse fluxo em PostgreSQL isolado. O catálogo continua sem filtro por concessão.
 
 O backend oferece convite de pareamento de uso único, com expiração de cinco minutos, condicionado a uma concessão VIEW ativa. A aceitação exige prova Ed25519 e vincula a chave pública ao dispositivo por até 30 dias. A revogação administrativa invalida a identidade e convites pendentes; operações e auditoria são transacionais. O convite deve ser transmitido somente por canal seguro e TLS, que ainda precisam ser configurados na implantação. O backend guarda somente o hash do convite e a chave pública.
 
@@ -14,7 +14,7 @@ O agente pode obter desafio de 60 segundos mediante assinatura Ed25519 de timest
 
 O fluxo preparatório de solicitações e decisões do agente está descrito em `SESSION_REQUESTS.md`; aprovação é uma declaração autenticada do agente e não comprova um diálogo humano local. Não habilita transporte nem controle.
 
-Não disponibilizar essas rotas como canal de controle remoto seguro. O desktop possui captura e entrada locais, mas não possui pareamento, transporte, negociação de consentimento ou encerramento remoto entre máquinas.
+O desktop integra pareamento, consentimento nativo, transporte cifrado e uma ponte experimental de imagem e entrada. A validação automatizada cobre partes desse caminho com dados de teste. O [aceite em dois computadores Windows](../../docs/PILOTO-WINDOWS.md) permanece pendente.
 
 Antes de ativar acesso remoto, implementar e testar em conjunto:
 
@@ -22,7 +22,7 @@ Antes de ativar acesso remoto, implementar e testar em conjunto:
 2. Identidade autenticada e ativa de operador, concessões por dispositivo e ação, checadas no servidor e no agente em cada sessão, sem credencial global de operador como identidade do agente.
 3. Solicitação local visível, consentimento explícito para visualização e controle separados, indicador e encerramento pelo usuário remoto; revogação deve interromper mídia e entrada imediatamente, inclusive em perda de conexão.
 4. Sinalização autenticada e transporte criptografado ponta a ponta com validação de identidade dos pares, proteção contra repetição, expiração e relay quando necessário; limitar mensagens e conexões. Não encaminhar entrada até que autorização e consentimento estejam confirmados em ambos os lados.
-5. Transições de sessão persistentes e auditáveis, sem marcar conectado antes da conexão real; registrar identidade, dispositivo, concessões, consentimento, revogação e encerramento sem gravar segredos ou conteúdo de tela.
+5. Completar a auditoria da conexão ativa e de seu encerramento. Hoje existem eventos de pedido, concessão e handshake. O handshake não comprova que o host iniciou o compartilhamento.
 6. Testes adversariais, integração com PostgreSQL e validação com duas máquinas e redes distintas, incluindo revogação durante controle, falhas de rede e reinício do servidor.
 
 LGPD: vínculo do titular aos registros, exportação, exclusão, retenção, bases legais e tratamento de gravações e backups ainda exigem decisão de produto e jurídica; não há política implementada ou exclusão autorizada por este documento. Não reutilizar código de projetos externos sem revisar as licenças dos componentes e suas obrigações.
