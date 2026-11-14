@@ -8,6 +8,14 @@ Reserve dois computadores Windows autorizados e um ambiente isolado com PostgreS
 2. Prepare um banco vazio usando o [README](../README.md). Confirme `/readyz` com PostgreSQL ativo. Configure o [relay TLS](../packages/api/SIGNALING_RELAY.md) com certificado confiável e origem compatível com a API.
 3. Crie um administrador inicial e uma conta de teste `OPERATOR` pelo [procedimento de autenticação](../packages/api/AUTH_BOOTSTRAP.md). Cadastre o host, conceda somente `VIEW` e emita um convite de uso único. Compare os fingerprints por canal autenticado independente.
 
+## Conectar as duas pontas
+
+1. Na máquina atendida, abra **Pareamento**, prepare a identidade local e compare a chave e o fingerprint com o administrador. No ambiente isolado, use a documentação interativa da API para cadastrar o dispositivo (`POST /api/v1/devices/`), conceder acesso (`POST /api/v1/device-access/grant`) e emitir o convite (`POST /api/v1/agent-pairing/invitations`). Use a conta administrativa para essas operações e preencha o cadastro com dados de teste.
+2. Entregue o convite ao responsável pelo host por canal privado. No desktop, aceite-o e confirme o vínculo no diálogo Windows. No computador do operador, registre a chave na aba **Identidade do operador**. Compare as chaves públicas e fingerprints das duas pontas por um canal autenticado independente.
+3. Obtenha o JWT da conta de teste em `POST /api/v1/auth/login`. Crie o pedido em `POST /api/v1/session-requests/` com o ID do dispositivo e o escopo do cenário. Guarde o ID do pedido para o relay. O desktop atual exige que o pedido seja criado pela API.
+4. No host, abra **Consentimento no host**, consulte os pedidos e aceite ou recuse no diálogo Windows. Em caso de aceite, abra **Relay TLS** nas duas pontas, selecione os papéis correspondentes e informe o pedido e as chaves públicas conferidas. O operador informa também o JWT. Trabalhe dentro do prazo do pedido e das credenciais. Após expiração, obtenha novas credenciais e faça um novo pedido.
+5. Com as duas pontas autenticadas e o canal cifrado confirmado, liste os monitores no host e autorize um deles no segundo diálogo Windows. No operador, abra a visualização. Habilite entrada na interface apenas no cenário `CONTROL`.
+
 ## Sessão de aceite
 
 | Cenário | Evidência esperada |
