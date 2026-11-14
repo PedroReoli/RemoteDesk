@@ -42,3 +42,20 @@ npm run ops
 
 * Limite de código: nenhum arquivo de código ultrapassa **750 linhas** (`pnpm check:lines`).
 * Isolamento de segredos: chaves, `.env` e backups são estritamente mantidos fora do controle de versão (ver `docs/02-PADROES-ARQUITETURA.md` e `.gitignore`).
+
+
+## Banco e inicializacao local
+
+Requer Node.js 24, pnpm 10 e PostgreSQL 16. Crie um banco vazio e configure DATABASE_URL, JWT_SECRET e CORS_ORIGIN no ambiente do processo usando .env.example como referencia. Gere segredos proprios. O Prisma tambem le .env em packages/database; a API requer variaveis no ambiente.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @remotedesk/database prisma:validate
+pnpm --filter @remotedesk/database prisma:generate
+pnpm --filter @remotedesk/database prisma:migrate:deploy
+pnpm --filter @remotedesk/database prisma:seed
+pnpm build:api
+node packages/api/dist/server.js
+```
+
+A seed cria somente papeis, sem contas nem dados de demonstracao. A API oferece login e bootstrap inicial; veja packages/api/AUTH_BOOTSTRAP.md para criar o primeiro administrador por entrada privada. Para novas migrations em desenvolvimento use prisma:migrate:dev; nao use em producao. A migration inicial pressupoe banco vazio; para banco existente avalie baseline antes de aplicar. A CI cria PostgreSQL descartavel e verifica migration, segunda execucao da seed e diferenca de schema. Ela ainda precisa ser executada no GitHub. API: /docs e /openapi.json.
