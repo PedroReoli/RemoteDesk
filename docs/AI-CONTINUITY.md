@@ -15,7 +15,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   binário release e no aplicativo instalado.
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
-- Frontend: 99 testes e typecheck aprovados. API: 59 testes aprovados e oito
+- Frontend: 99 testes e typecheck aprovados. API: 60 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
 - Rust: 114 testes automatizados aprovados (100 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
@@ -45,6 +45,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - `SIGTERM`/`SIGINT` fecham API, relay, auditorias pendentes e Prisma nessa ordem,
   com proteção contra chamada duplicada e prazo fail-safe. O Compose concede margem
   maior que o timeout interno.
+- `x-request-id` é limitado a 8–128 caracteres seguros; valor ausente ou inválido
+  vira UUID, e header, corpo de erro e log compartilham a mesma correlação.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

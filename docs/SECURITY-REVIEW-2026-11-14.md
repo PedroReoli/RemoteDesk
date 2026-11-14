@@ -25,12 +25,12 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
   `DELETE` em `ai_actions`; a CI PostgreSQL verifica mutação, exclusão e preservação
   do registro original.
 
-Commits principais: `f68ceae`, `d41a328`, `079aa7e` e `b7a7c68`.
+Commits principais: `f68ceae`, `d41a328`, `079aa7e`, `b7a7c68` e `e00df80`.
 
 ## Evidência automatizada
 
 - Desktop: 99 testes aprovados.
-- API: 59 aprovados; oito PostgreSQL ignorados sem ambiente isolado.
+- API: 60 aprovados; oito PostgreSQL ignorados sem ambiente isolado.
 - Rust: 100 unitários e 14 adversariais aprovados; cinco testes físicos ignorados.
 
 ## Riscos que exigem validação externa

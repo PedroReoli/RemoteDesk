@@ -25,7 +25,9 @@ eventos de diagnóstico `connection_accepted`, `connection_rejected` e
 controlado e contagens atuais de sockets/salas; não inclui JWT, IP, pedido, usuário,
 chave ou conteúdo transmitido.
 
-Correlacione requisições HTTP pelo `x-request-id`. Respostas 5xx não devolvem
+Correlacione requisições HTTP pelo `x-request-id`. IDs fornecidos pelo cliente só
+são preservados quando têm de 8 a 128 caracteres ASCII seguros; os demais recebem
+UUID novo. Header, corpo de erro e log usam o mesmo valor. Respostas 5xx não devolvem
 mensagens internas ao cliente. Monitore externamente indisponibilidade de `/readyz`,
 reinícios e repetição anormal de rejeições/fechamentos. Não invente limiares sem medir
 o piloto.
