@@ -25,6 +25,7 @@
     "test": "pnpm -r run test",
     "check:versions": "node scripts/quality/check-versions.js",
     "check:lines": "node scripts/quality/check-lines.js",
+    "check:bundle": "node scripts/quality/check-public-bundle.js",
     "count:sources": "node scripts/quality/count-sources.js"
   },
   "devDependencies": {

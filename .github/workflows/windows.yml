@@ -50,6 +50,8 @@ jobs:
         run: pnpm check:versions
       - name: Build frontend assets for the Tauri test binary
         run: pnpm build:desktop
+      - name: Verify development gallery is absent from the public bundle
+        run: pnpm check:bundle
       - run: pnpm --filter @remotedesk/desktop exec vitest run --maxWorkers=2
       - name: Install Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
