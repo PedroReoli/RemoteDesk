@@ -86,5 +86,12 @@ it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', as
       expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'session_request:revoked' })]))
     }
     expect((await prisma.sessionRequest.findUniqueOrThrow({ where: { id: other.json().id } })).status).toBe('PENDING')
+    const catalog = (headers: Record<string, string>, path = '/') => app.inject({ url: '/api/v1/devices' + path, headers })
+    expect((await catalog(strangerAuth)).json().map((device: { id: string }) => device.id)).toEqual([id])
+    expect((await catalog(strangerAuth, '/' + id)).statusCode).toBe(200)
+    await prisma.deviceGrant.updateMany({ where: { deviceId: id, userId: stranger.id }, data: { revokedAt: new Date() } })
+    expect((await catalog(strangerAuth)).json()).toEqual([])
+    expect((await catalog(strangerAuth, '/' + id)).statusCode).toBe(404)
+    expect((await catalog(operator, '/' + id)).statusCode).toBe(200)
   } finally { await app.close(); await prisma.$disconnect() }
 }, 30000)

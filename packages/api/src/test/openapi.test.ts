@@ -9,7 +9,7 @@ it('documents the API paths against the correct server base', async () => {
     expect(response.statusCode).toBe(200)
     const spec = response.json()
     expect(spec.servers[0].url).toBe('/')
-    expect(spec.paths['/api/v1/devices/'].get.security).toEqual([{ bearerAuth: [] }, { apiKey: [] }])
+    expect(spec.paths['/api/v1/devices/'].get.security).toEqual([{ bearerAuth: [] }])
     expect(spec.paths['/api/v1/mcp/commands'].post).toBeDefined()
     expect(spec.paths['/api/v1/mcp/commands'].post.responses['503']).toBeDefined()
     expect(spec.paths['/api/v1/sessions/'].post.responses['503']).toBeDefined()

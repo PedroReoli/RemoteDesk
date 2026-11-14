@@ -1,10 +1,10 @@
 # Sessão remota: limites e requisitos
 
-O catálogo e os registros de sessão não implementam acesso remoto. O filtro de empresa é apenas um filtro de consulta, não uma autorização por dispositivo ou isolamento de clientes. O heartbeat aceita uma credencial de operador, sem prova de posse da chave do dispositivo. Uma API key aceita pelo guard tem papel OPERATOR e não representa um dispositivo. O código legado de criação de sessão, que aceitava operador indicado pelo cliente e criava `ACTIVE` sem conexão, foi removido; os handlers retornam 503 mesmo se seu guard for retirado. Os handlers MCP legados continuam bloqueados e não devem ser usados como transporte.
+As leituras do catálogo exigem uma conta ativa com JWT. Administradores veem todos os dispositivos ativos. As demais contas veem apenas dispositivos com concessão ativa. O filtro de empresa restringe os resultados desse catálogo. O heartbeat legado continua aceitando credencial de operador sem prova da identidade do dispositivo. As rotas legadas de sessão e MCP permanecem bloqueadas.
 
 As rotas de sessão e MCP estão bloqueadas por guardas e retornam 503 após autorização.
 
-Um administrador autenticado pode registrar ou revogar concessões VIEW/CONTROL em `device_grants`. As concessões são verificadas nos pedidos de sessão e no relay. A revogação encerra os pedidos pendentes e aprovados do mesmo operador, dispositivo e escopo, com auditoria na mesma transação. A CI cobre esse fluxo em PostgreSQL isolado. O catálogo continua sem filtro por concessão.
+Um administrador autenticado pode registrar ou revogar concessões VIEW/CONTROL em `device_grants`. As concessões são verificadas no catálogo, nos pedidos de sessão e no relay. A revogação encerra os pedidos pendentes e aprovados do mesmo operador, dispositivo e escopo, com auditoria na mesma transação.
 
 O backend oferece convite de pareamento de uso único, com expiração de cinco minutos, condicionado a uma concessão VIEW ativa. A aceitação exige prova Ed25519 e vincula a chave pública ao dispositivo por até 30 dias. A revogação administrativa invalida a identidade e convites pendentes; operações e auditoria são transacionais. O convite deve ser transmitido somente por canal seguro e TLS, que ainda precisam ser configurados na implantação. O backend guarda somente o hash do convite e a chave pública.
 

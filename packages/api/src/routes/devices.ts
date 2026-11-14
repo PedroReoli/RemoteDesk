@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { prisma as defaultPrisma, type PrismaClient, type Prisma } from '@remotedesk/database'
 import { requireRole } from '../plugins/auth.js'
 import { deviceSchema, errorSchema } from '../schemas/common.js'
@@ -6,13 +6,21 @@ import { deviceSchema, errorSchema } from '../schemas/common.js'
 const codecs = ['H264', 'VP8', 'VP9', 'AV1'] as const
 type Codec = (typeof codecs)[number]
 
+function catalogScope(request: FastifyRequest): Prisma.DeviceWhereInput | null {
+  const user = request.user as { sub?: string; role?: string } | undefined
+  if (!user?.sub) return null
+  return user.role === 'ADMIN'
+    ? { deletedAt: null }
+    : { deletedAt: null, grants: { some: { userId: user.sub, revokedAt: null } } }
+}
+
 export interface DeviceRoutesOptions {
   prisma?: PrismaClient
 }
 
 /**
  * Machine Catalog Routes (FEAT-011 & FEAT-012) — RBAC + schemas.
- * Reads: CLIENT_VIEWER+ | Writes: OPERATOR+
+ * Reads: authenticated accounts with grants, or administrators. Writes: OPERATOR+.
  */
 export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fastify, opts) => {
   const db = opts.prisma ?? defaultPrisma
@@ -24,8 +32,8 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   fastify.get(rootPath, {
     preHandler: requireRole('CLIENT_VIEWER', db),
     schema: {
-      operationId: 'listDevices', summary: 'List devices', description: 'List devices, optionally filtered by company or online state. The company filter does not enforce tenant isolation.', tags: ['devices'],
-      security: [{ bearerAuth: [] }, { apiKey: [] }],
+      operationId: 'listDevices', summary: 'List devices', description: 'Lists active catalog devices visible to the authenticated account. Non-admin accounts need an active device grant.', tags: ['devices'],
+      security: [{ bearerAuth: [] }],
       querystring: { type: 'object', properties: {
         clientCompanyId: { type: 'string' }, isOnline: { type: 'string', enum: ['true', 'false'] },
       } },
@@ -33,11 +41,12 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
     },
   }, async (request, reply) => {
     const query = request.query as { clientCompanyId?: string; isOnline?: string }
-    const where: Prisma.DeviceWhereInput = {}
+    const where = catalogScope(request)
+    if (!where) return reply.status(403).send({ error: 'An authenticated account is required', code: 'FORBIDDEN' })
     if (query.clientCompanyId) where.clientCompanyId = query.clientCompanyId
     if (query.isOnline !== undefined) where.isOnline = query.isOnline === 'true'
     const devices = await db.device.findMany({ where, orderBy: { createdAt: 'desc' } })
-    return reply.status(200).send(devices)
+    return reply.header('cache-control', 'no-store').send(devices)
   })
 
   fastify.post(rootPath, {
@@ -85,15 +94,17 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
     preHandler: requireRole('CLIENT_VIEWER', db),
     schema: {
       operationId: 'getDevice', summary: 'Get device', tags: ['devices'],
-      security: [{ bearerAuth: [] }, { apiKey: [] }],
+      security: [{ bearerAuth: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       response: { 200: deviceSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema },
     },
   }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const device = await db.device.findUnique({ where: { id: id.trim() } })
+    const where = catalogScope(request)
+    if (!where) return reply.status(403).send({ error: 'An authenticated account is required', code: 'FORBIDDEN' })
+    const device = await db.device.findFirst({ where: { ...where, id: id.trim() } })
     if (!device) return reply.status(404).send({ error: `Device ${id} not found` })
-    return reply.status(200).send(device)
+    return reply.header('cache-control', 'no-store').send(device)
   })
 
   fastify.post(heartbeatPath, {

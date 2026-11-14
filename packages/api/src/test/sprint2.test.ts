@@ -13,7 +13,7 @@ describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
     await app.ready()
   })
 
-  it('401 sem credencial; 403 viewer em escrita; 200 viewer em leitura', async () => {
+  it('401 sem credencial; 403 viewer em escrita e leitura sem identidade de conta', async () => {
     const noAuth = await app.inject({ method: 'GET', url: '/api/v1/devices' })
     expect(noAuth.statusCode).toBe(401)
     const forbidden = await app.inject({
@@ -22,7 +22,7 @@ describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
     })
     expect(forbidden.statusCode).toBe(403)
     const ok = await app.inject({ method: 'GET', url: '/api/v1/devices', headers: VIEWER })
-    expect(ok.statusCode).toBe(200)
+    expect(ok.statusCode).toBe(403)
   })
 
   it('idempotencia protegida é bloqueada até o replay ser autorizado', async () => {

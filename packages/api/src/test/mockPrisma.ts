@@ -15,6 +15,7 @@ export function createMockPrisma(): PrismaClient {
 
   const mock = {
     device: {
+      findFirst: async ({ where }: { where: { id: string } }) => devices.get(where.id) || null,
       findMany: async (args?: { where?: { clientCompanyId?: string; isOnline?: boolean }; orderBy?: any }) => {
         let list = Array.from(devices.values())
         if (args?.where) {

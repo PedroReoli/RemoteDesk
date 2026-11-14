@@ -3,13 +3,24 @@ import type { FastifyInstance } from 'fastify'
 import { buildServer } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
+async function createCatalogFixture() {
+  const prisma = createMockPrisma()
+  await prisma.user.upsert({
+    where: { id: 'catalog-admin' }, update: {},
+    create: { id: 'catalog-admin', email: 'catalog-admin@example.invalid', name: 'Catalog Admin', role: 'ADMIN', isActive: true, passwordHash: 'test-only' },
+  })
+  const app = buildServer({ prisma, logger: false })
+  await app.ready()
+  const admin = { authorization: 'Bearer ' + app.jwt.sign({ sub: 'catalog-admin' }, { expiresIn: '15m' }) }
+  return { app, admin }
+}
+
 describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
   let app: FastifyInstance
+  let admin: { authorization: string }
 
   beforeEach(async () => {
-    const prisma = createMockPrisma()
-    app = buildServer({ prisma, logger: false })
-    await app.ready()
+    ;({ app, admin } = await createCatalogFixture())
   })
 
   it('[T1.1] GET /health returns 200 OK with service identifier and timestamp', async () => {
@@ -73,7 +84,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     })
 
     const response = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices/123 456 789',
     })
@@ -113,7 +124,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
     // Verify online state updated in catalog
     const getResp = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices/321 654 987',
     })
@@ -124,11 +135,10 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
 describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
   let app: FastifyInstance
+  let admin: { authorization: string }
 
   beforeEach(async () => {
-    const prisma = createMockPrisma()
-    app = buildServer({ prisma, logger: false })
-    await app.ready()
+    ;({ app, admin } = await createCatalogFixture())
   })
 
   it('[T2.1] POST /devices returns 400 Bad Request when required fields are missing', async () => {
@@ -204,7 +214,7 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
   it('[T2.4] GET /devices/:id returns 404 Not Found for non-existent machine ID', async () => {
     const response = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices/999 999 999',
     })
@@ -229,11 +239,10 @@ describe('Machine Catalog API — Boundary & Error Handling (Tier 2)', () => {
 
 describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () => {
   let app: FastifyInstance
+  let admin: { authorization: string }
 
   beforeEach(async () => {
-    const prisma = createMockPrisma()
-    app = buildServer({ prisma, logger: false })
-    await app.ready()
+    ;({ app, admin } = await createCatalogFixture())
 
     // Populate multiple machines across 2 companies
     await app.inject({
@@ -288,7 +297,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
   it('[T3.1] filters machines strictly by clientCompanyId (Multi-Tenant Isolation)', async () => {
     const response = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices?clientCompanyId=company-alpha',
     })
@@ -302,7 +311,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
 
   it('[T3.2] filters machines strictly by isOnline presence status', async () => {
     const onlineResp = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices?isOnline=true',
     })
@@ -313,7 +322,7 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     expect(onlineDevices[0].id).toBe('111 222 333')
 
     const offlineResp = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
+      headers: admin,
       method: 'GET',
       url: '/api/v1/devices?isOnline=false',
     })
