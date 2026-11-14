@@ -66,7 +66,25 @@ it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', as
     await prisma.deviceGrant.create({ data: { deviceId: id, userId: stranger.id, scope: 'VIEW' } })
     const other = await app.inject({ method: 'POST', url: '/api/v1/session-requests/', headers: { ...strangerAuth, 'idempotency-key': idemKey }, payload: { deviceId: id, scope: 'VIEW' } })
     expect(other.statusCode).toBe(201); expect(other.json().id).not.toBe(first.json().id)
-    await prisma.deviceGrant.update({ where: { deviceId_userId_scope: { deviceId: id, userId: admin.id, scope: 'VIEW' } }, data: { revokedAt: new Date() } })
+    const grantPayload = { deviceId: id, userId: admin.id, scope: 'VIEW' }
+    const grantAction = (action: 'grant' | 'revoke') => app.inject({
+      method: 'POST', url: '/api/v1/device-access/' + action, headers: operator, payload: grantPayload,
+    })
+    const pending = (await create()).json().id
+    const approved = first.json().id
+    expect((await decide(approved, 'APPROVE')).statusCode).toBe(200)
+    failAction = 'device_access:revoke'
+    expect((await grantAction('revoke')).statusCode).toBe(500)
+    expect((await prisma.sessionRequest.findUniqueOrThrow({ where: { id: approved } })).status).toBe('APPROVED')
+    failAction = ''
+    expect((await grantAction('revoke')).statusCode).toBe(200)
     expect((await keyedCreate()).statusCode).toBe(403)
+    expect((await grantAction('grant')).statusCode).toBe(200)
+    for (const requestId of [pending, approved]) {
+      expect((await prisma.sessionRequest.findUniqueOrThrow({ where: { id: requestId } })).status).toBe('REVOKED')
+      const history = await app.inject({ url: `/api/v1/session-requests/mine/${requestId}/audit`, headers: operator })
+      expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'session_request:revoked' })]))
+    }
+    expect((await prisma.sessionRequest.findUniqueOrThrow({ where: { id: other.json().id } })).status).toBe('PENDING')
   } finally { await app.close(); await prisma.$disconnect() }
 }, 30000)

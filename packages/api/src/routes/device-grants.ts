@@ -37,8 +37,21 @@ export const deviceGrantRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = 
         if (operation === 'grant') {
           await tx.deviceGrant.upsert({ where: { deviceId_userId_scope: key }, create: key, update: { revokedAt: null, grantedAt: new Date() } })
         } else {
-          const result = await tx.deviceGrant.updateMany({ where: { ...key, revokedAt: null }, data: { revokedAt: new Date() } })
+          const revokedAt = new Date()
+          const result = await tx.deviceGrant.updateMany({ where: { ...key, revokedAt: null }, data: { revokedAt } })
           if (!result.count) return false
+          const revokedRequests = await tx.sessionRequest.updateManyAndReturn({
+            where: { deviceId: body.deviceId, operatorId: body.userId, scope: body.scope, status: { in: ['PENDING', 'APPROVED'] } },
+            data: { status: 'REVOKED', decidedAt: revokedAt },
+            select: { id: true },
+          })
+          if (revokedRequests.length) {
+            await tx.aiAction.createMany({ data: revokedRequests.map(({ id }) => ({
+              actor, action: 'session_request:revoked', target: body.deviceId,
+              payload: { requestId: id, scope: body.scope, reason: 'device_grant_revoked' },
+              ip: request.ip, correlationId: request.id, status: 'ok',
+            })) })
+          }
         }
         await tx.aiAction.create({ data: { actor, action: `device_access:${operation}`, target: body.deviceId,
           payload: { userId: body.userId, scope: body.scope }, ip: request.ip, correlationId: request.id, status: 'ok' } })

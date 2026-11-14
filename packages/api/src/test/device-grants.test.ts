@@ -18,6 +18,7 @@ it('requires an active administrator and records grants and revocations atomical
       const entries: string[] = []
       const keyOf = (v: { deviceId: string; userId: string; scope: string }) => `${v.deviceId}:${v.userId}:${v.scope}`
       const tx = { user: db.user, device: db.device,
+        sessionRequest: { updateManyAndReturn: async () => [] },
         deviceGrant: {
           upsert: async ({ create }: { create: { deviceId: string; userId: string; scope: string } }) => { draft.set(keyOf(create), true) },
           updateMany: async ({ where }: { where: { deviceId: string; userId: string; scope: string } }) => {
