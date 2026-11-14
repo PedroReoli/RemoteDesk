@@ -66,3 +66,16 @@ jobs:
             echo 'Duplicate operator provisioning unexpectedly succeeded'
             exit 1
           fi
+      - name: Back up and restore the isolated database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: remotedesk
+          PGPASSWORD: ci-only-password
+        run: |
+          dump="$(node packages/database/scripts/backup.js)"
+          test -s "$dump"
+          createdb --template=template0 remotedesk_restore_validation
+          pg_restore --exit-on-error --single-transaction --no-owner --dbname=remotedesk_restore_validation "$dump"
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c "SELECT role FROM users WHERE email = 'operator@example.invalid'")" = "OPERATOR"
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')" -gt 0
