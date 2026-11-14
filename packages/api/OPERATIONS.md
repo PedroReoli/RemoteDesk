@@ -44,3 +44,15 @@ Os contadores do relay são instantâneos e não persistentes. O rate limit HTTP
 processo; múltiplas instâncias exigem limitação distribuída no proxy ou infraestrutura.
 O Compose não fornece proxy HTTPS, firewall, armazenamento de logs, alertas nem
 rotação de segredos.
+
+## Imagens do container
+
+O Dockerfile possui alvos distintos. `runtime` contém somente a API compilada,
+dependências de produção e o cliente Prisma gerado; não contém pnpm, TypeScript,
+testes ou fontes. `migrate` conserva a toolchain somente para a manutenção do
+schema. Ambos executam como o usuário `node`, e o Compose seleciona o alvo correto
+para cada serviço.
+
+`pnpm check:api-deploy` recompila e importa o pacote isolado, rejeita dependências
+de desenvolvimento ou fontes no runtime e confere os alvos do Docker/Compose. Esse
+gate não substitui `docker compose config` nem a construção da imagem na CI.

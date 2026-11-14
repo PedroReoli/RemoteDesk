@@ -42,6 +42,10 @@ verdade; este resumo não substitui a execução dos comandos.
   seja recurso do bundle Tauri.
 - `pnpm check:tauri-security` exige capability mínima do WebView e as diretivas CSP
   fail-closed, separando exceções de desenvolvimento; roda na CI Windows.
+- `pnpm check:api-deploy` gera o cliente Prisma próprio do pacote, compila a API,
+  cria um deploy somente de produção e o importa isoladamente. O gate também rejeita
+  fontes, testes, TypeScript, Vitest ou Prisma CLI no alvo de runtime e confere os
+  estágios `runtime`/`migrate` selecionados pelo Compose.
 
 ## Gates locais sem interface gráfica
 
@@ -55,6 +59,7 @@ pnpm build:desktop
 pnpm check:bundle
 pnpm check:tauri-security
 pnpm check:notices
+pnpm check:api-deploy
 pnpm build:api
 pnpm test:ops
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1

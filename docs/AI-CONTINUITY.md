@@ -94,6 +94,16 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   também impede que os containers AGPL legados sejam descritos como implantação atual.
   O arquivo é incluído no bundle; a cópia de release foi comparada com a fonte por
   SHA-256 e resultou idêntica.
+- A API agora possui deploy portátil somente com `dist`, dependências de produção e
+  cliente Prisma gerado dentro do pacote de banco. O import isolado passa; fontes,
+  testes, TypeScript, Vitest e Prisma CLI não entram no artefato.
+- O Dockerfile separa `build`, `migrate` e `runtime`. O runtime executa como `node`,
+  não contém pnpm/toolchain/fontes e publica healthcheck em `/readyz`; migrations
+  usam um alvo de manutenção separado. `pnpm check:api-deploy` protege esses
+  invariantes e agora é gate da CI de banco.
+- Docker CLI não está disponível neste Windows, portanto a imagem nova não foi
+  construída localmente. O pacote implantável foi validado diretamente; renderização
+  do Compose e build real do container permanecem para a CI/ambiente isolado.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
