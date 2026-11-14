@@ -18,6 +18,8 @@ verdade; este resumo não substitui a execução dos comandos.
 - A CI `database.yml` aplica migrations em PostgreSQL descartável e cobre seed,
   integrações, backup/restauração, drift do schema e encerramento gracioso da API
   compilada por `SIGTERM`.
+- A mesma CI constrói os alvos Docker `runtime` e `migrate`, exige usuário `node`,
+  rejeita fontes e pnpm no runtime e confirma schema/toolchain no alvo de manutenção.
 - A CI `windows.yml` cobre frontend, testes Rust unitários/adversariais, build NSIS,
   hashes e o estado Authenticode esperado.
 - O NSIS do checkout atual foi construído localmente com dois jobs, e executável e
@@ -46,7 +48,7 @@ verdade; este resumo não substitui a execução dos comandos.
 - `pnpm check:api-deploy` gera o cliente Prisma próprio do pacote, compila a API,
   cria um deploy somente de produção e o importa isoladamente. O gate também rejeita
   fontes, testes, TypeScript, Vitest ou Prisma CLI no alvo de runtime e confere os
-  estágios `runtime`/`migrate` selecionados pelo Compose.
+  estágios `runtime`/`migrate` selecionados pelo Compose e construídos pela CI.
 
 ## Gates locais sem interface gráfica
 

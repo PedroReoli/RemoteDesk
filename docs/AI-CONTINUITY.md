@@ -113,7 +113,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   invariantes e agora é gate da CI de banco.
 - Docker CLI não está disponível neste Windows, portanto a imagem nova não foi
   construída localmente. O pacote implantável foi validado diretamente; renderização
-  do Compose e build real do container permanecem para a CI/ambiente isolado.
+  do Compose e build real do container permanecem para a CI/ambiente isolado. O
+  workflow agora constrói e inspeciona `runtime` e `migrate`, mas essa mudança local
+  ainda não possui execução remota porque os commits não foram enviados.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
