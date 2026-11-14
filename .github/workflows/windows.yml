@@ -48,6 +48,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify release version and Windows upgrade invariants
         run: pnpm check:versions
+      - name: Verify minimal Tauri capability and CSP
+        run: pnpm check:tauri-security
       - name: Build frontend assets for the Tauri test binary
         run: pnpm build:desktop
       - name: Verify development gallery is absent from the public bundle

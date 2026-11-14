@@ -4,8 +4,7 @@
   "description": "Domus RemoteDesk default window permissions",
   "windows": ["main"],
   "permissions": [
-    "core:default",
     "core:event:allow-listen",
-    "core:event:allow-emit"
+    "core:event:allow-unlisten"
   ]
 }
