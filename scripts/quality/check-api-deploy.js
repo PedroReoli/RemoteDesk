@@ -50,8 +50,13 @@ try {
   }
   requireText(compose, 'target: runtime', 'O serviço API deve selecionar o estágio runtime.')
   requireText(compose, 'target: migrate', 'O serviço de migration deve selecionar o estágio migrate.')
+  for (const control of ['read_only: true', '/tmp:size=64m,mode=1777', '- ALL', '- no-new-privileges:true']) {
+    const occurrences = compose.split(control).length - 1
+    if (occurrences < 2) throw new Error(`API e migration devem manter o controle de container: ${control}`)
+  }
   requireText(workflow, 'docker build --target runtime --tag remotedesk-api:ci', 'A CI deve construir o alvo runtime.')
   requireText(workflow, 'docker build --target migrate --tag remotedesk-migrate:ci', 'A CI deve construir o alvo migrate.')
+  requireText(workflow, 'docker run --rm --read-only --tmpfs /tmp --cap-drop ALL', 'A CI deve inspecionar os containers sob hardening.')
   requireText(workflow, '! command -v pnpm', 'A CI deve impedir pnpm no container de runtime.')
 
   runPnpm(['--filter', '@remotedesk/database', 'prisma:generate'])
