@@ -19,9 +19,16 @@ import { operatorIdentityRoutes } from './routes/operator-identity.js'
 import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
+}
+
+export function signalingListenHost(value?: string): string {
+  const host = value?.trim() || '127.0.0.1'
+  if (isIP(host) === 0) throw new Error('SIGNALING_LISTEN_HOST must be an explicit IP address')
+  return host
 }
 
 export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
@@ -80,7 +87,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
         { name: 'agent pairing', description: 'One-use pairing with proof of key possession' },
         { name: 'agent auth', description: 'One-use challenge authentication for paired agents' },
         { name: 'session authorization', description: 'Checks prerequisites without opening a session' },
-        { name: 'session requests', description: 'Requests and agent-attested decisions; remote transport remains blocked' },
+        { name: 'session requests', description: 'Requests and agent-attested decisions do not authorize media or input; the experimental relay applies separate transport, identity and consent gates' },
       ],
       components: { securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -209,7 +216,8 @@ if (isDirectRun) {
           tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) } })
         server.addHook('onClose', async () => { await relay.closeRelay() })
         await server.ready()
-        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(Number(process.env.SIGNALING_PORT) || 3002, '0.0.0.0', () => { relay.off('error', reject); resolve() }) })
+        const relayHost = signalingListenHost(process.env.SIGNALING_LISTEN_HOST)
+        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(Number(process.env.SIGNALING_PORT) || 3002, relayHost, () => { relay.off('error', reject); resolve() }) })
       }
       const host = process.env.API_HOST || '127.0.0.1'
       await server.listen({ port, host })

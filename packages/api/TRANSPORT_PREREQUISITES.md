@@ -1,6 +1,6 @@
 # Pré-requisitos do transporte remoto
 
-Existe um relay TCP/TLS experimental de sinalização descrito em `SIGNALING_RELAY.md`, ainda sem cliente desktop, mídia ou entrada. A aprovação de `session_requests` é uma declaração do agente, não comprova sozinha que o diálogo nativo foi exibido. Captura, entrada e rotas de sessão/MCP seguem bloqueadas.
+Existe um relay TCP/TLS experimental descrito em `SIGNALING_RELAY.md`, com clientes nativos de operador e agente e envelopes cifrados entre as pontas. O desktop possui uma ponte dedicada de JPEG e entrada condicionada ao handshake, prova de vida e segundo diálogo nativo por monitor; sua execução física ainda não foi validada entre computadores. A aprovação de `session_requests` continua sendo apenas uma declaração do agente e não comprova sozinha que o diálogo nativo foi exibido. As rotas legadas de sessão/MCP e o plano de dados estruturado do relay seguem bloqueados.
 
 O módulo interno `src/services/transport-authorization.ts` oferece duas peças preparatórias:
 

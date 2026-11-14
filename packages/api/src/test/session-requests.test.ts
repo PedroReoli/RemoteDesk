@@ -34,7 +34,12 @@ it('records agent decisions without enabling transport and rejects races, expiry
       },
       aiAction: {
         create: async ({ data }: any) => { if (failAudit) throw new Error('audit unavailable'); log.push({ ...data, id: `event-${log.length}`, createdAt: new Date() }) },
-        findMany: async ({ where }: any) => log.filter(e => e.target === where.target && e.payload?.requestId === where.payload.equals && where.action.in.includes(e.action)).map(({ id, actor, action, createdAt }) => ({ id, actor, action, createdAt })),
+        findMany: async ({ where, orderBy, take }: any) => {
+          const payloadKey = where.payload.path[0]
+          const matched = log.filter(e => e.target === where.target && e.payload?.[payloadKey] === where.payload.equals && where.action.in.includes(e.action))
+          if (orderBy?.[0]?.createdAt === 'desc') matched.reverse()
+          return matched.slice(0, take).map(({ id, actor, action, payload, createdAt }) => ({ id, actor, action, payload, createdAt }))
+        },
       },
     }
   }
@@ -62,6 +67,7 @@ it('records agent decisions without enabling transport and rejects races, expiry
     expect((await create({ 'idempotency-key': keyed['idempotency-key'] })).statusCode).toBe(401)
     controlGrant = true; expect((await create(keyed, 'CONTROL')).statusCode).toBe(409); controlGrant = false
     const requestId = made.json().id
+    const nativeEvent = (event: string, overrides: Record<string, unknown> = {}, headers = agent, id = requestId) => app.inject({ method: 'POST', url: `/api/v1/session-requests/${id}/native-events`, headers, payload: { sessionId: 's'.repeat(43), event, displayId: 0, controlEnabled: false, ...overrides } })
     expect((await app.inject({ url: '/api/v1/session-requests/pending', headers: operator })).statusCode).toBe(401)
     expect((await app.inject({ url: '/api/v1/session-requests/pending', headers: agent })).json()).toHaveLength(1)
     expect((await decide(requestId, 'APPROVE', operator)).statusCode).toBe(401)
@@ -71,12 +77,42 @@ it('records agent decisions without enabling transport and rejects races, expiry
     const race = await Promise.all([decide(requestId, 'APPROVE'), decide(requestId, 'DENY')])
     expect(race.map(r => r.statusCode).sort()).toEqual([200, 409])
     expect(entries.get(requestId).status).toBe('APPROVED')
+    expect((await nativeEvent('MEDIA_STARTED', {}, operator)).statusCode).toBe(401)
+    const beforeAbortedLifecycle = events.length
+    const abortedRequest = (await create(operator)).json().id
+    expect((await decide(abortedRequest, 'APPROVE')).statusCode).toBe(200)
+    const abortedBody = { sessionId: 'a'.repeat(43) }
+    expect((await nativeEvent('MEDIA_STOPPED', abortedBody, agent, abortedRequest)).json()).toEqual({ recorded: true, replayed: false, resolution: 'NOT_STARTED' })
+    expect((await nativeEvent('MEDIA_STOPPED', abortedBody, agent, abortedRequest)).json()).toEqual({ recorded: true, replayed: true, resolution: 'NOT_STARTED' })
+    expect((await nativeEvent('MEDIA_STARTED', abortedBody, agent, abortedRequest)).statusCode).toBe(409)
+    expect((await nativeEvent('MEDIA_STARTED', { sessionId: 'b'.repeat(43) }, agent, abortedRequest)).statusCode).toBe(409)
+    expect((await decide(abortedRequest, 'REVOKE')).statusCode).toBe(200)
+    events.splice(beforeAbortedLifecycle)
+    expect((await nativeEvent('MEDIA_STARTED', { controlEnabled: true })).statusCode).toBe(403)
+    expect((await nativeEvent('MEDIA_STARTED')).json()).toEqual({ recorded: true, replayed: false, resolution: 'STARTED' })
+    expect((await nativeEvent('MEDIA_STARTED')).json()).toEqual({ recorded: true, replayed: true, resolution: 'STARTED' })
+    expect((await nativeEvent('MEDIA_STARTED', { sessionId: 'z'.repeat(43) })).statusCode).toBe(409)
     expect((await create(keyed)).statusCode).toBe(409)
     expect((await app.inject({ method: 'POST', url: `/api/v1/session-requests/mine/${requestId}/revoke`, headers: operator })).json().status).toBe('REVOKED')
+    expect((await nativeEvent('MEDIA_STOPPED')).json()).toEqual({ recorded: true, replayed: false, resolution: 'STOPPED' })
+    expect((await nativeEvent('MEDIA_STOPPED')).json()).toEqual({ recorded: true, replayed: true, resolution: 'STOPPED' })
     expect((await decide(requestId, 'APPROVE')).statusCode).toBe(409)
+    events.push(
+      { id: 'opened', actor: 'op', action: 'transport:opened', target: 'd1', payload: { requestId }, createdAt: new Date() },
+      { id: 'handshake', actor: 'op', action: 'transport:handshake', target: 'd1', payload: { requestId }, createdAt: new Date() },
+      { id: 'closed', actor: 'op', action: 'transport:closed', target: 'd1', payload: { requestId, reason: 'peer_disconnected' }, createdAt: new Date() },
+    )
     const audit = await app.inject({ url: `/api/v1/session-requests/mine/${requestId}/audit`, headers: operator })
     expect(audit.statusCode).toBe(200); expect(audit.headers['cache-control']).toBe('no-store')
-    expect(audit.json().map((event: any) => event.action)).toEqual(['session_request:create', 'session_request:approved', 'session_request:revoked'])
+    expect(audit.json().map((event: any) => event.action)).toEqual(['session_request:create', 'session_request:approved', 'native:media_started', 'session_request:revoked', 'native:media_stopped', 'transport:opened', 'transport:handshake', 'transport:closed'])
+    expect(audit.json().at(-1)).toMatchObject({ action: 'transport:closed', reason: 'peer_disconnected' })
+    const normalHistorySize = events.length
+    for (let index = 0; index < 105; index++) events.push({ id: `repeat-${index.toString().padStart(3, '0')}`, actor: 'op', action: 'transport:closed', target: 'd1', payload: { requestId, reason: 'peer_disconnected' }, createdAt: new Date(Date.now() + index + 1) })
+    const recentAudit = await app.inject({ url: `/api/v1/session-requests/mine/${requestId}/audit`, headers: operator })
+    expect(recentAudit.json()).toHaveLength(100)
+    expect(recentAudit.json()[0].id).toBe('repeat-005')
+    expect(recentAudit.json().at(-1).id).toBe('repeat-104')
+    events.splice(normalHistorySize)
     const other = { authorization: `Bearer ${app.jwt.sign({ sub: 'other' }, { expiresIn: '15m' })}` }
     expect((await app.inject({ url: `/api/v1/session-requests/mine/${requestId}/audit`, headers: other })).statusCode).toBe(404)
     expect((await app.inject({ url: `/api/v1/session-requests/mine/${requestId}/audit` })).statusCode).toBe(401)
@@ -85,8 +121,30 @@ it('records agent decisions without enabling transport and rejects races, expiry
     expect((await app.inject({ url: `/api/v1/session-requests/mine/${expired}`, headers: operator })).json().status).toBe('EXPIRED')
     const another = (await create(operator)).json().id; identity.revokedAt = new Date()
     expect((await decide(another, 'APPROVE')).statusCode).toBe(401)
-    expect(events.map(e => e.action)).toEqual(['session_request:create', 'session_request:approved', 'session_request:revoked', 'session_request:create', 'session_request:create'])
-    identity.revokedAt = null; otherGrant = true
+    identity.revokedAt = null; controlGrant = true
+    const beforeControlEvents = events.length
+    const controlRequest = (await create(operator, 'CONTROL')).json().id
+    expect((await decide(controlRequest, 'APPROVE')).statusCode).toBe(200)
+    const controlBody = { sessionId: 'c'.repeat(43), controlEnabled: true }
+    const partialSessionId = 'p'.repeat(43)
+    events.push({ id: 'partial-native-test', actor: 'agent:d1', action: 'native:media_started', target: 'd1', payload: { requestId: controlRequest, sessionId: partialSessionId, displayId: 0, controlEnabled: true }, createdAt: new Date() })
+    expect((await nativeEvent('MEDIA_STOPPED', { sessionId: partialSessionId, controlEnabled: true }, agent, controlRequest)).statusCode).toBe(409)
+    events.pop()
+    const terminalOnlySessionId = 't'.repeat(43)
+    const terminalOnlyPayload = { requestId: controlRequest, sessionId: terminalOnlySessionId, displayId: 0, controlEnabled: true }
+    events.push(
+      { id: 'terminal-only-input-test', actor: 'agent:d1', action: 'native:input_disabled', target: 'd1', payload: terminalOnlyPayload, createdAt: new Date() },
+      { id: 'terminal-only-media-test', actor: 'agent:d1', action: 'native:media_stopped', target: 'd1', payload: terminalOnlyPayload, createdAt: new Date() },
+    )
+    expect((await nativeEvent('MEDIA_STOPPED', { sessionId: terminalOnlySessionId, controlEnabled: true }, agent, controlRequest)).statusCode).toBe(409)
+    events.splice(-2)
+    expect((await nativeEvent('MEDIA_STARTED', controlBody, agent, controlRequest)).statusCode).toBe(200)
+    expect((await nativeEvent('MEDIA_STOPPED', controlBody, agent, controlRequest)).statusCode).toBe(200)
+    const controlAudit = await app.inject({ url: `/api/v1/session-requests/mine/${controlRequest}/audit`, headers: operator })
+    expect(controlAudit.json().map((event: any) => event.action)).toEqual(['session_request:create', 'session_request:approved', 'native:media_started', 'native:input_enabled', 'native:input_disabled', 'native:media_stopped'])
+    events.splice(beforeControlEvents); controlGrant = false
+    expect(events.map(e => e.action)).toEqual(['session_request:create', 'session_request:approved', 'native:media_started', 'session_request:revoked', 'native:media_stopped', 'transport:opened', 'transport:handshake', 'transport:closed', 'session_request:create', 'session_request:create'])
+    otherGrant = true
     const otherWithSameKey = await create({ ...other, 'idempotency-key': keyed['idempotency-key'] })
     expect(otherWithSameKey.statusCode).toBe(201); expect(otherWithSameKey.json().id).not.toBe(requestId)
     expect((await app.inject({ method: 'POST', url: '/api/v1/sessions', headers: operator, payload: { deviceId: 'd1', operatorId: 'op', ipOrigin: '1', ipTarget: '2' } })).statusCode).toBe(503)

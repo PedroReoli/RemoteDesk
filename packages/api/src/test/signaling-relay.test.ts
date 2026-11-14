@@ -19,16 +19,18 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
   let relay: ReturnType<typeof createSignalingRelay> | undefined
   const operatorIdentity = generateKeyPairSync('ed25519'); const agentIdentity = generateKeyPairSync('ed25519')
   let operatorRevokedAt: Date | null = null
+  let auditUnavailable = false
   const encode = (key: typeof agentIdentity.publicKey) => key.export({ type: 'spki', format: 'der' }).toString('base64url')
   const pairedAt = new Date('2026-01-01'); const publicKey = encode(agentIdentity.publicKey); const keyHash = createHash('sha256').update(publicKey).digest('hex')
   const grant = { revokedAt: null as Date | null }
+  const auditActions: Array<{ action: string; payload?: { requestId?: string; reason?: string } }> = []
   let databaseUnavailable = false
   const identity = { deviceId: 'd1', publicKey, pairedAt, expiresAt: new Date('2099-01-01'), revokedAt: null }
   const row = { id: 'r1', deviceId: 'd1', operatorId: 'u1', scope: 'VIEW', status: 'APPROVED', expiresAt: new Date('2099-01-01') }
   const db: any = {
     $queryRaw: async (parts: TemplateStringsArray) => parts.join('').includes('operator_identities') ? [{ publicKey: encode(operatorIdentity.publicKey), version: 1, revokedAt: operatorRevokedAt }] : [],
     $executeRaw: async () => 1,
-    aiAction: { create: async () => ({}) },
+    aiAction: { create: async ({ data }: any) => { if (auditUnavailable) throw new Error('audit unavailable'); auditActions.push(data); return data } },
     device: { findUnique: async ({ where }: any) => where.id === 'd1' ? { id: 'd1', deletedAt: null } : null },
     user: { findUnique: async ({ where }: any) => where.id === 'u1' ? { id: 'u1', isActive: true, role: 'OPERATOR', deletedAt: null } : null },
     deviceGrant: { findUnique: async ({ where }: any) => { const x = where.deviceId_userId_scope; return x.deviceId === 'd1' && x.userId === 'u1' && x.scope === row.scope ? grant : null } },
@@ -44,7 +46,7 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     await app.ready()
     const operatorToken = app.jwt.sign({ sub: 'u1' }, { expiresIn: '2m' })
     const agentToken = app.jwt.sign({ kind: 'agent', sub: 'd1', challengeId: 'c1', keyHash, pairedAt: pairedAt.toISOString() }, { expiresIn: '2m' })
-    relay = createSignalingRelay({ db, tls: { key, cert }, verifyToken: token => app.jwt.verify<Record<string, unknown>>(token), monitorIntervalMs: 30, experimentalDataPlaneForTests: experimental })
+    relay = createSignalingRelay({ db, tls: { key, cert }, verifyToken: token => app.jwt.verify<Record<string, unknown>>(token), monitorIntervalMs: 30, maxUnauthenticatedPerAddress: 2, experimentalDataPlaneForTests: experimental })
     await new Promise<void>(resolve => relay!.listen(0, '127.0.0.1', resolve))
     const address = relay.address(); if (!address || typeof address === 'string') throw new Error('missing address')
     const port = address.port
@@ -59,6 +61,9 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
       const send = (message: unknown) => socket.write(JSON.stringify(message) + '\n')
       return { socket, closed, next, send }
     }
+    const idleOne = await client(); const idleTwo = await client(); const deniedIdle = await client()
+    await Promise.race([deniedIdle.closed, new Promise((_, reject) => setTimeout(() => reject(new Error('admission limit timeout')), 2000))])
+    idleOne.socket.destroy(); idleTwo.socket.destroy(); await Promise.all([idleOne.closed, idleTwo.closed])
     const badCertificate = await new Promise<boolean>(resolve => {
       const socket = connect({ port, host: '127.0.0.1', servername: 'localhost', rejectUnauthorized: true })
       socket.once('secureConnect', () => { socket.destroy(); resolve(false) })
@@ -85,6 +90,8 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     expect(await op.next()).toEqual({ type: 'signal', kind: 'answer', payload: 'local-test-answer' })
     operatorRevokedAt = new Date()
     await Promise.race([Promise.all([op.closed, agent.closed]), new Promise((_, reject) => setTimeout(() => reject(new Error('revocation timeout')), 3000))])
+    await expect.poll(() => auditActions.some(event => event.action === 'transport:closed' && event.payload?.requestId === 'r1' && event.payload?.reason === 'authorization_lost')).toBe(true)
+    expect(auditActions.some(event => event.action === 'transport:opened' && event.payload?.requestId === 'r1')).toBe(true)
     operatorRevokedAt = null
     const badOp = await client(); const badAgent = await client()
     badOp.send({ type: 'join', role: 'operator', token: operatorToken, requestId: 'r1', scope: 'VIEW' })
@@ -110,6 +117,12 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     row.status = 'APPROVED'
     const expiredToken = app.jwt.sign({ sub: 'u1', exp: Math.floor(Date.now() / 1000) - 5 })
     const expired = await client(); expired.send({ type: 'join', role: 'operator', token: expiredToken, requestId: 'r1', scope: 'VIEW' }); await expired.closed
+    auditUnavailable = true
+    const unauditedOp = await client(); const unauditedAgent = await client()
+    unauditedOp.send({ type: 'join', role: 'operator', token: operatorToken, requestId: 'r1', scope: 'VIEW' })
+    unauditedAgent.send({ type: 'join', role: 'agent', token: agentToken, requestId: 'r1', scope: 'VIEW' })
+    await Promise.race([Promise.all([unauditedOp.closed, unauditedAgent.closed]), new Promise((_, reject) => setTimeout(() => reject(new Error('audit failure timeout')), 3000))])
+    auditUnavailable = false
     const op2 = await client(); const agent2 = await client()
     op2.send({ type: 'join', role: 'operator', token: operatorToken, requestId: 'r1', scope: 'VIEW' })
     agent2.send({ type: 'join', role: 'agent', token: agentToken, requestId: 'r1', scope: 'VIEW' })
@@ -158,7 +171,16 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
       grant.revokedAt = new Date(); op6.send(input)
       await Promise.race([Promise.all([op6.closed, agent6.closed]), new Promise((_, reject) => setTimeout(() => reject(new Error('data revocation timeout')), 3000))])
       expect(receivedAfterRevocation).toBe(false)
+      grant.revokedAt = null
     }
+    const shutdownScope = row.scope
+    const shutdownOp = await client(); const shutdownAgent = await client()
+    shutdownOp.send({ type: 'join', role: 'operator', token: operatorToken, requestId: 'r1', scope: shutdownScope })
+    shutdownAgent.send({ type: 'join', role: 'agent', token: agentToken, requestId: 'r1', scope: shutdownScope })
+    expect(await shutdownOp.next()).toEqual({ type: 'ready' }); expect(await shutdownAgent.next()).toEqual({ type: 'ready' })
+    await relay.closeRelay()
+    await Promise.all([shutdownOp.closed, shutdownAgent.closed])
+    expect(auditActions.some(event => event.action === 'transport:closed' && event.payload?.reason === 'relay_shutdown')).toBe(true)
   } finally {
     for (const c of clients) c.destroy()
     if (relay?.listening) await relay.closeRelay()

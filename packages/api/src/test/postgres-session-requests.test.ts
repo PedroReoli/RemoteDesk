@@ -29,7 +29,7 @@ it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', as
     await prisma.agentChallenge.create({ data: { id: challengeId, deviceId: id, nonceHash: randomUUID(), keyHash, pairedAt, expiresAt: new Date(Date.now()+60000), consumedAt: new Date() } })
     const operator = { authorization: 'Bearer ' + app.jwt.sign({ sub: admin.id }, { expiresIn: '15m' }) }
     const agent = { authorization: 'Bearer ' + app.jwt.sign({ kind: 'agent', sub: id, challengeId, keyHash, pairedAt: pairedAt.toISOString() }, { expiresIn: '2m' }) }
-    const create = () => app.inject({ method: 'POST', url: '/api/v1/session-requests/', headers: operator, payload: { deviceId: id, scope: 'VIEW' } })
+    const create = (scope = 'VIEW') => app.inject({ method: 'POST', url: '/api/v1/session-requests/', headers: operator, payload: { deviceId: id, scope } })
     const decide = (reqId: string, decision: string) => app.inject({ method: 'POST', url: '/api/v1/session-requests/' + reqId + '/decision', headers: agent, payload: { decision } })
     const revoke = (reqId: string) => app.inject({ method: 'POST', url: '/api/v1/session-requests/mine/' + reqId + '/revoke', headers: operator })
     failAction = 'session_request:create'; expect((await create()).statusCode).toBe(500); expect(await prisma.sessionRequest.count({ where: { deviceId: id } })).toBe(0); failAction = ''
@@ -73,11 +73,40 @@ it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', as
     const pending = (await create()).json().id
     const approved = first.json().id
     expect((await decide(approved, 'APPROVE')).statusCode).toBe(200)
+    const nativeSessionId = 'n'.repeat(43)
+    const nativeEvent = (event: 'MEDIA_STARTED' | 'MEDIA_STOPPED', requestId = approved, sessionId = nativeSessionId, controlEnabled = false) => app.inject({ method: 'POST', url: `/api/v1/session-requests/${requestId}/native-events`, headers: agent, payload: { sessionId, event, displayId: 0, controlEnabled } })
+    const abortedRequest = (await create()).json().id
+    expect((await decide(abortedRequest, 'APPROVE')).statusCode).toBe(200)
+    const abortedSessionId = 'a'.repeat(43)
+    failAction = 'native:media_aborted'; expect((await nativeEvent('MEDIA_STOPPED', abortedRequest, abortedSessionId)).statusCode).toBe(500); failAction = ''
+    expect(await prisma.aiAction.count({ where: { action: 'native:media_aborted', target: id } })).toBe(0)
+    const nativeAborts = await Promise.all([nativeEvent('MEDIA_STOPPED', abortedRequest, abortedSessionId), nativeEvent('MEDIA_STOPPED', abortedRequest, abortedSessionId)])
+    expect(nativeAborts.map(result => result.json().resolution)).toEqual(['NOT_STARTED', 'NOT_STARTED'])
+    expect(await prisma.aiAction.count({ where: { action: 'native:media_aborted', target: id } })).toBe(1)
+    expect((await nativeEvent('MEDIA_STARTED', abortedRequest, abortedSessionId)).statusCode).toBe(409)
+    expect((await nativeEvent('MEDIA_STARTED', abortedRequest, 'b'.repeat(43))).statusCode).toBe(409)
+    expect((await decide(abortedRequest, 'REVOKE')).statusCode).toBe(200)
+    failAction = 'native:media_started'; expect((await nativeEvent('MEDIA_STARTED')).statusCode).toBe(500); failAction = ''
+    expect(await prisma.aiAction.count({ where: { action: 'native:media_started', target: id } })).toBe(0)
+    const nativeStarts = await Promise.all([nativeEvent('MEDIA_STARTED'), nativeEvent('MEDIA_STARTED')])
+    expect(nativeStarts.map(result => result.statusCode)).toEqual([200, 200])
+    expect(await prisma.aiAction.count({ where: { action: 'native:media_started', target: id } })).toBe(1)
+    expect((await nativeEvent('MEDIA_STARTED', approved, 'z'.repeat(43))).statusCode).toBe(409)
     failAction = 'device_access:revoke'
     expect((await grantAction('revoke')).statusCode).toBe(500)
     expect((await prisma.sessionRequest.findUniqueOrThrow({ where: { id: approved } })).status).toBe('APPROVED')
     failAction = ''
     expect((await grantAction('revoke')).statusCode).toBe(200)
+    const nativeStops = await Promise.all([nativeEvent('MEDIA_STOPPED'), nativeEvent('MEDIA_STOPPED')])
+    expect(nativeStops.map(result => result.statusCode)).toEqual([200, 200])
+    expect(await prisma.aiAction.count({ where: { action: 'native:media_stopped', target: id } })).toBe(1)
+    const controlRequest = (await create('CONTROL')).json().id
+    expect((await decide(controlRequest, 'APPROVE')).statusCode).toBe(200)
+    const controlSessionId = 'c'.repeat(43)
+    expect((await nativeEvent('MEDIA_STARTED', controlRequest, controlSessionId, true)).statusCode).toBe(200)
+    expect((await nativeEvent('MEDIA_STOPPED', controlRequest, controlSessionId, true)).statusCode).toBe(200)
+    expect(await prisma.aiAction.count({ where: { action: 'native:input_enabled', target: id } })).toBe(1)
+    expect(await prisma.aiAction.count({ where: { action: 'native:input_disabled', target: id } })).toBe(1)
     expect((await keyedCreate()).statusCode).toBe(403)
     expect((await grantAction('grant')).statusCode).toBe(200)
     for (const requestId of [pending, approved]) {

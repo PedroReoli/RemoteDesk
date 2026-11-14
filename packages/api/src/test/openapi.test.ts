@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
-import { buildServer } from '../server.js'
+import { buildServer, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
+
+it('keeps a directly started signaling relay on loopback unless an IP is explicit', () => {
+  expect(signalingListenHost()).toBe('127.0.0.1')
+  expect(signalingListenHost(' 127.0.0.1 ')).toBe('127.0.0.1')
+  expect(signalingListenHost('0.0.0.0')).toBe('0.0.0.0')
+  expect(() => signalingListenHost('localhost')).toThrow('explicit IP address')
+})
 
 it('documents the API paths against the correct server base', async () => {
   const app = buildServer({ prisma: createMockPrisma(), logger: false })
@@ -26,6 +33,8 @@ it('documents the API paths against the correct server base', async () => {
     expect(spec.paths['/api/v1/session-requests/'].post.operationId).toBe('createSessionRequest')
     expect(spec.paths['/api/v1/session-requests/'].post.parameters).toEqual(expect.arrayContaining([expect.objectContaining({ in: 'header', name: 'idempotency-key' })]))
     expect(spec.paths['/api/v1/session-requests/mine/{id}/audit'].get.operationId).toBe('getOwnSessionRequestAudit')
+    expect(spec.paths['/api/v1/session-requests/{id}/native-events'].post.operationId).toBe('recordNativeSessionEvent')
+    expect(spec.paths['/api/v1/session-requests/{id}/native-events'].post.responses['200'].content['application/json'].schema.properties.resolution.enum).toEqual(['STARTED', 'STOPPED', 'NOT_STARTED'])
     expect(spec.paths['/api/v1/session-requests/{id}/decision'].post.operationId).toBe('decideSessionRequest')
     for (const [path, method] of [
       ['/healthz', 'get'], ['/health', 'get'], ['/readyz', 'get'], ['/openapi.json', 'get'],

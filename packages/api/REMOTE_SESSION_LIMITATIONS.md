@@ -8,7 +8,7 @@ Um administrador autenticado pode registrar ou revogar concessões VIEW/CONTROL 
 
 O backend oferece convite de pareamento de uso único, com expiração de cinco minutos, condicionado a uma concessão VIEW ativa. A aceitação exige prova Ed25519 e vincula a chave pública ao dispositivo por até 30 dias. A revogação administrativa invalida a identidade e convites pendentes; operações e auditoria são transacionais. O convite deve ser transmitido somente por canal seguro e TLS, que ainda precisam ser configurados na implantação. O backend guarda somente o hash do convite e a chave pública.
 
-O agente pode obter desafio de 60 segundos mediante assinatura Ed25519 de timestamp e nonce único, com tolerância de relógio de 30 segundos. A verificação retorna token próprio de dois minutos; `/agent-auth/me` revalida identidade, versão e revogação no banco. O token não é credencial de operador e não habilita sessão. Cada dispositivo aceita até três desafios pendentes; até 100 desafios antigos são removidos por emissão válida, mantendo ao menos três minutos após sua expiração para não invalidar tokens em uso. Ainda é necessário rate limit distribuído e validar concorrência em PostgreSQL. O desktop precisa ser atualizado para assinar a emissão do desafio; o novo contrato ainda não foi validado de ponta a ponta.
+O agente pode obter desafio de 60 segundos mediante assinatura Ed25519 de timestamp e nonce único, com tolerância de relógio de 30 segundos. A verificação retorna token próprio de dois minutos; `/agent-auth/me` revalida identidade, versão e revogação no banco. O token não é credencial de operador e não habilita sessão. Cada dispositivo aceita até três desafios pendentes; até 100 desafios antigos são removidos por emissão válida, mantendo ao menos três minutos após sua expiração para não invalidar tokens em uso. O desktop assina a emissão e a verificação do desafio; testes locais cobrem o contrato, mas o fluxo completo com API HTTPS, PostgreSQL e dois computadores ainda não foi validado. Ainda é necessário rate limit distribuído para operação com múltiplas instâncias.
 
 `POST /api/v1/session-authorization/check` verifica a identidade do operador e sua concessão para a ação e dispositivo; informa identidade de agente indisponível ou requisitos de consentimento e transporte. Sempre retorna `authorized: false` em caso de sucesso, sem iniciar sessão ou afirmar que houve consentimento. A verificação é pontual e não garante autorização contínua, consentimento local ou encerramento de uma conexão.
 
@@ -22,7 +22,18 @@ Antes de ativar acesso remoto, implementar e testar em conjunto:
 2. Identidade autenticada e ativa de operador, concessões por dispositivo e ação, checadas no servidor e no agente em cada sessão, sem credencial global de operador como identidade do agente.
 3. Solicitação local visível, consentimento explícito para visualização e controle separados, indicador e encerramento pelo usuário remoto; revogação deve interromper mídia e entrada imediatamente, inclusive em perda de conexão.
 4. Sinalização autenticada e transporte criptografado ponta a ponta com validação de identidade dos pares, proteção contra repetição, expiração e relay quando necessário; limitar mensagens e conexões. Não encaminhar entrada até que autorização e consentimento estejam confirmados em ambos os lados.
-5. Completar a auditoria da conexão ativa e de seu encerramento. Hoje existem eventos de pedido, concessão e handshake. O handshake não comprova que o host iniciou o compartilhamento.
+5. Além de pedido, transporte e handshake, o host registra o início do driver nativo
+   de forma fail-closed e registra seu término com o mesmo vínculo idempotente.
+   Sessões CONTROL delimitam atomicamente o intervalo de entrada habilitada. Um outbox
+   local DPAPI append-only persiste a intenção antes do IO e reconcilia término
+   pendente antes de outra conexão do agente; corrupção ou reconciliação incompleta
+   bloqueia novas sessões. Esses eventos são declarações do agente, não comprovam
+   entrega/execução na outra ponta nem registram ações individuais. A reconciliação
+   ainda depende de credencial válida e API disponível. Quando não há início
+   confirmado, registra `native:media_aborted` e devolve `NOT_STARTED`, em vez de
+   inventar um intervalo de mídia/entrada. Estados parciais ou vínculos divergentes
+   permanecem em conflito e exigem diagnóstico. Cada pedido aceita somente um
+   `sessionId` nativo; reconexão requer novo pedido e consentimento.
 6. Testes adversariais, integração com PostgreSQL e validação com duas máquinas e redes distintas, incluindo revogação durante controle, falhas de rede e reinício do servidor.
 
 O [inventário de dados e privacidade](../../docs/DADOS-E-PRIVACIDADE.md) descreve os dados tratados e as decisões pendentes para uso com dados reais. Não reutilizar código de projetos externos sem revisar as licenças dos componentes e suas obrigações.

@@ -10,7 +10,8 @@ import { verifyExperimentalMutualProof } from './experimental-mutual-proof.js'
 
 type Role = 'operator' | 'agent'
 type Peer = { socket: TLSSocket; role: Role; requestId: string; scope: 'VIEW' | 'CONTROL'; operator?: { sub: string; exp: number }; agent?: AgentClaims; ready: boolean; start: number; count: number; dataState: DataValidationState }
-type Room = { operator?: Peer; agent?: Peer; binding?: TransportBinding; stop?: () => void; closing: boolean; keys?: Partial<Record<Role, string>>; signatures?: Partial<Record<Role, string>>; nonce?: string; preparing?: boolean; verifying?: boolean; verifiedOperator?: { publicKey: string; version: number } }
+type CloseReason = 'authorization_lost' | 'idle_timeout' | 'peer_disconnected' | 'protocol_error' | 'relay_shutdown'
+type Room = { operator?: Peer; agent?: Peer; binding?: TransportBinding; stop?: () => void; closing: boolean; openAudit?: Promise<void>; keys?: Partial<Record<Role, string>>; signatures?: Partial<Record<Role, string>>; nonce?: string; preparing?: boolean; verifying?: boolean; verifiedOperator?: { publicKey: string; version: number } }
 type Claims = Record<string, unknown>
 
 async function checkWithDeadline(check: () => Promise<boolean>): Promise<boolean> {
@@ -20,18 +21,44 @@ async function checkWithDeadline(check: () => Promise<boolean>): Promise<boolean
   } finally { if (timer) clearTimeout(timer) }
 }
 
-/** TLS-only, in-process signaling. No capture, input or media is connected. */
+/** TLS-only relay. The desktop bridge may carry its own encrypted envelopes after mutual proof. */
 export function createSignalingRelay(options: {
   db: PrismaClient
   verifyToken: (token: string) => Claims
   tls: SecureContextOptions & { key: string | Buffer; cert: string | Buffer }
   monitorIntervalMs?: number
+  maxUnauthenticatedPerAddress?: number
   /** Isolated tests only; the running application never enables media or input. */
   experimentalDataPlaneForTests?: boolean
 }): Server & { closeRelay: () => Promise<void> } {
   if (!options.tls.key || !options.tls.cert) throw new Error('TLS certificate and key are required')
   const rooms = new Map<string, Room>()
   const sockets = new Set<TLSSocket>()
+  const unauthenticatedByAddress = new Map<string, number>()
+  const auditWrites = new Set<Promise<void>>()
+  const trackAudit = (write: Promise<void>) => {
+    auditWrites.add(write)
+    void write.finally(() => auditWrites.delete(write)).catch(() => {})
+    return write
+  }
+  const auditTransport = async (room: Room, action: 'transport:opened' | 'transport:closed', extra: Record<string, unknown> = {}) => {
+    if (!room.binding) return
+    const binding = room.binding
+    await options.db.aiAction.create({ data: {
+      actor: binding.operator.sub,
+      action,
+      target: binding.agent.sub,
+      payload: { requestId: binding.requestId, scope: binding.scope, ...extra },
+      correlationId: binding.requestId,
+    } })
+  }
+  const closeRoom = (requestId: string, reason: CloseReason) => {
+    const room = rooms.get(requestId)
+    if (!room || room.closing) return
+    room.closing = true; room.stop?.(); rooms.delete(requestId)
+    if (room.openAudit) trackAudit(room.openAudit.then(() => auditTransport(room, 'transport:closed', { reason })))
+    room.operator?.socket.destroy(); room.agent?.socket.destroy()
+  }
   const checkRoom = async (room: Room): Promise<boolean> => options.db.$transaction(async tx => {
     if (!room.binding || !(await checkTransportPrerequisitesInTransaction(tx, room.binding))) return false
     if (!room.verifiedOperator) return true
@@ -39,8 +66,21 @@ export function createSignalingRelay(options: {
     return Boolean(identities[0] && !identities[0].revokedAt && identities[0].publicKey === room.verifiedOperator.publicKey && identities[0].version === room.verifiedOperator.version)
   })
   const maxLine = 16 * 1024; const maxSockets = 200; const maxQueue = 64 * 1024
+  const maxUnauthenticatedPerAddress = Math.max(1, Math.min(options.maxUnauthenticatedPerAddress ?? 8, 32))
   const server = createServer({ ...options.tls, minVersion: 'TLSv1.2', handshakeTimeout: 5_000 }, socket => {
     if (sockets.size >= maxSockets) { socket.destroy(); return }
+    const remoteAddress = socket.remoteAddress || 'unknown'
+    const unauthenticated = unauthenticatedByAddress.get(remoteAddress) ?? 0
+    if (unauthenticated >= maxUnauthenticatedPerAddress) { socket.destroy(); return }
+    unauthenticatedByAddress.set(remoteAddress, unauthenticated + 1)
+    let admissionReleased = false
+    const releaseAdmission = () => {
+      if (admissionReleased) return
+      admissionReleased = true
+      const remaining = (unauthenticatedByAddress.get(remoteAddress) ?? 1) - 1
+      if (remaining > 0) unauthenticatedByAddress.set(remoteAddress, remaining)
+      else unauthenticatedByAddress.delete(remoteAddress)
+    }
     sockets.add(socket); socket.setTimeout(30_000, () => socket.destroy())
     const joinDeadline = setTimeout(() => { if (!peer) socket.destroy() }, 5_000)
     let peer: Peer | undefined; let closed = false; let rawBuffer = Buffer.alloc(0); let handling = false
@@ -48,15 +88,9 @@ export function createSignalingRelay(options: {
       if (target.destroyed || target.writableLength > maxQueue) { target.destroy(); return }
       target.write(JSON.stringify(data) + '\n')
     }
-    const closeRoom = (requestId: string) => {
-      const room = rooms.get(requestId)
-      if (!room || room.closing) return
-      room.closing = true; room.stop?.(); rooms.delete(requestId)
-      room.operator?.socket.destroy(); room.agent?.socket.destroy()
-    }
-    const fail = () => { if (peer) closeRoom(peer.requestId); socket.destroy() }
+    const fail = () => { if (peer) closeRoom(peer.requestId, 'protocol_error'); socket.destroy() }
     socket.on('error', () => fail())
-    socket.on('close', () => { closed = true; clearTimeout(joinDeadline); sockets.delete(socket); if (peer) closeRoom(peer.requestId) })
+    socket.on('close', () => { closed = true; clearTimeout(joinDeadline); releaseAdmission(); sockets.delete(socket); if (peer) closeRoom(peer.requestId, 'peer_disconnected') })
 
     const handle = async (line: Buffer) => {
       let message: any
@@ -83,15 +117,18 @@ export function createSignalingRelay(options: {
         const room = rooms.get(message.requestId) ?? { closing: false }
         if (room.closing || room[message.role as Role]) { socket.destroy(); return }
         peer = { socket, role: message.role, requestId: message.requestId, scope: message.scope, operator: op, agent, ready: false, start: Date.now(), count: 0, dataState: {} }
-        room[peer.role] = peer; rooms.set(peer.requestId, room); clearTimeout(joinDeadline)
+        room[peer.role] = peer; rooms.set(peer.requestId, room); clearTimeout(joinDeadline); releaseAdmission()
         socket.setTimeout(15_000, () => fail())
         if (room.operator && room.agent) {
           if (room.operator.scope !== room.agent.scope || !room.operator.operator || !room.agent.agent) { fail(); return }
           room.binding = { requestId: peer.requestId, scope: peer.scope, operator: room.operator.operator, agent: room.agent.agent }
-          const monitor = await startTransportMonitor(() => checkRoom(room), () => closeRoom(peer!.requestId), { intervalMs: options.monitorIntervalMs })
-          if (!monitor.ready || room.closing || closed) { monitor.stop(); closeRoom(peer.requestId); return }
+          const monitor = await startTransportMonitor(() => checkRoom(room), () => closeRoom(peer!.requestId, 'authorization_lost'), { intervalMs: options.monitorIntervalMs })
+          if (!monitor.ready || room.closing || closed) { monitor.stop(); closeRoom(peer.requestId, 'authorization_lost'); return }
+          room.openAudit = trackAudit(auditTransport(room, 'transport:opened'))
+          try { await room.openAudit } catch { monitor.stop(); closeRoom(peer.requestId, 'authorization_lost'); return }
+          if (room.closing || closed) { monitor.stop(); closeRoom(peer.requestId, 'peer_disconnected'); return }
           room.stop = monitor.stop; room.operator.ready = true; room.agent.ready = true
-          room.operator.socket.setTimeout(30_000, () => closeRoom(peer!.requestId)); room.agent.socket.setTimeout(30_000, () => closeRoom(peer!.requestId))
+          room.operator.socket.setTimeout(30_000, () => closeRoom(peer!.requestId, 'idle_timeout')); room.agent.socket.setTimeout(30_000, () => closeRoom(peer!.requestId, 'idle_timeout'))
           send(room.operator.socket, { type: 'ready' }); send(room.agent.socket, { type: 'ready' })
         }
         return
@@ -186,10 +223,18 @@ export function createSignalingRelay(options: {
   })
   server.maxConnections = maxSockets
   server.on('tlsClientError', () => {})
-  server.on('close', () => { for (const room of rooms.values()) { room.stop?.(); room.operator?.socket.destroy(); room.agent?.socket.destroy() }; rooms.clear(); for (const socket of sockets) socket.destroy() })
+  server.on('close', () => { for (const requestId of [...rooms.keys()]) closeRoom(requestId, 'relay_shutdown'); for (const socket of sockets) socket.destroy() })
   return Object.assign(server, { closeRelay: async () => {
-    for (const room of rooms.values()) { room.stop?.(); room.operator?.socket.destroy(); room.agent?.socket.destroy() }
-    rooms.clear(); for (const socket of sockets) socket.destroy()
+    for (const requestId of [...rooms.keys()]) closeRoom(requestId, 'relay_shutdown')
+    for (const socket of sockets) socket.destroy()
+    if (auditWrites.size) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.allSettled([...auditWrites]),
+        new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); timer.unref() }),
+      ])
+      if (timer) clearTimeout(timer)
+    }
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   } })
 }

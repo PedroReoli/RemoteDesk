@@ -8,6 +8,9 @@ import { errorSchema } from '../schemas/common.js'
 const id = { type: 'string', minLength: 1, maxLength: 128 } as const
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 const params = { type: 'object', required: ['id'], properties: { id } } as const
+const transportCloseReasons = ['authorization_lost', 'idle_timeout', 'peer_disconnected', 'protocol_error', 'relay_shutdown'] as const
+const nativeEvents = ['MEDIA_STARTED', 'MEDIA_STOPPED'] as const
+const nativeActions = ['native:media_started', 'native:input_enabled', 'native:input_disabled', 'native:media_stopped', 'native:media_aborted'] as const
 const recordSchema = { type: 'object', properties: { id: { type: 'string' }, deviceId: { type: 'string' }, operatorId: { type: 'string' }, scope: { type: 'string' }, status: { type: 'string', description: 'APPROVED is an agent attestation only and does not authorize remote access.' }, expiresAt: { type: 'string', format: 'date-time' } } } as const
 const errors = { 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 409: errorSchema, 503: errorSchema } as const
 const userOnly = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -85,16 +88,20 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
   app.get('/mine/:id/audit', {
     preHandler: userGuards,
     schema: { operationId: 'getOwnSessionRequestAudit', summary: 'Read the audit for an operator-owned request', tags: ['session requests'], security: [{ bearerAuth: [] }], params,
-      description: 'Returns up to 100 request lifecycle events; it is not an audit of a remote connection.',
-      response: { 200: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, actor: { type: 'string' }, action: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } } }, ...errors } },
+      description: 'Returns up to 100 request, transport and agent-attested native lifecycle events. Transport opened and handshake do not prove media or input. Native CONTROL start/stop atomically delimit when input was enabled, but do not record each input action or independently prove delivery.',
+      response: { 200: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, actor: { type: 'string' }, action: { type: 'string' }, reason: { type: 'string', enum: transportCloseReasons }, createdAt: { type: 'string', format: 'date-time' } } } }, ...errors } },
   }, async (request, reply) => {
     const { id: requestId } = request.params as { id: string }
     const operatorId = (request as unknown as { user: { sub: string } }).user.sub
     const entry = await db.sessionRequest.findFirst({ where: { id: requestId, operatorId } })
     if (!entry) return reply.code(404).send({ error: 'Request not found', code: 'NOT_FOUND' })
-    const events = await db.aiAction.findMany({ where: { target: entry.deviceId, action: { in: ['session_request:create', 'session_request:approved', 'session_request:denied', 'session_request:revoked'] }, payload: { path: ['requestId'], equals: requestId } },
-      select: { id: true, actor: true, action: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 100 })
-    return reply.header('cache-control', 'no-store').send(events)
+    const events = await db.aiAction.findMany({ where: { target: entry.deviceId, action: { in: ['session_request:create', 'session_request:approved', 'session_request:denied', 'session_request:revoked', 'transport:opened', 'transport:handshake', 'transport:closed', ...nativeActions] }, payload: { path: ['requestId'], equals: requestId } },
+      select: { id: true, actor: true, action: true, payload: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 })
+    const response = events.reverse().map(({ payload, ...event }) => {
+      const reason = event.action === 'transport:closed' && payload && typeof payload === 'object' && !Array.isArray(payload) && 'reason' in payload ? payload.reason : undefined
+      return typeof reason === 'string' && transportCloseReasons.includes(reason as typeof transportCloseReasons[number]) ? { ...event, reason } : event
+    })
+    return reply.header('cache-control', 'no-store').send(response)
   })
 
   app.get('/pending', {
@@ -125,6 +132,67 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
     if (result.kind === 'missing') return reply.code(404).send({ error: 'Request not found', code: 'NOT_FOUND' })
     if (result.kind === 'conflict') return reply.code(409).send({ error: 'Request already closed', code: 'CONFLICT' })
     return reply.send(view(result.entry))
+  })
+
+  app.post('/:id/native-events', {
+    schema: { operationId: 'recordNativeSessionEvent', summary: 'Record an agent-attested native media lifecycle event', tags: ['session requests'], security: [{ bearerAuth: [] }], params,
+      description: 'Records an idempotent event reported by the authenticated paired agent. Each consent request binds exactly one native sessionId; reconnection requires a new request and consent. MEDIA_STARTED requires a currently approved request and active grant. CONTROL start/stop atomically records the input-enabled interval. A stop without a confirmed start records media_aborted instead of claiming media ran. This is agent attestation, not independent proof of human consent, media delivery or individual input actions.',
+      body: { type: 'object', required: ['sessionId', 'event', 'displayId', 'controlEnabled'], additionalProperties: false, properties: {
+        sessionId: { type: 'string', minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]+$' },
+        event: { type: 'string', enum: nativeEvents }, displayId: { type: 'integer', minimum: 0, maximum: 4294967295 }, controlEnabled: { type: 'boolean' },
+      } }, response: { 200: { type: 'object', required: ['recorded', 'replayed', 'resolution'], properties: { recorded: { type: 'boolean' }, replayed: { type: 'boolean' }, resolution: { type: 'string', enum: ['STARTED', 'STOPPED', 'NOT_STARTED'] } } }, ...errors } },
+  }, async (request, reply) => {
+    const claims = await readAgentClaims(request)
+    if (!claims) return reply.code(401).send({ error: 'Invalid agent credentials', code: 'INVALID_AGENT' })
+    const { id: requestId } = request.params as { id: string }
+    const body = request.body as { sessionId: string; event: typeof nativeEvents[number]; displayId: number; controlEnabled: boolean }
+    const startActions = body.controlEnabled ? [nativeActions[0], nativeActions[1]] : [nativeActions[0]]
+    const stopActions = body.controlEnabled ? [nativeActions[2], nativeActions[3]] : [nativeActions[3]]
+    const lockId = BigInt.asIntN(64, BigInt(`0x${digest(JSON.stringify(['native-event:v1', claims.sub, body.sessionId])).slice(0, 16)}`))
+    const result = await db.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockId}::bigint)`
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${claims.sub} FOR UPDATE`
+      if (!(await isAgentValid(tx, claims))) return { kind: 'invalid' as const }
+      const entry = await tx.sessionRequest.findFirst({ where: { id: requestId, deviceId: claims.sub } })
+      if (!entry) return { kind: 'missing' as const }
+      const prior = await tx.aiAction.findMany({ where: { target: claims.sub, action: { in: [...nativeActions] }, payload: { path: ['sessionId'], equals: body.sessionId } }, select: { action: true, payload: true }, take: 6 })
+      const requestLifecycle = await tx.aiAction.findMany({ where: { target: claims.sub, action: { in: [...nativeActions] }, payload: { path: ['requestId'], equals: requestId } }, select: { action: true, payload: true }, take: 6 })
+      if (requestLifecycle.some(event => !event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload) || event.payload.sessionId !== body.sessionId)) return { kind: 'conflict' as const }
+      const bound = prior.every(event => event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) && event.payload.requestId === requestId && event.payload.displayId === body.displayId && event.payload.controlEnabled === body.controlEnabled)
+      if (!bound) return { kind: 'conflict' as const }
+      const allowedActions: readonly string[] = [...startActions, ...stopActions, nativeActions[4]]
+      const uniqueActions = new Set(prior.map(event => event.action))
+      if (prior.length > (body.controlEnabled ? 4 : 2) || uniqueActions.size !== prior.length || prior.some(event => !allowedActions.includes(event.action))) return { kind: 'conflict' as const }
+      const has = (action: typeof nativeActions[number]) => prior.some(event => event.action === action)
+      const startComplete = startActions.every(has)
+      const startPartial = startActions.some(has) && !startComplete
+      const stopComplete = stopActions.every(has)
+      const stopPartial = stopActions.some(has) && !stopComplete
+      const aborted = has(nativeActions[4])
+      if (body.event === 'MEDIA_STARTED') {
+        if (aborted || stopActions.some(has) || startPartial) return { kind: 'conflict' as const }
+        if (startComplete) return { kind: 'ok' as const, replayed: true, resolution: 'STARTED' as const }
+        if (entry.status !== 'APPROVED' || entry.expiresAt <= new Date() || body.controlEnabled !== (entry.scope === 'CONTROL')) return { kind: 'forbidden' as const }
+        const [operator, grant] = await Promise.all([tx.user.findUnique({ where: { id: entry.operatorId } }), tx.deviceGrant.findUnique({ where: { deviceId_userId_scope: { deviceId: entry.deviceId, userId: entry.operatorId, scope: entry.scope } } })])
+        if (!operator?.isActive || operator.deletedAt || !grant || grant.revokedAt) return { kind: 'forbidden' as const }
+        for (const action of startActions) await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action, target: claims.sub, payload: { requestId, sessionId: body.sessionId, displayId: body.displayId, controlEnabled: body.controlEnabled }, ip: request.ip, correlationId: request.id } })
+        return { kind: 'ok' as const, replayed: false, resolution: 'STARTED' as const }
+      }
+      if (startPartial || stopPartial || (stopComplete && !startComplete) || (aborted && (startComplete || stopComplete))) return { kind: 'conflict' as const }
+      if (stopComplete) return { kind: 'ok' as const, replayed: true, resolution: 'STOPPED' as const }
+      if (aborted) return { kind: 'ok' as const, replayed: true, resolution: 'NOT_STARTED' as const }
+      if (!startComplete) {
+        await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: nativeActions[4], target: claims.sub, payload: { requestId, sessionId: body.sessionId, displayId: body.displayId, controlEnabled: body.controlEnabled }, ip: request.ip, correlationId: request.id } })
+        return { kind: 'ok' as const, replayed: false, resolution: 'NOT_STARTED' as const }
+      }
+      for (const action of stopActions) await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action, target: claims.sub, payload: { requestId, sessionId: body.sessionId, displayId: body.displayId, controlEnabled: body.controlEnabled }, ip: request.ip, correlationId: request.id } })
+      return { kind: 'ok' as const, replayed: false, resolution: 'STOPPED' as const }
+    })
+    if (result.kind === 'invalid') return reply.code(401).send({ error: 'Invalid agent credentials', code: 'INVALID_AGENT' })
+    if (result.kind === 'missing') return reply.code(404).send({ error: 'Request not found', code: 'NOT_FOUND' })
+    if (result.kind === 'forbidden') return reply.code(403).send({ error: 'Native session prerequisites not met', code: 'FORBIDDEN' })
+    if (result.kind === 'conflict') return reply.code(409).send({ error: 'Native session event conflicts with its lifecycle binding', code: 'CONFLICT' })
+    return reply.send({ recorded: true, replayed: result.replayed, resolution: result.resolution })
   })
 
   app.post('/:id/decision', {

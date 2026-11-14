@@ -1,6 +1,6 @@
 # Prova mútua experimental
 
-O módulo `experimental-mutual-proof.ts` é usado pelo relay experimental, mas ainda não pelo desktop. Ele verifica duas assinaturas Ed25519 com chaves confiáveis distintas, passadas pelo integrador, nunca aceitas do peer como autoridade.
+O módulo `experimental-mutual-proof.ts` é usado pelo relay experimental. O desktop implementa o mesmo transcript nos dois papéis e exige que a chave Ed25519 remota seja conferida por canal independente antes de prosseguir. O relay verifica duas assinaturas Ed25519 com chaves confiáveis distintas obtidas do banco, nunca aceitas do peer como autoridade.
 
 Para cada papel (`operator` ou `agent`), assinar em UTF-8 o JSON compacto do array `["remotedesk-mutual-proof:v1",role,requestId,operatorId,deviceId,operatorPublicKey,agentPublicKey,nonce]`, nesta ordem. Chaves efêmeras são X25519 SPKI DER base64url; nonce é 32 bytes base64url; assinaturas são Ed25519 base64url. O formato não é um contrato liberado de produção.
 
