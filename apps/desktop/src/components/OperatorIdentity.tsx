@@ -3,11 +3,20 @@ import { hasNativeAgent } from '../services/agentPairing'
 import { getApiUrl } from '../services/apiClient'
 import { operatorIdentityStatus, registerOperatorIdentity, revokeOperatorIdentity, type OperatorIdentityStatus } from '../services/operatorIdentity'
 import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
+
+const identityPresentation: Record<OperatorIdentityStatus['status'], { label: string; variant: 'neutral' | 'success' | 'warning' | 'danger' }> = {
+  NOT_REGISTERED: { label: 'Não cadastrada', variant: 'neutral' },
+  REGISTER_PENDING: { label: 'Cadastro pendente', variant: 'warning' },
+  REGISTERED: { label: 'Ativa', variant: 'success' },
+  REVOKE_PENDING: { label: 'Revogação pendente', variant: 'warning' },
+  REVOKED: { label: 'Revogada', variant: 'danger' },
+}
 
 export function OperatorIdentity() {
   const [apiUrl, setApiUrl] = useState(getApiUrl)
@@ -63,8 +72,17 @@ export function OperatorIdentity() {
     <p>Revogar bloqueia esta identidade local antes de acessar a rede. Falhas mantêm a revogação pendente após reinício. O fechamento de outros computadores ainda depende do contrato do servidor.</p>
     {busy && <p role="status">Processando identidade no Windows…</p>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
-    {identity && <div role="status" className="space-y-2"><p>{identity.origin} · Conta {identity.userId} · Última versão confirmada {identity.version}</p>
-      <p>Estado local: {identity.status}</p><code className="block break-all">{identity.fingerprint}</code>
+    {identity && <div role="status" className="space-y-3 rounded-xl border border-domus-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold text-domus-ink">Identidade neste Windows</p>
+        <Badge variant={identityPresentation[identity.status].variant}>{identityPresentation[identity.status].label}</Badge>
+      </div>
+      <dl className="grid gap-3 text-sm sm:grid-cols-3">
+        <div><dt className="text-domus-muted">Origem da API</dt><dd className="break-all font-medium text-domus-ink">{identity.origin}</dd></div>
+        <div><dt className="text-domus-muted">Conta</dt><dd className="break-all font-medium text-domus-ink">{identity.userId}</dd></div>
+        <div><dt className="text-domus-muted">Última versão confirmada</dt><dd className="font-medium text-domus-ink">{identity.version}</dd></div>
+      </dl>
+      <p className="text-sm text-domus-muted">Fingerprint da identidade local</p><code className="block break-all">{identity.fingerprint}</code>
       <p>Chave pública Ed25519 para conferir na outra ponta:</p><code className="block break-all">{identity.publicKey}</code>
       {identity.status.endsWith('PENDING') && <p>Operação não reconciliada; chave bloqueada para uso. Nenhuma sessão foi iniciada.</p>}
     </div>}

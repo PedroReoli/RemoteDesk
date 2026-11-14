@@ -32,7 +32,8 @@ it('clears password before native registration and restores persistent revoke-pe
     ;(element.querySelector('#operator-password') as HTMLInputElement).value = 'example-password-only'
     await act(async () => (element.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     await act(async () => element.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    expect(element.textContent).toContain('REGISTERED')
+    expect(element.textContent).toContain('Ativa')
+    expect(element.textContent).not.toContain('REGISTERED')
     expect((element.querySelector('#operator-account') as HTMLInputElement).value).toBe('account-test')
     expect((element.querySelector('#operator-version') as HTMLInputElement).value).toBe('1')
     expect(element.textContent).not.toContain('example-password-only')
@@ -47,7 +48,8 @@ it('clears password before native registration and restores persistent revoke-pe
     // Changing account details requires confirmation again.
     await act(async () => (element.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     await act(async () => Array.from(element.querySelectorAll('button')).find(b => b.textContent?.startsWith('Bloquear localmente'))!.click())
-    expect(element.textContent).toContain('REVOKE_PENDING')
+    expect(element.textContent).toContain('Revogação pendente')
+    expect(element.textContent).not.toContain('REVOKE_PENDING')
     expect(element.textContent).toContain('Revogação não confirmada')
     expect(element.textContent).not.toContain('example-password-only')
   } finally { await act(async () => root.unmount()) }

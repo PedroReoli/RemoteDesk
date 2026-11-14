@@ -120,6 +120,10 @@ it('blocks sends and reconnection after a status failure, preserves local close 
   const button = (label: string) => Array.from(element.querySelectorAll('button')).find((b) => b.textContent === label)!
   try {
     await act(async () => root.render(<RelayPanel />))
+    expect(element.textContent).toContain('Pronto')
+    expect(element.textContent).toContain('Agente / host')
+    expect(element.textContent).toContain('Somente visualização')
+    expect(element.textContent).not.toContain('Estado: ready')
     expect(element.textContent).toContain('12 quadro(s) enviado(s) · 3 descartado(s) por backpressure · 4.0 KiB enfileirados')
     const input = element.querySelector('input[maxlength="8192"]') as HTMLInputElement
     await act(async () => {

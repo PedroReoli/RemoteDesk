@@ -4,11 +4,35 @@ import { getApiUrl, getBearerToken, revokeSessionRequest } from '../services/api
 import { NativeSessionPanel } from './NativeSessionPanel'
 import { connectAgentMutualRelay, connectOperatorMutualRelay, relayStatus, closeRelay, sendRelaySignal, type RelayStatus } from '../services/relay'
 import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
+
+const relayStatePresentation: Record<RelayStatus['state'], { label: string; variant: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }> = {
+  connecting: { label: 'Conectando', variant: 'info' },
+  handshaking: { label: 'Verificando identidades', variant: 'warning' },
+  ready: { label: 'Pronto', variant: 'success' },
+  closing: { label: 'Encerrando', variant: 'warning' },
+  closed: { label: 'Encerrado', variant: 'neutral' },
+  error: { label: 'Falha', variant: 'danger' },
+}
+
+const relayRoleLabel: Record<string, string> = {
+  agent: 'Agente / host',
+  operator: 'Operador',
+}
+
+const relayScopeLabel: Record<string, string> = {
+  VIEW: 'Somente visualização',
+  CONTROL: 'Visualização e controle',
+}
+
+function present(value: string, labels: Record<string, string>) {
+  return labels[value] || value || 'Não informado'
+}
 
 export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: string }) {
   const [role, setRole] = useState<'agent' | 'operator'>('agent')
@@ -86,11 +110,23 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
     <Button variant="secondary" disabled={!native || (!active && !statusUnavailable)} onClick={() => { void closeRelay().then((value) => { setStatus(value); setStatusUnavailable(false) }).catch(() => setError('Falha ao solicitar fechamento nativo.')) }}>Fechar canal local</Button>
     {role === 'operator' && <Button variant="danger" disabled={busy || !requestId.trim()} onClick={() => void revokeOperatorRequest()}>Revogar pedido na API</Button>}
     {statusUnavailable && <Alert role="alert" variant="danger">Estado nativo de sinalização indisponível. Envio e reconexão bloqueados até nova confirmação. Você pode solicitar o fechamento local.</Alert>}
-    {status && <div role="status" className="rounded-xl border border-domus-border p-4">
+    {status && <div role="status" className="space-y-3 rounded-xl border border-domus-border p-4">
       {statusUnavailable && <p>Último estado conhecido, sem confirmação atual:</p>}
-      <p>{status.message}</p><p>Estado: {status.state} · Papel: {status.role}</p>
-      <p>Pedido: {status.requestId} · Agente: {status.deviceId} · Operador: {status.operatorId} · Ação: {status.scope}</p>
-      <p>Destino: {status.host}:{status.port} · Sinais recebidos: {status.received} · Último tipo: {status.lastKind || 'nenhum'}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold text-domus-ink">Canal de sinalização</p>
+        <Badge variant={relayStatePresentation[status.state].variant}>{relayStatePresentation[status.state].label}</Badge>
+      </div>
+      {status.message && <p>{status.message}</p>}
+      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div><dt className="text-domus-muted">Papel local</dt><dd className="font-medium text-domus-ink">{present(status.role, relayRoleLabel)}</dd></div>
+        <div><dt className="text-domus-muted">Permissão</dt><dd className="font-medium text-domus-ink">{present(status.scope, relayScopeLabel)}</dd></div>
+        <div><dt className="text-domus-muted">Pedido</dt><dd className="break-all font-medium text-domus-ink">{status.requestId || 'Não informado'}</dd></div>
+        <div><dt className="text-domus-muted">Destino</dt><dd className="break-all font-medium text-domus-ink">{status.host ? `${status.host}:${status.port}` : 'Não informado'}</dd></div>
+        <div><dt className="text-domus-muted">Agente</dt><dd className="break-all font-medium text-domus-ink">{status.deviceId || 'Não informado'}</dd></div>
+        <div><dt className="text-domus-muted">Operador</dt><dd className="break-all font-medium text-domus-ink">{status.operatorId || 'Não informado'}</dd></div>
+        <div><dt className="text-domus-muted">Sinais recebidos</dt><dd className="font-medium text-domus-ink">{status.received}</dd></div>
+        <div><dt className="text-domus-muted">Último tipo técnico</dt><dd className="font-medium text-domus-ink">{status.lastKind || 'Nenhum'}</dd></div>
+      </dl>
       {status.role === 'agent' && (status.sentFrames !== undefined || status.droppedFrames !== undefined || status.sentBytes !== undefined) && <p>
         Mídia do host: {status.sentFrames ?? 0} quadro(s) enviado(s) · {status.droppedFrames ?? 0} descartado(s) por backpressure · {((status.sentBytes ?? 0) / 1024).toFixed(1)} KiB enfileirados
       </p>}
