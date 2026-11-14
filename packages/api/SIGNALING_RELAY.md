@@ -1,8 +1,8 @@
 # Relay TLS de sinalização
 
-No processo normal este serviço experimental retransmite apenas mensagens textuais de sinalização entre um operador e um agente pareados. Não captura ou transmite tela, não executa mouse/teclado e não confirma consentimento humano. Há um plano de dados isolado para testes descrito em `SESSION_DATA_PLANE.md`, não habilitado na aplicação. A aprovação de pedido é uma declaração do agente; mantenha captura e controle bloqueados até comprovar o diálogo nativo e as garantias de transporte.
+O relay experimental retransmite mensagens de sinalização entre um operador e um agente autenticados. Os clientes nativos também usam esse canal para encaminhar envelopes cifrados. A captura, a execução de entrada e a confirmação humana ocorrem nas pontas. O plano de dados estruturado descrito em `SESSION_DATA_PLANE.md` é exclusivo de testes.
 
-O relay fica desligado por padrão. Na execução direta da API, configure `SIGNALING_RELAY_ENABLED=true`, `SIGNALING_TLS_CERT_PATH`, `SIGNALING_TLS_KEY_PATH` e, opcionalmente, `SIGNALING_PORT` (padrão 3002). Os arquivos devem conter certificado e chave PEM válidos; o processo precisa de acesso privado à chave. O servidor exige TLS 1.2 ou superior, inclusive em desenvolvimento; não aceita HTTP, WebSocket ou cabeçalhos de proxy para simular TLS. O cliente deve verificar o certificado e o nome do servidor; use um certificado confiável na implantação. TLS termina no relay: o servidor pode ler a sinalização; não há criptografia ponta a ponta de mídia implementada.
+O relay fica desligado por padrão. Na execução direta da API, configure `SIGNALING_RELAY_ENABLED=true`, `SIGNALING_TLS_CERT_PATH`, `SIGNALING_TLS_KEY_PATH` e, opcionalmente, `SIGNALING_PORT` (padrão 3002). Os arquivos devem conter certificado e chave PEM válidos. O servidor exige TLS 1.2 ou superior e o cliente verifica o certificado e o hostname. TLS termina no relay, que pode ler a sinalização externa. Os clientes cifram os quadros e eventos de entrada antes de encaminhá-los.
 
 Conecte por TCP/TLS e envie JSON UTF-8 delimitado por `\n`, uma linha por mensagem. Em até cinco segundos, envie o primeiro pacote:
 
