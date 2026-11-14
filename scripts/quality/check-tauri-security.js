@@ -21,8 +21,13 @@ if (typeof csp !== 'string') throw new Error('O desktop deve manter uma CSP expl
 for (const directive of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-src 'none'"]) {
   if (!csp.includes(directive)) throw new Error(`Diretiva CSP obrigatória ausente: ${directive}`)
 }
-for (const forbidden of ["script-src 'unsafe-inline'", "script-src 'unsafe-eval'", 'default-src *']) {
+for (const forbidden of ["script-src 'unsafe-inline'", "script-src 'unsafe-eval'", "style-src 'unsafe-inline'", 'default-src *', 'ws://']) {
   if (csp.includes(forbidden)) throw new Error(`Diretiva CSP insegura: ${forbidden}`)
+}
+
+const devCsp = config.app?.security?.devCsp
+if (typeof devCsp !== 'string' || !devCsp.includes('ws://localhost:1420')) {
+  throw new Error('A CSP de desenvolvimento deve declarar somente o WebSocket local do Vite.')
 }
 
 console.log('Capability Tauri mínima e CSP fail-closed verificadas.')
