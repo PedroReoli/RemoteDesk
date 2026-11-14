@@ -26,6 +26,9 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
   por ESLint real, com zero warnings e `no-explicit-any` no código TypeScript de
   produção. Vitest, Happy DOM e `minimatch` foram atualizados; a auditoria completa
   termina sem vulnerabilidades conhecidas.
+- **Qualidade nativa:** Rustfmt e Clippy para todos os targets passam com warnings
+  tratados como erro e foram adicionados à CI Windows. A auditoria RustSec permanece
+  no workflow de segurança; `cargo-audit` não está instalado neste Windows local.
 - **Imutabilidade da auditoria ativa:** a migration
   `20261114000000_append_only_audit` adiciona um trigger que rejeita `UPDATE` e
   `DELETE` em `ai_actions`; a CI PostgreSQL verifica mutação, exclusão e preservação

@@ -25,6 +25,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
   também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
   executados individualmente neste Windows e passado antes destas mudanças.
+- `cargo fmt --check` e Clippy para todos os targets, com warnings como erro, passam
+  localmente e agora são gates do workflow Windows.
 - O host agora expõe quadros enfileirados, descartes por backpressure e bytes de
   payload; o canvas já mede FPS, p95 e jank. O perfil nativo tenta 640 px e 4 FPS,
   com fallback por orçamento. Envelopes cifrados aceitam 32 KiB, mas a taxa continua
@@ -36,9 +38,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Histórico MCP não guarda argumentos digitados, é limitado a 50 itens, é limpo na
   troca de dispositivo e descarta respostas atrasadas. Cliente e API usam
   `Cache-Control: no-store` para dados autenticados.
-- Dependências de produção passaram em `pnpm audit`: zero vulnerabilidades
+- Todas as dependências Node passaram em `pnpm audit`: zero vulnerabilidades
   conhecidas. JWT aceita somente HS256, não reutiliza cache de claims e exige segredo
-  de produção com pelo menos 32 caracteres.
+  de produção com pelo menos 32 caracteres. A CI também audita todas as dependências,
+  não apenas as de produção.
 - Vitest 5.1.0, Happy DOM 21.0.4 e o override corrigido de `minimatch` removeram os
   achados da cadeia de desenvolvimento. `pnpm audit` e a auditoria restrita a
   produção terminam sem vulnerabilidades conhecidas.

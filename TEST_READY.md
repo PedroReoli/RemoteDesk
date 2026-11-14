@@ -11,6 +11,8 @@ verdade; este resumo não substitui a execução dos comandos.
 - Database: nove testes de backup/restauração; shared: 14 testes de contratos.
 - Rust: 100 testes unitários e 14 adversariais aprovados. Cinco testes físicos são
   `ignored` por padrão e não devem ser executados em um computador em uso.
+- Rustfmt e Clippy (`--all-targets`, warnings como erro) passam localmente e são
+  gates do workflow Windows.
 - A CI `database.yml` aplica migrations em PostgreSQL descartável e cobre seed,
   integrações, backup/restauração, drift do schema e encerramento gracioso da API
   compilada por `SIGTERM`.
@@ -39,7 +41,9 @@ pnpm build:desktop
 pnpm build:api
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test adversarial_verification -- --test-threads=1
-pnpm audit --prod --audit-level high
+cargo +1.99.1 fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check
+cargo +1.99.1 clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+pnpm audit --audit-level high
 git diff --check
 ```
 
