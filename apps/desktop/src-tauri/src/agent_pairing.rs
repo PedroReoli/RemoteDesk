@@ -295,7 +295,7 @@ async fn enroll(
     token: &str,
     expected_fingerprint: &str,
 ) -> Result<(), String> {
-    if !uuid(&invitation_id) || !nonce(&token) {
+    if !uuid(invitation_id) || !nonce(token) {
         return Err("Convite inválido.".into());
     }
     let key = load_key(root, base, true)?;
@@ -340,6 +340,8 @@ pub async fn prepare_agent_identity(
 }
 
 #[tauri::command]
+// Os argumentos nomeados fazem parte do contrato IPC consumido pelo frontend.
+#[allow(clippy::too_many_arguments)]
 pub async fn accept_agent_invitation(
     app: tauri::AppHandle,
     state: State<'_, PairingState>,

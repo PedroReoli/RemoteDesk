@@ -477,7 +477,9 @@ async fn start(
                                 },
                                 crate::encrypted_session::Received::Input(input)=>{if a.native.command(crate::native_session::Command::Input(input)).is_err(){a.native.stop();}},
                                 crate::encrypted_session::Received::MediaReady(id)=>{if a.native.remote_ready(id).is_err(){a.native.stop();}},
-                                crate::encrypted_session::Received::ReleaseInput=>{if a.native.command(crate::native_session::Command::Release).is_err(){a.native.stop();}},
+                                crate::encrypted_session::Received::ReleaseInput
+                                    if a.native.command(crate::native_session::Command::Release).is_err() => a.native.stop(),
+                                crate::encrypted_session::Received::ReleaseInput=>{},
                                 _=>{}
                             }
                         }

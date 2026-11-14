@@ -11,7 +11,7 @@ use std::{
 pub const CHUNK: usize = 16 * 1024;
 // Independent from CHUNK so transport tuning never widens the decode budget.
 pub const MAX_BYTES: usize = 6 * 1024 * 256;
-const MAX_ENCODED_CHUNK: usize = ((CHUNK + 2) / 3) * 4;
+const MAX_ENCODED_CHUNK: usize = CHUNK.div_ceil(3) * 4;
 pub const MAX_PIXELS: u64 = 4096 * 2160;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
 

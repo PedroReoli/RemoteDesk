@@ -46,12 +46,12 @@ impl Default for RevocationStore {
         #[cfg(test)]
         {
             let dir = tempfile::tempdir().unwrap();
-            return Self {
+            Self {
                 root: Mutex::new(Some(dir.path().into())),
                 fault: AtomicBool::new(false),
                 cache: Mutex::new(Vec::new()),
                 _test_directory: Some(dir),
-            };
+            }
         }
         #[cfg(not(test))]
         Self {

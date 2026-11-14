@@ -71,12 +71,12 @@ impl Default for NativeAuditStore {
         #[cfg(test)]
         {
             let directory = tempfile::tempdir().unwrap();
-            return Self {
+            Self {
                 root: Mutex::new(Some(directory.path().into())),
                 fault: AtomicBool::new(false),
                 cache: Mutex::new(Vec::new()),
                 _test_directory: Some(directory),
-            };
+            }
         }
         #[cfg(not(test))]
         Self {

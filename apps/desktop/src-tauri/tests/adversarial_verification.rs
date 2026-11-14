@@ -66,7 +66,7 @@ fn test_jpeg_buffer_recycling_zero_heap_churn() {
         let g = ((i * 31) % 256) as u8;
         let b = ((i * 59) % 256) as u8;
 
-        for chunk in frame_data.chunks_exact_mut(4) {
+        for chunk in frame_data.as_chunks_mut::<4>().0 {
             chunk[0] = r;
             chunk[1] = g;
             chunk[2] = b;

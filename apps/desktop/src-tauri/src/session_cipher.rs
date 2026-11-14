@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
 pub const MAX_PLAINTEXT: usize = 24 * 1024;
-const MAX_CIPHERTEXT_BASE64: usize = ((MAX_PLAINTEXT + 2) / 3) * 4;
+const MAX_CIPHERTEXT_BASE64: usize = MAX_PLAINTEXT.div_ceil(3) * 4;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -66,7 +66,7 @@ impl FrameEncoder {
         }
 
         let mut dst = 0;
-        for chunk in rgba_data[..expected_rgba_len].chunks_exact(4) {
+        for chunk in rgba_data[..expected_rgba_len].as_chunks::<4>().0 {
             self.rgb_scratch[dst] = chunk[0];     // R
             self.rgb_scratch[dst + 1] = chunk[1]; // G
             self.rgb_scratch[dst + 2] = chunk[2]; // B
@@ -131,7 +131,7 @@ mod tests {
         let width = 100;
         let height = 100;
         let mut rgba1 = vec![0u8; (width * height * 4) as usize];
-        for chunk in rgba1.chunks_exact_mut(4) {
+        for chunk in rgba1.as_chunks_mut::<4>().0 {
             chunk[0] = 255; // R
             chunk[1] = 0;   // G
             chunk[2] = 0;   // B
@@ -150,7 +150,7 @@ mod tests {
 
         // Frame 2: 100x100 azul sólido (reaproveitando o mesmo encoder)
         let mut rgba2 = vec![0u8; (width * height * 4) as usize];
-        for chunk in rgba2.chunks_exact_mut(4) {
+        for chunk in rgba2.as_chunks_mut::<4>().0 {
             chunk[0] = 0;   // R
             chunk[1] = 0;   // G
             chunk[2] = 255; // B
