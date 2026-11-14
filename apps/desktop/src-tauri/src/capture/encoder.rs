@@ -43,7 +43,12 @@ impl FrameEncoder {
     }
 
     /// Converte dados brutos RGBA em RGB descartando o canal Alfa e aproveitando o scratchpad reciclado.
-    fn prepare_rgb_buffer(&mut self, width: u32, height: u32, rgba_data: &[u8]) -> Result<(), String> {
+    fn prepare_rgb_buffer(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba_data: &[u8],
+    ) -> Result<(), String> {
         let num_pixels = (width as usize)
             .checked_mul(height as usize)
             .ok_or_else(|| "Overflow no cálculo de pixels do frame".to_string())?;
@@ -67,7 +72,7 @@ impl FrameEncoder {
 
         let mut dst = 0;
         for chunk in rgba_data[..expected_rgba_len].as_chunks::<4>().0 {
-            self.rgb_scratch[dst] = chunk[0];     // R
+            self.rgb_scratch[dst] = chunk[0]; // R
             self.rgb_scratch[dst + 1] = chunk[1]; // G
             self.rgb_scratch[dst + 2] = chunk[2]; // B
             dst += 3;
@@ -77,9 +82,16 @@ impl FrameEncoder {
     }
 
     /// Codifica os pixels RGBA brutos em JPEG (convertendo para RGB8), reutilizando a memória alocada.
-    pub fn encode_rgba(&mut self, width: u32, height: u32, rgba_data: &[u8]) -> Result<&[u8], String> {
+    pub fn encode_rgba(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba_data: &[u8],
+    ) -> Result<&[u8], String> {
         if width == 0 || height == 0 {
-            return Err("Dimensões do frame inválidas: largura e altura devem ser maiores que zero".into());
+            return Err(
+                "Dimensões do frame inválidas: largura e altura devem ser maiores que zero".into(),
+            );
         }
 
         // Converte RGBA para RGB no scratchpad reciclado
@@ -99,7 +111,12 @@ impl FrameEncoder {
     }
 
     /// Codifica os pixels RGBA e retorna a string codificada em Base64 para envio via Tauri IPC.
-    pub fn encode_to_base64(&mut self, width: u32, height: u32, rgba_data: &[u8]) -> Result<String, String> {
+    pub fn encode_to_base64(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba_data: &[u8],
+    ) -> Result<String, String> {
         self.encode_rgba(width, height, rgba_data)?;
         Ok(BASE64_STANDARD.encode(&self.buffer))
     }
@@ -133,12 +150,14 @@ mod tests {
         let mut rgba1 = vec![0u8; (width * height * 4) as usize];
         for chunk in rgba1.as_chunks_mut::<4>().0 {
             chunk[0] = 255; // R
-            chunk[1] = 0;   // G
-            chunk[2] = 0;   // B
+            chunk[1] = 0; // G
+            chunk[2] = 0; // B
             chunk[3] = 255; // A
         }
 
-        let bytes1 = encoder.encode_rgba(width, height, &rgba1).expect("encode frame 1");
+        let bytes1 = encoder
+            .encode_rgba(width, height, &rgba1)
+            .expect("encode frame 1");
         assert!(!bytes1.is_empty());
         // Assinatura mágica do JPEG: FF D8 FF
         assert_eq!(bytes1[0], 0xFF);
@@ -151,13 +170,15 @@ mod tests {
         // Frame 2: 100x100 azul sólido (reaproveitando o mesmo encoder)
         let mut rgba2 = vec![0u8; (width * height * 4) as usize];
         for chunk in rgba2.as_chunks_mut::<4>().0 {
-            chunk[0] = 0;   // R
-            chunk[1] = 0;   // G
+            chunk[0] = 0; // R
+            chunk[1] = 0; // G
             chunk[2] = 255; // B
             chunk[3] = 255; // A
         }
 
-        let bytes2 = encoder.encode_rgba(width, height, &rgba2).expect("encode frame 2");
+        let bytes2 = encoder
+            .encode_rgba(width, height, &rgba2)
+            .expect("encode frame 2");
         assert!(!bytes2.is_empty());
         assert_eq!(bytes2[0], 0xFF);
         assert_eq!(bytes2[1], 0xD8);
@@ -173,7 +194,9 @@ mod tests {
         let height = 10;
         let rgba = vec![128u8; (width * height * 4) as usize];
 
-        let b64 = encoder.encode_to_base64(width, height, &rgba).expect("encode base64");
+        let b64 = encoder
+            .encode_to_base64(width, height, &rgba)
+            .expect("encode base64");
         assert!(!b64.is_empty());
 
         let decoded = BASE64_STANDARD.decode(&b64).expect("decode base64");

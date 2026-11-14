@@ -13,7 +13,8 @@ pub struct DisplayInfo {
 
 /// Encontra e lista todos os monitores conectados ao sistema.
 pub fn list_all_monitors() -> Result<Vec<DisplayInfo>, String> {
-    let monitors = xcap::Monitor::all().map_err(|e| format!("Falha ao enumerar monitores: {}", e))?;
+    let monitors =
+        xcap::Monitor::all().map_err(|e| format!("Falha ao enumerar monitores: {}", e))?;
 
     let mut result = Vec::with_capacity(monitors.len());
     for (index, monitor) in monitors.iter().enumerate() {
@@ -41,7 +42,8 @@ pub fn list_all_monitors() -> Result<Vec<DisplayInfo>, String> {
 
 /// Obtém as coordenadas e dimensões absolutas do monitor para mapeamento de cursor.
 pub fn get_monitor_geometry(display_id: u32) -> Result<(i32, i32, u32, u32), String> {
-    let monitors = xcap::Monitor::all().map_err(|e| format!("Falha ao acessar monitores: {}", e))?;
+    let monitors =
+        xcap::Monitor::all().map_err(|e| format!("Falha ao acessar monitores: {}", e))?;
 
     for (index, monitor) in monitors.iter().enumerate() {
         let id = monitor.id().unwrap_or(index as u32);
@@ -63,7 +65,10 @@ pub fn get_monitor_geometry(display_id: u32) -> Result<(i32, i32, u32, u32), Str
         return Ok((x, y, width, height));
     }
 
-    Err(format!("Monitor com display_id {} não encontrado", display_id))
+    Err(format!(
+        "Monitor com display_id {} não encontrado",
+        display_id
+    ))
 }
 
 #[cfg(test)]
@@ -86,7 +91,8 @@ mod tests {
         assert!(json.contains("\"width\":1920"));
         assert!(json.contains("\"is_primary\":true"));
 
-        let deserialized: DisplayInfo = serde_json::from_str(&json).expect("deserialize DisplayInfo");
+        let deserialized: DisplayInfo =
+            serde_json::from_str(&json).expect("deserialize DisplayInfo");
         assert_eq!(deserialized, info);
     }
 

@@ -103,7 +103,10 @@ fn apply_modifiers(enigo: &mut Enigo, payload: &KeyboardInputPayload, dir: Direc
 }
 
 /// Executa a injeção do evento de teclado via Enigo.
-pub fn execute_keyboard_action(enigo: &mut Enigo, payload: &KeyboardInputPayload) -> Result<(), String> {
+pub fn execute_keyboard_action(
+    enigo: &mut Enigo,
+    payload: &KeyboardInputPayload,
+) -> Result<(), String> {
     match payload.kind.as_str() {
         "type" => {
             // Digitação direta de texto (suporta ABNT2 com acentuação e 'ç')
@@ -147,7 +150,10 @@ pub fn execute_keyboard_action(enigo: &mut Enigo, payload: &KeyboardInputPayload
             apply_modifiers(enigo, payload, Direction::Release);
             Ok(())
         }
-        unknown => Err(format!("Tipo de evento de teclado não reconhecido: {}", unknown)),
+        unknown => Err(format!(
+            "Tipo de evento de teclado não reconhecido: {}",
+            unknown
+        )),
     }
 }
 
@@ -188,7 +194,8 @@ mod tests {
             "meta": false
         }"#;
 
-        let payload: KeyboardInputPayload = serde_json::from_str(json).expect("deserialize keyboard payload");
+        let payload: KeyboardInputPayload =
+            serde_json::from_str(json).expect("deserialize keyboard payload");
         assert_eq!(payload.kind, "type");
         assert_eq!(payload.text, Some("Domus RemoteDesk: ç, ã, é".into()));
         assert!(!payload.ctrl);

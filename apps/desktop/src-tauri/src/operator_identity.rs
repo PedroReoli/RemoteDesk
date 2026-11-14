@@ -197,7 +197,8 @@ pub async fn register_operator_identity(
     password: String,
     expected_version: u32,
 ) -> Result<OperatorStatus, String> {
-    app.state::<crate::relay_client::RelayState>().stop_for_request(None);
+    app.state::<crate::relay_client::RelayState>()
+        .stop_for_request(None);
     let password = Zeroizing::new(password);
     register(
         &directory(&app)?,

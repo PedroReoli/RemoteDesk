@@ -46,7 +46,8 @@ mod tests {
         assert!(json.contains("\"format\":\"jpeg\""));
         assert!(json.contains("\"data\":\"AQIDBA==\""));
 
-        let deserialized: FramePayload = serde_json::from_str(&json).expect("deserialize FramePayload");
+        let deserialized: FramePayload =
+            serde_json::from_str(&json).expect("deserialize FramePayload");
         assert_eq!(deserialized, payload);
     }
 

@@ -48,7 +48,8 @@ pub fn execute_mouse_action(
     geometry: (i32, i32, u32, u32),
 ) -> Result<(), String> {
     let (mon_x, mon_y, width, height) = geometry;
-    let (px, py) = calculate_pixel_coords(payload.x_norm, payload.y_norm, mon_x, mon_y, width, height);
+    let (px, py) =
+        calculate_pixel_coords(payload.x_norm, payload.y_norm, mon_x, mon_y, width, height);
     let button = parse_button(payload.button.as_deref());
 
     match payload.kind.as_str() {
@@ -108,7 +109,10 @@ pub fn execute_mouse_action(
             }
         }
         unknown => {
-            return Err(format!("Tipo de evento de mouse não reconhecido: {}", unknown));
+            return Err(format!(
+                "Tipo de evento de mouse não reconhecido: {}",
+                unknown
+            ));
         }
     }
 
@@ -187,7 +191,8 @@ mod tests {
             "button": "left"
         }"#;
 
-        let payload: MouseInputPayload = serde_json::from_str(json).expect("deserialize mouse payload");
+        let payload: MouseInputPayload =
+            serde_json::from_str(json).expect("deserialize mouse payload");
         assert_eq!(payload.kind, "click");
         assert_eq!(payload.x_norm, 0.45);
         assert_eq!(payload.y_norm, 0.65);

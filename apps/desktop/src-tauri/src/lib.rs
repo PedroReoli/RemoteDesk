@@ -14,8 +14,8 @@ mod safety_tray;
 mod encrypted_session;
 mod mutual_handshake;
 mod mutual_pin;
-mod native_commands;
 mod native_audit_store;
+mod native_commands;
 mod native_device;
 mod native_lease;
 mod native_monitor;
@@ -106,7 +106,9 @@ pub fn run() {
                     .initialize_storage(root),
             );
             let audit_root = app.path().app_local_data_dir()?.join("native-audit-outbox");
-            let _ = app.state::<host_consent::ConsentState>().initialize_audit_storage(audit_root);
+            let _ = app
+                .state::<host_consent::ConsentState>()
+                .initialize_audit_storage(audit_root);
             #[cfg(debug_assertions)]
             {
                 let _window = app.get_webview_window("main");

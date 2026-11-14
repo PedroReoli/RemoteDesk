@@ -145,7 +145,10 @@ fn run_capture_loop(config: CaptureConfig, running: Arc<AtomicBool>, app: AppHan
                     "stream:status",
                     StreamStatusPayload {
                         state: "reconnecting".into(),
-                        message: Some(format!("Acesso à tela perdido (DXGI), aguardando recuperação: {}", e)),
+                        message: Some(format!(
+                            "Acesso à tela perdido (DXGI), aguardando recuperação: {}",
+                            e
+                        )),
                     },
                 );
                 thread::sleep(Duration::from_millis(500));
@@ -170,7 +173,8 @@ fn run_capture_loop(config: CaptureConfig, running: Arc<AtomicBool>, app: AppHan
 
 /// Busca o monitor com display_id correspondente, ou o primeiro monitor disponível.
 fn find_xcap_monitor(display_id: u32) -> Result<xcap::Monitor, String> {
-    let monitors = xcap::Monitor::all().map_err(|e| format!("Falha ao enumerar monitores: {}", e))?;
+    let monitors =
+        xcap::Monitor::all().map_err(|e| format!("Falha ao enumerar monitores: {}", e))?;
 
     for (index, monitor) in monitors.iter().enumerate() {
         let id = monitor.id().unwrap_or(index as u32);

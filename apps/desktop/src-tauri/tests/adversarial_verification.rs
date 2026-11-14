@@ -15,13 +15,24 @@ use std::sync::atomic::Ordering;
 #[test]
 fn test_display_enumeration_robustness() {
     let monitors_res = list_all_monitors();
-    assert!(monitors_res.is_ok(), "list_all_monitors must not return an error in standard environment");
+    assert!(
+        monitors_res.is_ok(),
+        "list_all_monitors must not return an error in standard environment"
+    );
     let monitors = monitors_res.unwrap();
 
     // Verify DisplayInfo structure contract
     for (idx, m) in monitors.iter().enumerate() {
-        assert!(!m.name.is_empty(), "Display name must not be empty at index {}", idx);
-        assert!(m.scale_factor > 0.0, "Scale factor must be positive at index {}", idx);
+        assert!(
+            !m.name.is_empty(),
+            "Display name must not be empty at index {}",
+            idx
+        );
+        assert!(
+            m.scale_factor > 0.0,
+            "Scale factor must be positive at index {}",
+            idx
+        );
     }
 }
 
@@ -38,7 +49,10 @@ fn test_monitor_geometry_fallback_and_boundaries() {
 
     // 2. Querying display_id = 0
     let res_zero = get_monitor_geometry(0);
-    assert!(res_zero.is_ok() || res_zero.is_err(), "Must return Result without panic");
+    assert!(
+        res_zero.is_ok() || res_zero.is_err(),
+        "Must return Result without panic"
+    );
 }
 
 #[test]
@@ -47,8 +61,14 @@ fn test_jpeg_buffer_recycling_zero_heap_churn() {
     let initial_cap = encoder.buffer_capacity();
     let initial_scratch = encoder.scratch_capacity();
 
-    assert!(initial_cap >= 256 * 1024, "Initial buffer capacity must be at least 256KB");
-    assert!(initial_scratch >= 1920 * 1080 * 3, "Initial scratch capacity must cover 1080p RGB");
+    assert!(
+        initial_cap >= 256 * 1024,
+        "Initial buffer capacity must be at least 256KB"
+    );
+    assert!(
+        initial_scratch >= 1920 * 1080 * 3,
+        "Initial scratch capacity must cover 1080p RGB"
+    );
 
     let width = 640;
     let height = 480;
@@ -56,7 +76,9 @@ fn test_jpeg_buffer_recycling_zero_heap_churn() {
     let mut frame_data = vec![0u8; frame_len];
 
     // Prime the encoder with first frame
-    let _ = encoder.encode_rgba(width, height, &frame_data).expect("First frame encode");
+    let _ = encoder
+        .encode_rgba(width, height, &frame_data)
+        .expect("First frame encode");
     let capacity_after_first = encoder.buffer_capacity();
     let scratch_after_first = encoder.scratch_capacity();
 
@@ -73,7 +95,9 @@ fn test_jpeg_buffer_recycling_zero_heap_churn() {
             chunk[3] = 255;
         }
 
-        let encoded = encoder.encode_rgba(width, height, &frame_data).expect("Consecutive frame encode");
+        let encoded = encoder
+            .encode_rgba(width, height, &frame_data)
+            .expect("Consecutive frame encode");
         // Verify valid JPEG SOI marker
         assert_eq!(encoded[0], 0xFF);
         assert_eq!(encoded[1], 0xD8);
@@ -106,11 +130,19 @@ fn test_encoder_adversarial_inputs() {
     // 2. Buffer too small for declared dimensions
     let small_buffer = vec![0u8; 10];
     let err = encoder.encode_rgba(100, 100, &small_buffer).unwrap_err();
-    assert!(err.contains("insuficiente"), "Expected insufficient buffer error, got: {}", err);
+    assert!(
+        err.contains("insuficiente"),
+        "Expected insufficient buffer error, got: {}",
+        err
+    );
 
     // 3. Overflow protection in pixel calculation (u32::MAX)
     let overflow_err = encoder.encode_rgba(u32::MAX, u32::MAX, &[]).unwrap_err();
-    assert!(overflow_err.contains("Overflow"), "Expected overflow error, got: {}", overflow_err);
+    assert!(
+        overflow_err.contains("Overflow"),
+        "Expected overflow error, got: {}",
+        overflow_err
+    );
 
     // 4. Quality clamping
     encoder.set_quality(0);
@@ -120,8 +152,13 @@ fn test_encoder_adversarial_inputs() {
 
     // 5. Minimal 1x1 pixel frame
     let pixel_rgba = [255, 128, 64, 255];
-    let b64 = encoder.encode_to_base64(1, 1, &pixel_rgba).expect("1x1 encode");
-    assert!(!b64.is_empty(), "Base64 string must not be empty for 1x1 frame");
+    let b64 = encoder
+        .encode_to_base64(1, 1, &pixel_rgba)
+        .expect("1x1 encode");
+    assert!(
+        !b64.is_empty(),
+        "Base64 string must not be empty for 1x1 frame"
+    );
 }
 
 #[test]
@@ -153,9 +190,18 @@ fn test_coordinate_transformation_extreme_coords() {
     let height = 1080;
 
     // Normal boundaries
-    assert_eq!(calculate_pixel_coords(0.0, 0.0, mon_x, mon_y, width, height), (100, 200));
-    assert_eq!(calculate_pixel_coords(0.5, 0.5, mon_x, mon_y, width, height), (100 + 960, 200 + 540));
-    assert_eq!(calculate_pixel_coords(1.0, 1.0, mon_x, mon_y, width, height), (100 + 1920, 200 + 1080));
+    assert_eq!(
+        calculate_pixel_coords(0.0, 0.0, mon_x, mon_y, width, height),
+        (100, 200)
+    );
+    assert_eq!(
+        calculate_pixel_coords(0.5, 0.5, mon_x, mon_y, width, height),
+        (100 + 960, 200 + 540)
+    );
+    assert_eq!(
+        calculate_pixel_coords(1.0, 1.0, mon_x, mon_y, width, height),
+        (100 + 1920, 200 + 1080)
+    );
 
     // Adversarial extremes required by mission: -10.0 and 100.0
     assert_eq!(
@@ -171,8 +217,14 @@ fn test_coordinate_transformation_extreme_coords() {
     );
 
     // Hyper-extremes
-    assert_eq!(calculate_pixel_coords(-99999.0, 99999.0, 0, 0, width, height), (0, 1080));
-    assert_eq!(calculate_pixel_coords(f64::NEG_INFINITY, f64::INFINITY, 0, 0, width, height), (0, 1080));
+    assert_eq!(
+        calculate_pixel_coords(-99999.0, 99999.0, 0, 0, width, height),
+        (0, 1080)
+    );
+    assert_eq!(
+        calculate_pixel_coords(f64::NEG_INFINITY, f64::INFINITY, 0, 0, width, height),
+        (0, 1080)
+    );
 
     // Floating point NaN should not panic
     let (nan_x, nan_y) = calculate_pixel_coords(f64::NAN, f64::NAN, 0, 0, width, height);
@@ -299,10 +351,22 @@ fn test_keyboard_special_keys_and_modifiers() {
     assert_eq!(map_key_to_enigo("  Enter  ", None), Some(Key::Return));
 
     // Fallback on KeyboardEvent.code
-    assert_eq!(map_key_to_enigo("Unidentified", Some("Enter")), Some(Key::Return));
-    assert_eq!(map_key_to_enigo("Unidentified", Some("NumpadEnter")), Some(Key::Return));
-    assert_eq!(map_key_to_enigo("Unidentified", Some("Space")), Some(Key::Space));
-    assert_eq!(map_key_to_enigo("Unidentified", Some("ArrowRight")), Some(Key::RightArrow));
+    assert_eq!(
+        map_key_to_enigo("Unidentified", Some("Enter")),
+        Some(Key::Return)
+    );
+    assert_eq!(
+        map_key_to_enigo("Unidentified", Some("NumpadEnter")),
+        Some(Key::Return)
+    );
+    assert_eq!(
+        map_key_to_enigo("Unidentified", Some("Space")),
+        Some(Key::Space)
+    );
+    assert_eq!(
+        map_key_to_enigo("Unidentified", Some("ArrowRight")),
+        Some(Key::RightArrow)
+    );
 }
 
 /// EMPIRICAL BUG REPRODUCTION:
@@ -314,7 +378,10 @@ fn test_keyboard_special_keys_and_modifiers() {
 #[test]
 fn test_reproduce_spacebar_trim_dead_code_bug() {
     let res_space_none = map_key_to_enigo(" ", None);
-    println!("Empirical verification of map_key_to_enigo(\" \", None): {:?}", res_space_none);
+    println!(
+        "Empirical verification of map_key_to_enigo(\" \", None): {:?}",
+        res_space_none
+    );
     assert_eq!(
         res_space_none,
         Some(Key::Space),
@@ -322,7 +389,10 @@ fn test_reproduce_spacebar_trim_dead_code_bug() {
     );
 
     let res_space_code = map_key_to_enigo(" ", Some("Space"));
-    println!("Empirical verification of map_key_to_enigo(\" \", Some(\"Space\")): {:?}", res_space_code);
+    println!(
+        "Empirical verification of map_key_to_enigo(\" \", Some(\"Space\")): {:?}",
+        res_space_code
+    );
     assert_eq!(
         res_space_code,
         Some(Key::Space),
@@ -330,7 +400,10 @@ fn test_reproduce_spacebar_trim_dead_code_bug() {
     );
 
     let res_word_none = map_key_to_enigo("space", None);
-    println!("Empirical verification of map_key_to_enigo(\"space\", None): {:?}", res_word_none);
+    println!(
+        "Empirical verification of map_key_to_enigo(\"space\", None): {:?}",
+        res_word_none
+    );
     assert_eq!(
         res_word_none,
         Some(Key::Space),
@@ -351,7 +424,10 @@ fn test_keyboard_payload_deserialization_matrix() {
 
     let payload: KeyboardInputPayload = serde_json::from_str(json).expect("Deserialization");
     assert_eq!(payload.kind, "type");
-    assert_eq!(payload.text.as_deref(), Some("Configuração de Rede: 192.168.1.1 — Acesso Concedido!"));
+    assert_eq!(
+        payload.text.as_deref(),
+        Some("Configuração de Rede: 192.168.1.1 — Acesso Concedido!")
+    );
     assert!(payload.ctrl);
     assert!(!payload.alt);
     assert!(payload.shift);
@@ -400,7 +476,8 @@ fn test_ipc_event_payloads_serialization_schema() {
         state: "reconnecting".into(),
         message: Some("Superfície DXGI perdida, reconectando...".into()),
     };
-    let reconn_json = serde_json::to_string(&status_reconnecting).expect("serialize StreamStatusPayload");
+    let reconn_json =
+        serde_json::to_string(&status_reconnecting).expect("serialize StreamStatusPayload");
     assert!(reconn_json.contains("\"state\":\"reconnecting\""));
     assert!(reconn_json.contains("\"message\":\"Superfície DXGI perdida, reconectando...\""));
 
