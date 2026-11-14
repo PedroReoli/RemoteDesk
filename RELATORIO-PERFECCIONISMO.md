@@ -1,5 +1,11 @@
 # RELATORIO-PERFECCIONISMO — Revisão Crítica (sem alterar código)
 
+> [!WARNING]
+> Registro histórico de uma revisão anterior. Não use seus achados ou vereditos como
+> backlog atual: parte foi corrigida e parte descreve protótipos removidos. Confirme o
+> checkout e consulte `docs/AI-CONTINUITY.md`, `TEST_READY.md` e
+> `docs/SECURITY-REVIEW-2026-11-14.md` para o estado vigente.
+
 Revisor: CodePerfectionist (Perfeccionismo). Regras master respeitadas: sem commit, fontes citadas, nenhuma alteração de código. Escopo: implementações recentes da maratona (API, Prisma, segurança, frontend/helpdesk, motion, CLI).
 
 ## Fontes consultadas (oficiais + concorrentes helpdesk)

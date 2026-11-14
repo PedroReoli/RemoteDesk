@@ -1,5 +1,10 @@
 # Relatório — Pesquisa Helpdesk (Zammad/osTicket/GLPI/FreeScout/Znuny) × Modelagem Prisma RemoteDesk
 
+> [!WARNING]
+> Pesquisa histórica de um escopo anterior de helpdesk. Ela não representa o modelo,
+> o transporte nem a lista de pendências atuais. Use o schema versionado e consulte
+> `docs/AI-CONTINUITY.md` e `TEST_READY.md` antes de tomar decisões.
+
 ## Fontes consultadas (clones em .temp/helpdesk/, não versionados)
 - Zammad (AGPL-3.0) — github.com/zammad/zammad: models ticket/article/organization/user, SLA, triggers, webhooks, audit log, permission role.
 - osTicket (GPL-2.0) — github.com/osTicket/osTicket: class.ticket.php, class.sla.php, class.note.php, queue, thread, attachment; API key por departamento.
