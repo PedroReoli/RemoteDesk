@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database'
 import { requireRole } from '../plugins/auth.js'
 import { remoteAccessUnavailable } from '../plugins/remoteAccessUnavailable.js'
-import { sessionSchema, errorSchema } from '../schemas/common.js'
+import { errorSchema } from '../schemas/common.js'
 
 const sessionEventTypes = ['CONNECTED', 'RECONNECTED', 'PACKET_LOSS', 'CONSENT_DENIED', 'CONSENT_GRANTED', 'TERMINATED', 'QUALITY_REDUCED', 'QUALITY_RESTORED'] as const
 
@@ -23,7 +23,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (fa
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       body: { type: 'object', required: ['deviceId', 'ipOrigin', 'ipTarget'],
         properties: { deviceId: { type: 'string' }, ipOrigin: { type: 'string' }, ipTarget: { type: 'string' } } },
-      response: { 201: sessionSchema, 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 503: errorSchema },
+      response: { 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => remoteAccessUnavailable(request, reply))
 
@@ -36,7 +36,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (fa
         properties: { sessionId: { type: 'string' }, deviceId: { type: 'string' }, operatorId: { type: 'string' },
           eventType: { type: 'string', enum: sessionEventTypes }, ipOrigin: { type: 'string' }, ipTarget: { type: 'string' },
           timestamp: { type: 'string' }, details: { type: 'object', additionalProperties: true } } },
-      response: { 201: { type: 'object', additionalProperties: true }, 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 503: errorSchema },
+      response: { 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => remoteAccessUnavailable(request, reply))
 
@@ -46,7 +46,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (fa
       operationId: 'endSession', summary: 'End session record', description: 'Unavailable: returns 503.', tags: ['sessions'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-      response: { 200: sessionSchema, 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 503: errorSchema },
+      response: { 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => remoteAccessUnavailable(request, reply))
 
@@ -56,7 +56,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (fa
       operationId: 'getSessionAudit', summary: 'Get session audit trail', description: 'Unavailable: returns 503.', tags: ['sessions'],
       security: [{ bearerAuth: [] }, { apiKey: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-      response: { 200: { type: 'object', additionalProperties: true }, 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 503: errorSchema },
+      response: { 400: errorSchema, 401: errorSchema, 403: errorSchema, 503: errorSchema },
     },
   }, async (request, reply) => remoteAccessUnavailable(request, reply))
 }

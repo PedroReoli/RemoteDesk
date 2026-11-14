@@ -77,24 +77,6 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   registerIdempotencyHooks(server, prisma)
 
   server.register(swagger, {
-    transformObject: (document) => {
-      if (!('openapiObject' in document)) return document.swaggerObject
-      const openapiObject = document.openapiObject
-      // The legacy handlers remain in source but their guards always stop execution.
-      // Publish only responses currently reachable for these blocked operations.
-      for (const [path, methods] of Object.entries(openapiObject.paths ?? {})) {
-        if (!path.startsWith('/api/v1/sessions') && !path.startsWith('/api/v1/mcp')) continue
-        if (!methods) continue
-        for (const method of ['get', 'post', 'patch'] as const) {
-          const operation = methods[method]
-          if (!operation?.responses) continue
-          delete operation.responses['200']
-          delete operation.responses['201']
-          delete operation.responses['404']
-        }
-      }
-      return openapiObject
-    },
     openapi: {
       openapi: '3.0.0',
       info: { title: 'Domus RemoteDesk API', version: API_VERSION, description: 'Controle de acesso, auditoria e coordenação segura de sessões remotas' },
