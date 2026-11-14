@@ -1,9 +1,9 @@
-import { execSync } from 'child_process'
 import readline from 'readline'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { c } from './cli/colors.js'
 import { renderOpsBanner } from './cli/banner.js'
+import { runCommand as executeCommand } from './cli/run-command.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -27,23 +27,7 @@ function prompt(question) {
 }
 
 function runCommand(command, label, { dryRun = false } = {}) {
-  console.log(`\n  ${c.cyan}▸${c.reset} ${c.bold}${label}${c.reset}`)
-  if (dryRun) {
-    console.log(`    ${c.yellow}[DRY-RUN] Comando que seria executado: ${command}${c.reset}\n`)
-    return
-  }
-  const startTime = Date.now()
-  try {
-    execSync(command, {
-      cwd: projectRoot,
-      stdio: 'inherit',
-    })
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
-    console.log(`\n  ${c.green}✔${c.reset} ${c.bold}Concluído com sucesso${c.reset} em ${c.white}${elapsed}s${c.reset}\n`)
-  } catch {
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
-    console.log(`\n  ${c.red}✖${c.reset} ${c.bold}${label}${c.reset} falhou após ${c.white}${elapsed}s${c.reset}\n`)
-  }
+  return executeCommand(command, label, { cwd: projectRoot, dryRun })
 }
 
 async function handleBuildSubmenu() {
