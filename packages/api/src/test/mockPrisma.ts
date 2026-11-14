@@ -93,8 +93,9 @@ export function createMockPrisma(): PrismaClient {
           users.set(where.id, updated)
           return updated
         }
-        users.set(where.id, create)
-        return create
+        const record = { isActive: true, deletedAt: null, ...create }
+        users.set(where.id, record)
+        return record
       },
     },
 

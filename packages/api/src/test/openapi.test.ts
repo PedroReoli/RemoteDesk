@@ -43,8 +43,14 @@ it('documents the API paths against the correct server base', async () => {
 })
 
 it('validates Prisma enums and accepts the existing lowercase codec', async () => {
-  const app = buildServer({ prisma: createMockPrisma(), logger: false })
-  const headers = { 'x-test-role': 'OPERATOR' }
+  const prisma = createMockPrisma()
+  await prisma.user.upsert({
+    where: { id: 'schema-admin' }, update: {},
+    create: { id: 'schema-admin', email: 'schema@example.invalid', name: 'Schema Admin', role: 'ADMIN', passwordHash: 'test-only' },
+  })
+  const app = buildServer({ prisma, logger: false })
+  await app.ready()
+  const headers = { authorization: 'Bearer ' + app.jwt.sign({ sub: 'schema-admin' }, { expiresIn: '15m' }) }
   const device = { id: '123456789', clientCompanyId: 'c1', hostname: 'host', osName: 'Windows', osVersion: '11', publicKeyEd25519: 'key' }
   try {
     const invalidCodec = await app.inject({ method: 'POST', url: '/api/v1/devices', headers, payload: { ...device, codec: 'invalid' } })

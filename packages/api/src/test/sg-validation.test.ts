@@ -50,7 +50,7 @@ describe('API validation-before-auth and security contract (permanent)', () => {
     const body = { id: '999000111', clientCompanyId: 'c1', hostname: 'H', osName: 'W', osVersion: '1', publicKeyEd25519: 'k' }
     expect((await app.inject({ method: 'GET', url: '/api/v1/devices', headers: VIEWER })).statusCode).toBe(403)
     expect((await app.inject({ method: 'POST', url: '/api/v1/devices', headers: VIEWER, payload: body })).statusCode).toBe(403)
-    expect((await app.inject({ method: 'POST', url: '/api/v1/devices', headers: OP, payload: body })).statusCode).toBe(201)
+    expect((await app.inject({ method: 'POST', url: '/api/v1/devices', headers: OP, payload: body })).statusCode).toBe(403)
     expect((await app.inject({ method: 'GET', url: '/api/v1/mcp/state?deviceId=d1', headers: VIEWER })).statusCode).toBe(503)
     expect((await app.inject({ method: 'POST', url: '/api/v1/mcp/commands', headers: VIEWER, payload: { deviceId: 'd1', command: 'x' } })).statusCode).toBe(403)
     expect((await app.inject({ method: 'POST', url: '/api/v1/mcp/screenshot', headers: VIEWER, payload: { deviceId: 'd1' } })).statusCode).toBe(403)

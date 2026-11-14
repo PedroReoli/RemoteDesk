@@ -93,5 +93,8 @@ it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', as
     expect((await catalog(strangerAuth)).json()).toEqual([])
     expect((await catalog(strangerAuth, '/' + id)).statusCode).toBe(404)
     expect((await catalog(operator, '/' + id)).statusCode).toBe(200)
+    const statusUrl = '/api/v1/devices/' + id + '/heartbeat'
+    expect((await app.inject({ method: 'POST', url: statusUrl, headers: strangerAuth })).statusCode).toBe(403)
+    expect((await app.inject({ method: 'POST', url: statusUrl, headers: operator })).statusCode).toBe(200)
   } finally { await app.close(); await prisma.$disconnect() }
 }, 30000)

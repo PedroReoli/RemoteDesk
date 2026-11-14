@@ -1,6 +1,6 @@
 # Sessão remota: limites e requisitos
 
-As leituras do catálogo exigem uma conta ativa com JWT. Administradores veem todos os dispositivos ativos. As demais contas veem apenas dispositivos com concessão ativa. O filtro de empresa restringe os resultados desse catálogo. O heartbeat legado continua aceitando credencial de operador sem prova da identidade do dispositivo. As rotas legadas de sessão e MCP permanecem bloqueadas.
+As leituras do catálogo exigem uma conta ativa com JWT. Administradores veem todos os dispositivos ativos. As demais contas veem apenas dispositivos com concessão ativa. O filtro de empresa restringe os resultados desse catálogo. Cadastro e atualização de status exigem JWT de administrador. O estado online do catálogo é uma marca administrativa, sem comprovação de presença do dispositivo. As rotas legadas de sessão e MCP permanecem bloqueadas.
 
 As rotas de sessão e MCP estão bloqueadas por guardas e retornam 503 após autorização.
 

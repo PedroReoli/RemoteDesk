@@ -6,8 +6,12 @@ import { deviceSchema, errorSchema } from '../schemas/common.js'
 const codecs = ['H264', 'VP8', 'VP9', 'AV1'] as const
 type Codec = (typeof codecs)[number]
 
+function catalogAccount(request: FastifyRequest) {
+  return request.user as { sub?: string; role?: string } | undefined
+}
+
 function catalogScope(request: FastifyRequest): Prisma.DeviceWhereInput | null {
-  const user = request.user as { sub?: string; role?: string } | undefined
+  const user = catalogAccount(request)
   if (!user?.sub) return null
   return user.role === 'ADMIN'
     ? { deletedAt: null }
@@ -20,7 +24,7 @@ export interface DeviceRoutesOptions {
 
 /**
  * Machine Catalog Routes (FEAT-011 & FEAT-012) — RBAC + schemas.
- * Reads: authenticated accounts with grants, or administrators. Writes: OPERATOR+.
+ * Reads: authenticated accounts with grants, or administrators. Writes: administrators.
  */
 export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fastify, opts) => {
   const db = opts.prisma ?? defaultPrisma
@@ -53,7 +57,7 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
     preHandler: requireRole('OPERATOR', db),
     schema: {
       operationId: 'enrollDevice', summary: 'Enroll device', description: 'Register a device in the catalog. This does not establish device identity or pairing.', tags: ['devices'],
-      security: [{ bearerAuth: [] }, { apiKey: [] }],
+      security: [{ bearerAuth: [] }],
       body: { type: 'object', required: ['id', 'clientCompanyId', 'hostname', 'osName', 'osVersion', 'publicKeyEd25519'], properties: {
           id: { type: 'string' }, clientCompanyId: { type: 'string' }, clientCompanyName: { type: 'string' },
           hostname: { type: 'string' }, osName: { type: 'string' }, osVersion: { type: 'string' },
@@ -63,6 +67,8 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
       response: { 201: deviceSchema, 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema },
     },
   }, async (request, reply) => {
+    const account = catalogAccount(request)
+    if (!account?.sub || account.role !== 'ADMIN') return reply.status(403).send({ error: 'An authenticated administrator is required', code: 'FORBIDDEN' })
     const body = request.body as Record<string, unknown> | undefined
     if (!body || typeof body !== 'object') return reply.status(400).send({ error: 'Payload body is required' })
     const { id, clientCompanyId, hostname, osName, osVersion, publicKeyEd25519 } = body as Record<string, string>
@@ -110,13 +116,15 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
   fastify.post(heartbeatPath, {
     preHandler: requireRole('OPERATOR', db),
     schema: {
-      operationId: 'deviceHeartbeat', summary: 'Record device heartbeat', description: 'Marks a catalog device online; the caller is not authenticated as that device.', tags: ['devices'],
-      security: [{ bearerAuth: [] }, { apiKey: [] }],
+      operationId: 'deviceHeartbeat', summary: 'Record administrative device status', description: 'Marks a catalog device online as an administrator. This is not proof of device presence.', tags: ['devices'],
+      security: [{ bearerAuth: [] }],
       params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       response: { 200: { type: 'object', properties: { acknowledged: { type: 'boolean' }, timestamp: { type: 'string' } } },
         401: errorSchema, 403: errorSchema, 404: errorSchema },
     },
   }, async (request, reply) => {
+    const account = catalogAccount(request)
+    if (!account?.sub || account.role !== 'ADMIN') return reply.status(403).send({ error: 'An authenticated administrator is required', code: 'FORBIDDEN' })
     const { id } = request.params as { id: string }
     const device = await db.device.findUnique({ where: { id: id.trim() } })
     if (!device) return reply.status(404).send({ error: `Device ${id} not found for heartbeat` })
