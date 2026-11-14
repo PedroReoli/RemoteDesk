@@ -6,6 +6,16 @@ fn fixture_session() -> (
     async_mpsc::Receiver<crate::relay_wire::Signal>,
     watch::Receiver<bool>,
 ) {
+    fixture_session_with_capacity(8)
+}
+fn fixture_session_with_capacity(
+    capacity: usize,
+) -> (
+    Arc<NativeSession>,
+    HumanGrant,
+    async_mpsc::Receiver<crate::relay_wire::Signal>,
+    watch::Receiver<bool>,
+) {
     let binding = Binding {
         origin: "https://fixture.invalid".into(),
         request_id: "shutdown-r".into(),
@@ -34,7 +44,7 @@ fn fixture_session() -> (
         },
     );
     let (stop, stopped) = watch::channel(false);
-    let (tx, rx) = async_mpsc::channel(8);
+    let (tx, rx) = async_mpsc::channel(capacity);
     (
         NativeSession::new(lease, "agent", stop, tx),
         grant,
@@ -227,6 +237,35 @@ impl Device for FakeDevice {
     }
 }
 #[test]
+fn native_session_counts_backpressure_without_claiming_delivery() {
+    let (session, grant, _full_queue, _stopped) = fixture_session_with_capacity(1);
+    session
+        .start_test(
+            grant,
+            FakeDevice {
+                captures: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                inputs: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                released: Arc::new(AtomicBool::new(false)),
+                fail: Arc::new(AtomicBool::new(false)),
+            },
+        )
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(1);
+    while session.transfer_metrics().dropped_frames == 0 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let metrics = session.transfer_metrics();
+    assert_eq!(metrics.sent_frames, 0);
+    assert_eq!(metrics.sent_bytes, 0);
+    session.stop();
+    let until = Instant::now() + Duration::from_secs(1);
+    while session.running() {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+#[test]
 fn native_session_large_synthetic_image_degrades_without_breaking_frame_budget() {
     let mut seed = 12345u32;
     let pixels = image::RgbaImage::from_fn(320, 320, |_, _| {
@@ -305,6 +344,10 @@ fn native_session_worker_encodes_selected_pixels_and_cleans_input_on_stop_or_fai
         let frame = messages.blocking_recv().unwrap();
         let packet: crate::session_frames::Fragment = serde_json::from_str(&frame.payload).unwrap();
         assert_eq!((packet.display_id, packet.width, packet.height), (0, 2, 2));
+        let metrics = session.transfer_metrics();
+        assert!(metrics.sent_frames >= 1);
+        assert_eq!(metrics.dropped_frames, 0);
+        assert!(metrics.sent_bytes >= frame.payload.len() as u64);
         tx.send(Command::Input(NativeInput::Mouse(
             crate::input::MouseInputPayload {
                 kind: "down".into(),

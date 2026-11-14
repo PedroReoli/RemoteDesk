@@ -82,11 +82,18 @@ operador, entrada pelo canal remoto ou sessão entre computadores.
 
 ## Medição obrigatória no piloto físico
 
+O painel **Relay TLS** expõe contadores agregados do host: quadros enfileirados,
+quadros descartados por backpressure e KiB de payload enfileirados. Esses números
+não armazenam pixels e não provam entrega ou renderização; compare-os com o FPS,
+p95 e jank exibidos sobre o canvas do operador. Uma diferença crescente entre
+envio e renderização deve reprovar o perfil usado, não ser escondida por média.
+
 Em cada cenário de VIEW e CONTROL, registrar nas duas máquinas:
 
 - horário do pedido, consentimento, canal cifrado e primeiro quadro físico visível;
 - tempo até a primeira imagem e até o encerramento após perda de rede/revogação;
-- quadros recebidos, fluidez percebida e resolução usada durante pelo menos 10 minutos;
+- quadros enfileirados/descartados no host, FPS/p95/jank no operador, fluidez
+  percebida e resolução usada durante pelo menos 10 minutos;
 - CPU e memória da árvore completa do aplicativo, incluindo WebView2;
 - horário da última imagem e da última entrada observada após a revogação;
 - topologia de rede, versões do Windows, monitores/DPI e hash do instalador.

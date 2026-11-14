@@ -7,7 +7,7 @@ use crate::{
 };
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -35,6 +35,15 @@ pub struct NativeSession {
     commands: Mutex<Option<mpsc::SyncSender<Command>>>,
     failure: Mutex<Option<String>>,
     audit: Mutex<Option<NativeAuditBinding>>,
+    sent_frames: AtomicU64,
+    dropped_frames: AtomicU64,
+    sent_bytes: AtomicU64,
+}
+#[derive(Clone, Copy, Default)]
+pub struct TransferMetrics {
+    pub sent_frames: u64,
+    pub dropped_frames: u64,
+    pub sent_bytes: u64,
 }
 #[cfg(test)]
 #[path = "native_session_tests.rs"]
@@ -60,6 +69,9 @@ impl NativeSession {
             commands: Mutex::new(None),
             failure: Mutex::new(None),
             audit: Mutex::new(None),
+            sent_frames: AtomicU64::new(0),
+            dropped_frames: AtomicU64::new(0),
+            sent_bytes: AtomicU64::new(0),
         })
     }
     pub fn stop(&self) {
@@ -111,6 +123,13 @@ impl NativeSession {
     }
     pub fn remote_display(&self) -> Option<u32> {
         self.remote_display.lock().ok().and_then(|s| *s)
+    }
+    pub fn transfer_metrics(&self) -> TransferMetrics {
+        TransferMetrics {
+            sent_frames: self.sent_frames.load(Ordering::Relaxed),
+            dropped_frames: self.dropped_frames.load(Ordering::Relaxed),
+            sent_bytes: self.sent_bytes.load(Ordering::Relaxed),
+        }
     }
     pub fn remote_ready(&self, id: u32) -> Result<(), String> {
         if self.role != "operator" {
@@ -284,19 +303,34 @@ impl NativeSession {
             pixels.as_mut().zeroize();
             let frames = result?;
             frame_id += 1;
+            let payloads = frames
+                .into_iter()
+                .map(|frame| serde_json::to_string(&frame).map_err(|_| "Frame inválido."))
+                .collect::<Result<Vec<_>, _>>()?;
+            let payload_bytes = payloads.iter().try_fold(0u64, |total, payload| {
+                total
+                    .checked_add(payload.len() as u64)
+                    .ok_or("Contador de mídia esgotado.")
+            })?;
             // Entire frame or none; no skipped sequence, backlog or partial enqueue.
             self.lease.check(false)?;
-            let Ok(permits) = self.outgoing.try_reserve_many(frames.len()) else {
+            let Ok(permits) = self.outgoing.try_reserve_many(payloads.len()) else {
+                self.dropped_frames.fetch_add(1, Ordering::Relaxed);
                 continue;
             };
             self.lease.check(false)?;
-            for (permit, frame) in permits.zip(frames) {
+            let fragment_count = payloads.len() as u64;
+            for (permit, payload) in permits.zip(payloads) {
                 permit.send(Signal {
                     kind: INTERNAL_DATA_KIND.into(),
-                    payload: serde_json::to_string(&frame).map_err(|_| "Frame inválido.")?,
+                    payload,
                 });
-                sequence += 1;
             }
+            sequence = sequence
+                .checked_add(fragment_count)
+                .ok_or("Sequência esgotada.")?;
+            self.sent_frames.fetch_add(1, Ordering::Relaxed);
+            self.sent_bytes.fetch_add(payload_bytes, Ordering::Relaxed);
         }
     }
 }

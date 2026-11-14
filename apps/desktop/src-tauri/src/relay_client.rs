@@ -36,6 +36,9 @@ pub struct RelayStatus {
     pub view_open: bool,
     pub remote_display: Option<u32>,
     pub native_error: Option<String>,
+    pub sent_frames: u64,
+    pub dropped_frames: u64,
+    pub sent_bytes: u64,
 }
 struct Active {
     status: RelayStatus,
@@ -161,6 +164,10 @@ impl RelayState {
                 s.view_open = a.native.viewing();
                 s.remote_display = a.native.remote_display();
                 s.native_error = a.native.error();
+                let metrics = a.native.transfer_metrics();
+                s.sent_frames = metrics.sent_frames;
+                s.dropped_frames = metrics.dropped_frames;
+                s.sent_bytes = metrics.sent_bytes;
                 s
             })
             .unwrap_or_else(|| RelayStatus {

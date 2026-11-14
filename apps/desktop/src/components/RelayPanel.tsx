@@ -91,6 +91,9 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
       <p>{status.message}</p><p>Estado: {status.state} · Papel: {status.role}</p>
       <p>Pedido: {status.requestId} · Agente: {status.deviceId} · Operador: {status.operatorId} · Ação: {status.scope}</p>
       <p>Destino: {status.host}:{status.port} · Sinais recebidos: {status.received} · Último tipo: {status.lastKind || 'nenhum'}</p>
+      {status.role === 'agent' && (status.sentFrames !== undefined || status.droppedFrames !== undefined || status.sentBytes !== undefined) && <p>
+        Mídia do host: {status.sentFrames ?? 0} quadro(s) enviado(s) · {status.droppedFrames ?? 0} descartado(s) por backpressure · {((status.sentBytes ?? 0) / 1024).toFixed(1)} KiB enfileirados
+      </p>}
       {['closed', 'error'].includes(status.state) && <p>Para reconectar, confirme que o pedido ainda está aprovado e não expirou. O agente precisa verificar novamente sua identidade se a credencial venceu; fingerprint e autorização do monitor serão solicitados de novo.</p>}
     </div>}
     <form className="space-y-3" onSubmit={(e) => {

@@ -111,7 +111,7 @@ it('blocks sends and reconnection after a status failure, preserves local close 
   vi.useFakeTimers()
   ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
   let unavailable = false
-  const ready = { state: 'ready', role: 'agent', requestId: 'r1', deviceId: 'd1', operatorId: 'u1', scope: 'VIEW', host: 'localhost', port: 3002, received: 0, lastKind: '', message: 'Somente sinalização', cipherReady: true }
+  const ready = { state: 'ready', role: 'agent', requestId: 'r1', deviceId: 'd1', operatorId: 'u1', scope: 'VIEW', host: 'localhost', port: 3002, received: 0, lastKind: '', message: 'Somente sinalização', cipherReady: true, sentFrames: 12, droppedFrames: 3, sentBytes: 4096 }
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'relay_status' && unavailable) throw new Error('IPC indisponível')
     return ready
@@ -120,6 +120,7 @@ it('blocks sends and reconnection after a status failure, preserves local close 
   const button = (label: string) => Array.from(element.querySelectorAll('button')).find((b) => b.textContent === label)!
   try {
     await act(async () => root.render(<RelayPanel />))
+    expect(element.textContent).toContain('12 quadro(s) enviado(s) · 3 descartado(s) por backpressure · 4.0 KiB enfileirados')
     const input = element.querySelector('input[maxlength="8192"]') as HTMLInputElement
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'test-only')
