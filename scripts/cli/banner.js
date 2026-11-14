@@ -9,7 +9,7 @@ export function renderOpsBanner({ version = '0.1.0' } = {}) {
   ${c.brightBlue}${c.bold}██║  ██║██║   ██║██║╚██╔╝██║██║   ██║╚════██║${c.reset}
   ${c.blue}${c.bold}██████╔╝╚██████╔╝██║ ╚═╝ ██║╚██████╔╝███████║${c.reset}
   ${c.blue}${c.bold}╚═════╝  ╚═════╝ ╚═╝     ╚═╝ ╚═════╝ ╚══════╝${c.reset}
-    ${c.yellow}${c.bold}REMOTEDESK — OPERAÇÕES & DEPLOY${c.reset} ${c.dim}(v${version})${c.reset}
+    ${c.yellow}${c.bold}REMOTEDESK — OPERAÇÕES SEGURAS${c.reset} ${c.dim}(v${version})${c.reset}
     ${c.gray}Domus — Sua Solução Digital • Plataforma Corporativa${c.reset}
   `)
 }
