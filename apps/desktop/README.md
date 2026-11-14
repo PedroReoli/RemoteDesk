@@ -27,9 +27,9 @@ nativo em sua configuração CORS. Use HTTPS fora de localhost.
   [NATIVE_IO_DESKTOP.md](./NATIVE_IO_DESKTOP.md).
 
 O antigo launcher exibia ID/senha fixos e chamava captura local ao “conectar” a um
-ID remoto. Esse comportamento foi removido. Não há transporte remoto de vídeo,
-senha de uso único de sessão ou revalidação contínua de autorização entre máquinas
-integrados. Os pedidos de consentimento não substituem esses mecanismos.
+ID remoto. A ponte experimental transmite quadros JPEG pelo canal cifrado e
+revalida a sessão enquanto o canal está ativo. Captura e entrada físicas ainda
+precisam ser validadas entre computadores.
 
 ## Pareamento e chave Windows
 
@@ -170,11 +170,10 @@ protege contra comprometimento do mesmo usuário/administrador nem restauração
 externa de um backup antigo. Não remova os arquivos para contornar o bloqueio.
 O servidor continua responsável por autorização, expiração e auditoria.
 
-Captura e entrada continuam ausentes do invoke_handler e agora suas funções Rust
-também retornam erro incondicionalmente. Aprovar pedido ou receber `ready` não as
-habilita. O plano de dados da API permanece experimental e restrito a testes, sem
-garantias suficientes para integrar execução real. Não transmitimos JPEG nem
-executamos eventos de mouse/teclado do relay.
+Os comandos genéricos de captura e entrada continuam bloqueados. Aprovar um
+pedido ou receber `ready` não habilita esses comandos. A ponte dedicada exige
+identidade verificada, canal cifrado e confirmação nativa do monitor. Consulte
+[Tela e entrada nativas](./NATIVE_IO_DESKTOP.md).
 
 ## Relay TLS experimental
 
