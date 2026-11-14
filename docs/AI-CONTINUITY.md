@@ -62,6 +62,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   `pnpm check:versions` também exige SHA Git completo nas 13 actions remotas.
 - O workflow de banco agora envia `SIGTERM`, aguarda até 15 segundos e exige saída
   zero da API compilada, em vez de apenas matar o processo no trap.
+- OpenAPI, health, shell desktop e CLI operacional anunciam o candidato `0.1.1`;
+  `pnpm check:versions` também vigia essas superfícies. O build da API limpa `dist`,
+  exclui testes/mocks e falha se um arquivo de teste reaparecer no artefato.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
