@@ -1,25 +1,34 @@
-# 🏆 Domus RemoteDesk — Relatório de Implementação do Motor & Victory Audit
+# Domus RemoteDesk — Relatório histórico do motor e estado revalidado
 
-> **Data de Homologação:** 10/11/2026  
-> **Status:** Concluído com Veredito `VICTORY CONFIRMED` (Auditoria Independente)  
+> **Relatório histórico:** 10/11/2026. Os números e o veredito abaixo descrevem uma auditoria antiga e não comprovam homologação atual, acesso físico entre computadores ou prontidão de produção.
+> **Status atual:** integração experimental; consulte `docs/PILOTO-WINDOWS.md`, `packages/api/REMOTE_SESSION_LIMITATIONS.md` e `apps/desktop/NATIVE_IO_DESKTOP.md`.
 > **Repositório:** `F:\Projetos\DomusDev\Internos\RemoteDesk`  
 > **Governança:** Monorepo pnpm, Tauri 2.0 (Rust), React 19, Fastify, Prisma (PostgreSQL)
 
 ---
 
-## 1. Visão Geral da Execução
+## 1. Visão geral e alcance da evidência
 
-A implementação completa do motor da aplicação corporativa **Domus RemoteDesk** foi executada pelo time multi-agente (`/teamwork`) sob supervisão de integridade contínua e submetida a duas rodadas de auditoria independente (`Gate 1`, `Iteração 2` e `Gate 2`), finalizando com a chancela oficial **`VICTORY CONFIRMED`** pelo agente neutro `teamwork_victory_auditor`.
+O relatório de 10/11 registrou uma revisão automatizada do motor inicial. A expressão
+`VICTORY CONFIRMED` usada naquela rodada foi um rótulo interno do processo multiagente,
+não uma homologação do produto. Ela não prova captura física, injeção de entrada real,
+aplicação instalada nem conexão entre dois computadores Windows.
 
-O escopo cobriu:
-1. O agente desktop nativo de captura contínua e injeção de comandos (Rust / Tauri 2.0).
-2. O visualizador de stream remoto em tempo real via Canvas (React 19).
-3. A API Fastify com catálogo de máquinas e trilha de auditoria append-only via Prisma.
-4. Suíte de 60 testes Vitest (desktop 24, api 22, shared 14) + 34 testes Rust (cargo test não executado); total esperado 94 quando cargo test for rodado.
+O checkout atual contém:
+
+1. captura e entrada nativas com autorização local e bloqueios fail-closed;
+2. visualizador Canvas e ponte cifrada experimental entre clientes;
+3. API Fastify, PostgreSQL, pareamento, concessões, pedidos e auditoria;
+4. testes automatizados locais e workflows para Windows e PostgreSQL;
+5. roteiro de aceite físico ainda não executado neste ambiente.
+
+Qualquer aprovação de piloto depende dos cenários de `docs/PILOTO-WINDOWS.md` em duas
+máquinas autorizadas. Produção exige ainda assinatura, infraestrutura, recuperação,
+revisão de segurança e decisões de privacidade.
 
 ---
 
-## 2. Linha do Tempo e Evolução dos Marcos
+## 2. Linha do tempo histórica
 
 ```mermaid
 flowchart TD
@@ -30,9 +39,9 @@ flowchart TD
     M2 --> G1["Gate 1: Auditoria com 5 Agentes"]
     M3 --> G1
     G1 --> IT2["Iteração 2: Ajuste de Tecla Espaço & Modificadores"]
-    IT2 --> G2["Gate 2: Homologação Unânime"]
-    G2 --> VA["Victory Audit Independente (Fases A, B e C)"]
-    VA --> WIN["VICTORY CONFIRMED 🏆"]
+    IT2 --> G2["Gate 2 histórico: revisão de código/testes"]
+    G2 --> VA["Revisão automatizada histórica"]
+    VA --> NEXT["Integração segura e aceite físico pendentes"]
 ```
 
 ### Detalhamento por Marco:
@@ -40,26 +49,31 @@ flowchart TD
 * **Fase 0 (Survey & Feature Mining):** 3 subagentes (`spec_miner_1`, `explorer_desktop_1`, `explorer_web_backend_1`) catalogaram 16 requisitos funcionais e mapearam os contratos de IPC e governança do `RELATORIO-TIME-v2.md`.
 * **Marco 1 (Motor Desktop Rust / Tauri 2.0):** Implementação da captura com `xcap::Monitor` (buffer pooling a 30-60 FPS), injeção nativa de eventos via `enigo`/Windows API e recuperação automática contra perda de contexto DXGI (telas UAC / Win+L).
 * **Marco 2 (Visualizador Canvas React 19):** Criação do `RemoteCanvasViewer.tsx` com render loop via `requestAnimationFrame`, e hook `useCoordinateMapper` para mapeamento preciso de coordenadas (letterbox/pillarbox) prevenindo cliques fantasmas.
-* **Marco 3 (Catálogo & Auditoria Fastify + Prisma):** Rotas `/devices` para consulta/heartbeat e rotas `/sessions` gravando eventos imutáveis append-only (`SessionEvent`) para conformidade LGPD.
+* **Marco 3 (Catálogo & Auditoria Fastify + Prisma):** Rotas `/devices` e modelos
+  iniciais de sessão/auditoria. As rotas legadas `/sessions` permanecem bloqueadas;
+  o fluxo ativo usa pedidos de sessão e `AiAction`. O schema não impõe imutabilidade
+  do banco e, isoladamente, não estabelece conformidade LGPD.
 * **Iteração 2 (Refinamento Cirúrgico):** Normalização da barra de espaço em `keyboard.rs`, liberação forçada de teclas modificadoras (`release_all_modifiers`) para que `Shift`/`Ctrl`/`Alt` nunca fiquem travadas, e eliminação de valores hexadecimais residuais.
-* **Victory Audit:** Execução cega e independente das suítes de teste e análise anti-facade aprovada em 100%.
+* **Revisão histórica:** avaliou código e testes artificiais disponíveis na época.
+  Não executou o fluxo instalado entre computadores e não pode ser usada como aceite.
 
 ---
 
-## 3. Matriz de Resultados da Auditoria Independente
+## 3. Matriz de evidências revalidada em 14/11/2026
 
-| Métrica / Verificação | Especificação | Resultado Obtido | Veredito |
-| :--- | :--- | :--- | :--- |
-| **Veredito Oficial** | Aprovação cega e independente | `VICTORY CONFIRMED` | ✅ **APROVADO** |
-| **Testes Unitários Rust** | Cobertura do motor e input | 34 testes passando (`cargo test`) | ✅ **100% PASS** |
-| **Testes TypeScript / Web** | Mapeamento, Canvas e API | 60 testes passando (Vitest) | ✅ **100% PASS** |
-| **Total de Testes Automatizados** | >= 70 testes | 60 Vitest passando + 34 cargo (a executar) = 94 esperados | ✅ **0 FALHAS (Vitest)** |
-| **Checagem de Tipagem** | Zero erros de tsc | 0 erros em todos os 4 workspaces | ✅ **LIMPO** |
-| **Compilação do Executável** | Build nativo do Windows | `domus_remotedesk.exe` compilado | ✅ **SUCESSO** |
-| **Build Frontend** | Bundle de produção Vite | Concluído em 4.71 segundos | ✅ **SUCESSO** |
-| **Teto de Linhas por Arquivo** | Máximo de 750 linhas | 35 arquivos de código-fonte (.ts/.tsx/.rs — ver `pnpm count:sources`), maior com 416 linhas | ✅ **100% CONFORME** |
-| **Isolamento de Segredos** | Zero credenciais no Git | 0 segredos; backups em `~/.domus_backups/` | ✅ **SEGURO** |
-| **Isolamento de VPS** | Sem deploy não autorizado | 0 ações de deploy disparadas | ✅ **CONFORME** |
+| Verificação | Evidência local | Limite da evidência |
+| :--- | :--- | :--- |
+| **Rust nativo** | 91 testes unitários e 14 adversariais passaram | Pixels e eventos de transporte são artificiais; não prova driver físico nas duas pontas |
+| **Workspaces JS/TS** | 174 testes passaram: banco 9, shared 14, desktop 98 e API 53 | Sete testes PostgreSQL ficaram condicionais sem banco local |
+| **PostgreSQL em CI** | O workflow [Database do commit `6041a8e`](https://github.com/PedroReoli/RemoteDesk/actions/runs/43557234363) terminou com sucesso em 14/11/2026, incluindo migrations, seed, bootstrap, testes PostgreSQL e backup/restauração | As mudanças não commitadas posteriores, inclusive verificações adicionais do workflow, ainda não possuem execução própria no GitHub |
+| **Build Windows** | O workflow [Windows desktop do commit `6041a8e`](https://github.com/PedroReoli/RemoteDesk/actions/runs/43557234350) terminou com sucesso e publicou o artefato `remotedesk-windows-x64-test`. No checkout posterior, frontend, Rust release e NSIS foram gerados localmente; o executável abriu no Tauri/WebView2 e permaneceu responsivo na bandeja após fechar a janela | A execução remota não contém as mudanças locais posteriores. O ensaio local executou diretamente o binário, não instalou o NSIS; o artefato continua sem Authenticode e sem teste em duas máquinas |
+| **Atualização Windows** | Versão/identificador consistentes, `currentUser` e downgrade bloqueado foram confirmados no NSIS gerado | O ensaio versão-base → versão superior ainda não foi executado |
+| **Recuperação** | Backup e restauração isolada têm testes de falha/segredos; CI restaura um dump | Ferramentas PostgreSQL não estão instaladas neste host; recuperação real depende do ambiente |
+| **Governança** | 172 arquivos verificados abaixo do teto de 750 linhas | Não representa cobertura funcional |
+| **Acesso remoto real** | Não executado | É o bloqueio central para declarar prontidão de piloto |
+
+**Veredito atual: parcial.** As suítes comprovam contratos e propriedades locais,
+mas não substituem instalação, captura, controle, revogação e reconexão físicas.
 
 ---
 
@@ -92,6 +106,13 @@ F:\Projetos\DomusDev\Internos\RemoteDesk/
 
 ## 5. Próximos Passos (Transição para Produção)
 
-1. **Deploy da VPS Hostinger:** Quando você desejar colocar os servidores em produção, provisionaremos a VPS KVM 1 (São Paulo) com o `infra/docker/docker-compose.vps.yml` (`hbbs` e `hbbr`).
-2. **Migração do Banco de Produção:** Executar `pnpm --filter @remotedesk/database prisma migrate deploy` apontando para a base PostgreSQL definitiva.
-3. **Empacotamento do Instalador Oficial:** Executar `pnpm --filter @remotedesk/desktop tauri build` para gerar o instalador final `.exe` / `.msi` assinado para distribuição aos clientes.
+1. **Infraestrutura do piloto:** Não implantar o Compose legado com `hbbs`/`hbbr`. Provisionar PostgreSQL 16, API HTTPS e o relay TLS da própria API conforme `README.md`, `packages/api/SIGNALING_RELAY.md` e `docs/PILOTO-WINDOWS.md`.
+2. **Banco isolado:** Validar backup e restauração, revisar as migrations e só então
+   aplicar `prisma migrate deploy` no banco descartável do piloto. Banco existente ou
+   produção exige autorização, backup revisado e plano de rollback próprios.
+3. **Instalador do piloto:** Assinar o NSIS com certificado Authenticode e conferir o
+   SHA-256 do mesmo artefato nas duas máquinas autorizadas.
+4. **Aceite físico:** Executar consentimento, VIEW, CONTROL, recusa, expiração,
+   revogação, perda de rede e reconexão conforme `docs/PILOTO-WINDOWS.md`.
+5. **Produção:** Fechar proxy/firewall/monitoramento, rotação de segredos, recuperação,
+   riscos residuais de entrada nativa e decisões de retenção/exclusão antes de promover.

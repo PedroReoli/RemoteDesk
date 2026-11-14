@@ -9,10 +9,10 @@ Este documento governa as 5 fases do **Domus RemoteDesk**, estabelecendo entreg�
 | Fase | Título | Status |
 | :--- | :--- | :--- |
 | **Fase 1** | **Fundação, Monorepo & CLI Ops** | ✅ **CONCLUÍDA** |
-| **Fase 2** | **Infraestrutura VPS & Sinalização** | ⏳ **Aguardando VPS (Hostinger)** |
-| **Fase 3** | **Core Desktop, Captura & Streaming** | ⏳ Planejada |
-| **Fase 4** | **Retaguarda, Banco de Dados & Auditoria** | ⏳ Planejada |
-| **Fase 5** | **Empacotamento, Assinatura & Release** | ⏳ Planejada |
+| **Fase 2** | **Infraestrutura & Sinalização** | 🧪 Relay próprio implementado; ambiente de piloto pendente |
+| **Fase 3** | **Core Desktop, Captura & Streaming** | 🧪 Implementação experimental; validação física pendente |
+| **Fase 4** | **Retaguarda, Banco de Dados & Auditoria** | 🧪 API/banco integrados; auditoria de conexão incompleta |
+| **Fase 5** | **Empacotamento, Assinatura & Release** | 🧪 NSIS na CI; assinatura e instalação real pendentes |
 
 ---
 
@@ -31,15 +31,15 @@ Este documento governa as 5 fases do **Domus RemoteDesk**, estabelecendo entreg�
 
 ---
 
-## 🔹 Fase 2: Infraestrutura VPS & Sinalização [PRÓXIMA]
-* **Objetivo:** Provisionar os serviços de rede (Rendezvous/Relay) para tráfego cross-network de baixa latência.
+## 🔹 Fase 2: Infraestrutura & Sinalização [EM VALIDAÇÃO]
+* **Objetivo:** Provisionar PostgreSQL, API HTTPS e o relay TCP/TLS implementado no Fastify para o tráfego autenticado entre as pontas.
 * **Entregáveis:**
-  * Provisionamento da VPS Hostinger KVM 1 (São Paulo).
-  * Subida dos containers `hbbs` e `hbbr` via `infra/docker/docker-compose.vps.yml`.
-  * Chaves Ed25519 geradas exclusivamente na VPS (permissão 600).
+  * Ambiente isolado de piloto com proxy HTTPS, PostgreSQL 16 e relay TLS.
+  * Certificado confiável, segredos próprios e backup/restauração verificados.
+  * O Compose `hbbs`/`hbbr` existente é legado e não deve ser implantado como infraestrutura do cliente atual.
 * **Critérios de Aceite (DoD):**
-  * Portas 21115, 21116 (TCP/UDP) e 21117 (TCP) abertas e acessíveis externamente.
-  * Teste de handshake entre 2 redes distintas (4G e banda larga residencial) sem quedas por 30 minutos contínuos.
+  * API acessível somente por HTTPS e relay TLS com hostname validado nas duas pontas.
+  * Teste do roteiro `docs/PILOTO-WINDOWS.md` em dois computadores e redes autorizados.
 
 ---
 
@@ -60,11 +60,11 @@ Este documento governa as 5 fases do **Domus RemoteDesk**, estabelecendo entreg�
 * **Objetivo:** Conectar o aplicativo à base de dados relacional e ao histórico de chamados da Domus.
 * **Entregáveis:**
   * API Fastify com rotas de autenticação e consulta de máquinas autorizadas.
-  * Tabela de auditoria `AccessSession` + `SessionEvent` (append-only) para registro de oscilações e quedas.
+  * Pedidos e eventos de auditoria persistidos; início/fim da conexão e garantia de imutabilidade no banco ainda precisam ser concluídos.
   * Script `backup.js` disparado pelo CLI `ops` gravando dumps compactados em diretório externo seguro.
 * **Critérios de Aceite (DoD):**
   * Isolamento multi-tenant garantido: técnico da empresa A não enxerga estações da empresa B.
-  * Cada sessão aberta gera registro imutável no banco com IP de origem, destino, operador e carimbo de data/hora.
+  * Cada conexão real gera eventos de início, encerramento e motivo da queda vinculados ao pedido, com política de retenção e proteção contra alteração definidas.
 
 ---
 

@@ -6,25 +6,55 @@ para o frontend web. Para o aplicativo nativo, use
 
 Copie `.env.example` desta pasta para `.env.local` para configurar a URL pública
 da API. Não coloque tokens ou chaves em `VITE_*`: essas variáveis entram no bundle.
-Credenciais Bearer de contas ativas são informadas na interface,
-mantidas apenas em memória e descartadas por “Limpar acesso” ou ao fechar o app.
-A API deve permitir a origem web `http://localhost:1420` ou a origem do WebView
-nativo em sua configuração CORS. Use HTTPS fora de localhost.
+O operador entra com e-mail e senha pela interface. A senha é removida do formulário
+antes da chamada e o JWT devolvido pela API fica apenas em memória, sendo descartado
+por “Encerrar sessão e limpar acesso”, no vencimento ou ao fechar o app. Ao vencer,
+o desktop tenta fechar o canal nativo e remove a credencial mesmo quando esse
+fechamento não pode ser confirmado, orientando a parada pela bandeja.
+A API deve permitir `http://localhost:1420` durante desenvolvimento. No instalador
+Windows Tauri 2 atual, a origem CORS do WebView é `http://tauri.localhost`; ela não
+é a URL de destino da API, que deve continuar em HTTPS fora de localhost.
 
 ## Fluxos disponíveis
 
+- Operador: login em `POST /api/v1/auth/login`, catálogo real e criação idempotente
+  de pedido `VIEW`/`CONTROL` pela interface. O botão do relay só aparece depois
+  de `GET /api/v1/session-requests/mine/:id` confirmar `APPROVED`; pedidos ativos
+  também podem ser revogados pelo próprio operador. Ao atingir `expiresAt`, a
+  interface trata o pedido como expirado e bloqueia o relay sem esperar outra chamada.
+  Respostas sem os campos válidos ou vinculadas a outro dispositivo/ação são
+  rejeitadas; a revogação só é confirmada quando a API devolve o mesmo ID como `REVOKED`.
 - Catálogo: `GET /api/v1/devices/`, atualização e seleção do dispositivo.
+  O cliente rejeita listas malformadas, IDs duplicados e campos essenciais com
+  tipos incompatíveis antes de renderizar ou permitir uma solicitação.
 - Pareamento Windows: convite e autenticação Ed25519 executados pelo Rust.
 - Consentimento no host: consulta e decisão nativas dos pedidos persistentes da API.
-- Relay TLS experimental: cliente nativo agente/operador, somente sinais offer/answer/ice.
+- Relay TLS experimental: cliente nativo agente/operador para sinalização e envelopes
+  cifrados da ponte dedicada. O renderer expõe apenas conexão com handshake mútuo
+  e pin público remoto; os antigos comandos Tauri sem pin foram removidos.
 - Bridge MCP: bloqueado no cliente, sem envio de comandos ou captura remota.
 - Auditoria: consulta pelo ID do pedido próprio em
   `GET /api/v1/session-requests/mine/:id/audit` com Bearer de operador.
-  A resposta registra eventos do pedido de consentimento.
+  A resposta registra pedido, abertura do transporte, handshake e encerramento
+  observado pelo relay; não comprova início efetivo de mídia ou entrada. O cliente
+  aceita no máximo os 100 eventos previstos pelo contrato e rejeita ação, motivo
+  de encerramento, data ou ID de evento inválidos. O host também registra início e
+  registra término do driver nativo com um vínculo idempotente. A intenção fica em
+  um outbox DPAPI append-only antes do IO; falha de rede deixa pendência, reconciliada
+  antes da próxima conexão do mesmo agente/origem. Corrupção ou pendência não reconciliável
+  bloqueia outra sessão sem apagar a evidência. São eventos atestados pelo agente e
+  não comprovam que a imagem chegou ao operador. Um término sem início confirmado
+  vira `native:media_aborted`, sem alegar que captura ou entrada chegaram a iniciar.
+  Em CONTROL,
+  a API delimita atomicamente o intervalo de entrada habilitada, sem armazenar teclas,
+  cliques ou o conteúdo digitado.
 - Diagnóstico local: enumeração de monitores; prévia genérica permanece bloqueada.
 - Tela/entrada experimental: ponte dedicada após handshake, prova de vida e diálogo
   Windows por monitor. Implementada, sem execução física validada; veja
   [NATIVE_IO_DESKTOP.md](./NATIVE_IO_DESKTOP.md).
+- Segurança fora da janela: o ícone de bandeja permanece disponível para abrir o
+  aplicativo, encerrar canal/IO e sair somente depois da limpeza do driver. O
+  tooltip distingue canal, cifra, compartilhamento e ausência de sessão.
 
 O antigo launcher exibia ID/senha fixos e chamava captura local ao “conectar” a um
 ID remoto. A ponte experimental transmite quadros JPEG pelo canal cifrado e
@@ -119,18 +149,18 @@ mostra recusa/revogação pendente e permite tentar revogar novamente. Uma respo
 tardia de aprovação não remove o bloqueio local. Pedidos encerrados localmente
 não podem ser reaprovados; é necessário um novo pedido.
 
-O indicador global distingue aprovação registrada com transporte bloqueado,
-identidade não verificada, expiração e sincronização pendente. Ele não anuncia uma
-sessão de mídia ativa: o relay é somente sinalização. O token expira em até dois minutos e não é
+O indicador da janela principal e o tooltip da bandeja distinguem aprovação registrada com transporte
+bloqueado, identidade não verificada, expiração e sincronização pendente. A sessão
+nativa possui estado próprio quando a ponte dedicada está ativa. O token expira em até dois minutos e não é
 renovado automaticamente; autentique novamente e consulte pendências quando
-necessário. A API revalida a concessão na decisão, mas seu contrato atual não expõe
-ao agente consulta de pedidos aprovados nem notificações de revogação do operador.
-Fora do relay, não há monitoramento contínuo remoto de grants/revogações.
+necessário. A API revalida a concessão na decisão e o relay revalida o pedido
+durante a conexão, mas a revogação não é instantânea.
 
 A interface mantém até 100 pedidos em memória. Recusas e revogações também gravam
 bloqueios duráveis cifrados por DPAPI, descritos abaixo. Reiniciar nunca restaura
 aprovação. Sem conectividade não é possível garantir a gravação imediata da decisão
-no servidor. Esses limites impedem habilitar mídia e controle nesta versão.
+no servidor. Esses limites restringem a ponte experimental e impedem tratá-la como
+sessão operacional de longa duração.
 
 ## Bloqueios persistentes e reconciliação
 
@@ -186,19 +216,23 @@ TLS 1.2 ou superior valida certificado/hostname com o trust store do Windows.
 
 No papel agente, a conexão exige identidade nativa válida e consentimento aprovado
 no diálogo desta execução. Dispositivo, operador e scope vêm do registro aprovado
-e são conferidos novamente durante o canal. No papel operador, informe JWT de
-operador; o campo é apagado antes do IPC. O Rust consulta o pedido próprio em
+e são conferidos novamente durante o canal. No papel operador, autentique-se na aba
+**Dispositivos** ou **Auditoria** e crie ou selecione o pedido; não há campo manual
+de JWT. O Rust recebe a credencial mantida em memória, consulta o pedido próprio em
 `/api/v1/session-requests/mine/:id` e deriva a identidade/scope da resposta da API.
 O JWT fica somente na memória do canal nativo, sem logs ou persistência. No relay,
 ambas as pontas são verificadas pelo servidor e vinculadas ao mesmo pedido.
+O operador pode revogar o pedido diretamente nessa tela; o desktop tenta primeiro
+fechar o canal local e ainda envia a revogação à API caso esse fechamento falhe.
 
-Uma conexão fica “pronta” somente ao receber `ready`. Isso significa apenas que
-o relay aceitou a sinalização. A interface mostra papel, pedido, agente, operador,
-scope, hostname, porta e contagem/tipo de sinais recebidos. Textos diagnósticos são
-opacos; não geramos SDP nem ICE automaticamente. Não há WebRTC, vídeo, áudio ou
-consumidor de comandos. Sinais recebidos são contados e descartados, sem logar o
-payload. Não use dados sensíveis: TLS termina no relay e não prova identidade do
-outro computador ponta a ponta.
+O primeiro `ready` significa apenas que o relay aceitou as duas pontas. A ponte
+dedicada só fica disponível depois do handshake mútuo, confirmação cifrada,
+prova de vida e autorização local adicional do monitor. A interface também aceita
+textos diagnósticos offer/answer/ice, que são opacos e não iniciam WebRTC. Os
+envelopes reservados de quadros JPEG e entrada são produzidos e consumidos apenas
+pelo processo nativo, não pelo renderer. TLS termina no relay, mas o conteúdo da
+ponte dedicada recebe uma camada cifrada entre clientes; isso continua experimental
+e não substitui a conferência independente das identidades.
 
 O cliente limita payload a 8 KiB, linha a 16 KiB, fila a oito sinais e taxa a 20
 mensagens por segundo por direção. Excesso, protocolo inválido ou papel incorreto
@@ -222,8 +256,19 @@ continua bloqueado. A ponte dedicada exige as condições de NATIVE_IO_DESKTOP.m
 
 `pnpm --filter @remotedesk/desktop test` executa testes de componentes e serviços
 com HTTP/IPC simulados; isso não é E2E real. `pnpm build:desktop` verifica TypeScript
-e gera o frontend. Captura nativa, instalador, API/PostgreSQL reais e comunicação
-entre dois computadores exigem validação em ambiente provisionado.
+e gera o frontend. O NSIS `0.1.0` anterior teve instalação limpa e inicialização validadas
+em uma conta Windows local autorizada: abriu sem sessão, mostrou captura bloqueada e
+fechar a janela ocultou o processo na bandeja. Isso não validou atualização, saída
+pelo menu da bandeja, captura/entrada física, API/PostgreSQL reais ou comunicação
+entre dois computadores; detalhes em [ATUALIZACAO-WINDOWS.md](../../docs/ATUALIZACAO-WINDOWS.md).
+
+Em 14/11/2026, o binário `release` recompilado do worktree atual também foi aberto
+diretamente e inspecionado na interface nativa. Dispositivos, captura local,
+pareamento, consentimento, relay e identidade do operador renderizaram; as ações que
+exigem convite, autenticação ou autorização permaneceram desabilitadas. Marcar o
+consentimento da prévia não liberou a captura, e fechar a janela manteve o processo
+oculto como esperado. Essa inspeção não instalou o NSIS recém-gerado, não forneceu
+credenciais e não chamou API/relay.
 
 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib agent_`
 testa DPAPI real do usuário Windows em arquivos temporários próprios, persistência
@@ -279,5 +324,7 @@ O transporte cifrado experimental e os codecs agora estão ligados no processo
 nativo, com confirmação de chaves e teste de duas pontas Rust. Formato em
 [ENCRYPTED_TRANSPORT_DESKTOP.md](./ENCRYPTED_TRANSPORT_DESKTOP.md). A nova ponte
 de monitor consentido, renderer e entrada é descrita em
-[NATIVE_IO_DESKTOP.md](./NATIVE_IO_DESKTOP.md); testes usam dispositivo artificial,
-sem comprovação de captura/entrada físicas, app instalado ou duas máquinas.
+[NATIVE_IO_DESKTOP.md](./NATIVE_IO_DESKTOP.md); a suíte integrada usa dispositivo
+artificial, enquanto cinco testes opt-in separados exercitam captura física, frame
+cifrado, movimento no-op e clique/digitação locais no driver real. Eles não comprovam
+o fluxo instalado nem comunicação entre duas máquinas.

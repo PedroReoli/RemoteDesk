@@ -51,7 +51,9 @@ A interface do aplicativo desktop utiliza **TailwindCSS** estruturado com **Desi
 
 ## 4. Política de Segurança & Segredos (Decisão D6)
 
-* Arquivos `.env`, senhas, chaves Ed25519 e dumps de banco de dados (`.sql.gz`) **NUNCA são versionados no Git**.
+* Arquivos `.env`, senhas, chaves Ed25519 e dumps de banco de dados (`.dump` e `.partial`) **NUNCA são versionados no Git**.
 * O versionamento mantém apenas `.env.example` com placeholders não sensíveis.
 * Backups são gerados em pasta externa segura (`~/.domus_backups/remotedesk/`).
-* A criptografia de sessão de vídeo/dados é autenticada e ponta a ponta. Chaves Ed25519 são reservadas estritamente para assinatura e identificação do dispositivo (nunca cifragem bruta).
+* A ponte experimental cifra envelopes entre clientes depois de handshake autenticado;
+  ainda não recebeu revisão criptográfica externa nem validação física. Chaves Ed25519
+  são usadas para assinatura e identificação, nunca para cifragem bruta.

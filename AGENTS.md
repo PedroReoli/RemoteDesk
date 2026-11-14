@@ -1,0 +1,41 @@
+# Instruções para agentes
+
+Leia `docs/AI-CONTINUITY.md`, `README.md` e a documentação da área alterada antes
+de trabalhar. O checkout e os testes atuais são a fonte de verdade; relatórios
+históricos não substituem verificação.
+
+## Regras obrigatórias
+
+- Preserve alterações existentes. Não use `git clean`, `reset`, `checkout`,
+  `rebase`, `stash` ou exclusões sem autorização específica.
+- Use Conventional Commits e faça commits pequenos e coerentes depois de validar
+  cada incremento. Não faça push ou deploy sem autorização expressa.
+- Nunca trate mocks, dois processos locais, build verde ou sinalização pronta como
+  prova de acesso remoto real.
+- Captura e entrada exigem pedido válido, identidade conferida, consentimento humano
+  local, canal cifrado e lease nativa. Mantenha o comportamento fail-closed.
+- Não exponha JWTs, senhas, convites, chaves privadas, arquivos DPAPI ou URLs com
+  credenciais em logs, commits, testes ou documentação.
+- Não execute migrations destrutivas nem altere bancos existentes sem revisão e
+  autorização. Testes PostgreSQL devem usar banco isolado.
+- Preserve acessibilidade, foco visível e movimento reduzido. A interface usa os
+  componentes em `apps/desktop/src/components/ui` e tokens de `globals.css`.
+- Antes de afirmar prontidão, diferencie evidência local, CI, aplicativo instalado e
+  teste físico entre dois computadores Windows.
+
+## Verificação mínima
+
+Execute somente o que for proporcional à mudança. Para alterações integradas:
+
+```powershell
+pnpm check:versions
+pnpm check:lines
+pnpm --filter @remotedesk/desktop typecheck
+pnpm --filter @remotedesk/desktop test
+pnpm --filter @remotedesk/desktop build
+cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
+git diff --check
+```
+
+Testes físicos `ignored` só podem ser executados explicitamente em host autorizado e
+ocioso. Consulte `apps/desktop/NATIVE_IO_DESKTOP.md`.
