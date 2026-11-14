@@ -66,11 +66,6 @@ pub async fn start_native_session(
         control_enabled,
     );
     consent.native_audit.record(&pending)?;
-    if let Err(error) = session.start(grant) {
-        session.stop();
-        consent.native_audit.confirm(&pending, "NOT_STARTED")?;
-        return Err(error);
-    }
     if let Err(error) = crate::host_consent::record_native_event(
         &credentials,
         &request_id,
@@ -84,7 +79,18 @@ pub async fn start_native_session(
         session.stop();
         return Err(format!("{error} Compartilhamento interrompido."));
     }
+    let current = relay.selected(&request_id, generation)?;
+    if !std::sync::Arc::ptr_eq(&session, &current) || !session.lease.channel_fresh() {
+        session.stop();
+        return Err(
+            "Conexão mudou antes da confirmação central; compartilhamento bloqueado.".into(),
+        );
+    }
     if let Err(error) = session.bind_audit(crate::native_session::NativeAuditBinding { pending }) {
+        session.stop();
+        return Err(error);
+    }
+    if let Err(error) = session.start(grant) {
         session.stop();
         return Err(error);
     }

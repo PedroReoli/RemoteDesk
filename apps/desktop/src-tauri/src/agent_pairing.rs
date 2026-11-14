@@ -343,6 +343,7 @@ pub async fn prepare_agent_identity(
 pub async fn accept_agent_invitation(
     app: tauri::AppHandle,
     state: State<'_, PairingState>,
+    consent: State<'_, crate::host_consent::ConsentState>,
     api_url: String,
     device_id: String,
     invitation_id: String,
@@ -354,9 +355,10 @@ pub async fn accept_agent_invitation(
         .gate
         .try_lock()
         .map_err(|_| "Outra operação de identidade está em andamento.")?;
-    *state.token.lock().await = None;
     let base = origin(&api_url)?;
     validate_device(&device_id)?;
+    consent.native_audit.ensure_identity(&base, &device_id)?;
+    *state.token.lock().await = None;
     let root = directory(&app)?;
     if !uuid(&invitation_id) || !nonce(&token) {
         return Err("Convite inválido.".into());
@@ -384,6 +386,7 @@ pub async fn accept_agent_invitation(
 pub async fn authenticate_agent(
     app: tauri::AppHandle,
     state: State<'_, PairingState>,
+    consent: State<'_, crate::host_consent::ConsentState>,
     api_url: String,
     device_id: String,
 ) -> Result<IdentityResult, String> {
@@ -393,6 +396,7 @@ pub async fn authenticate_agent(
         .map_err(|_| "Outra operação de identidade está em andamento.")?;
     let base = origin(&api_url)?;
     validate_device(&device_id)?;
+    consent.native_audit.ensure_identity(&base, &device_id)?;
     authenticate(&state, &directory(&app)?, &base, &device_id).await
 }
 
@@ -400,7 +404,9 @@ pub async fn authenticate_agent(
 pub async fn clear_agent_auth(
     state: State<'_, PairingState>,
     relay: State<'_, crate::relay_client::RelayState>,
+    consent: State<'_, crate::host_consent::ConsentState>,
 ) -> Result<(), String> {
+    consent.native_audit.ensure_no_unconfirmed()?;
     relay.stop_for_request(None);
     let _guard = state
         .gate

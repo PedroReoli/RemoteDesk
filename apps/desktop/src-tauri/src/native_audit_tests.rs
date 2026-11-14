@@ -42,16 +42,72 @@ fn pending_terminal_event_survives_restart_and_confirmation() {
             .count(),
         0
     );
-    let ciphertext = fs::read(
-        fs::read_dir(directory.path())
+    let archive = directory.path().join(ARCHIVE_DIRECTORY);
+    let archived_pending = fs::read_dir(&archive)
+        .unwrap()
+        .find_map(|entry| {
+            let path = entry.ok()?.path();
+            (path.extension().and_then(|value| value.to_str()) == Some("pending")).then_some(path)
+        })
+        .unwrap();
+    let ciphertext = fs::read(archived_pending).unwrap();
+    assert_eq!(
+        fs::read_dir(archive)
             .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path(),
+            .filter_map(Result::ok)
+            .count(),
+        2
+    );
+    assert!(!String::from_utf8_lossy(&ciphertext).contains("request-test"));
+}
+
+#[test]
+fn pending_obligation_blocks_identity_rotation_until_confirmation() {
+    let store = NativeAuditStore::default();
+    let record = pending();
+    store.record(&record).unwrap();
+    assert!(store
+        .ensure_identity("https://test.invalid", "device-test")
+        .is_ok());
+    assert!(store
+        .ensure_identity("https://other.invalid", "device-other")
+        .is_err());
+    assert!(store.ensure_no_unconfirmed().is_err());
+    store.confirm(&record, "NOT_STARTED").unwrap();
+    assert!(store.ensure_no_unconfirmed().is_ok());
+}
+
+#[test]
+fn interrupted_archive_recovers_without_losing_evidence() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = NativeAuditStore::default();
+    store.initialize(directory.path().into()).unwrap();
+    let record = pending();
+    store.record(&record).unwrap();
+    let digest = key(&record);
+    let archive = directory.path().join(ARCHIVE_DIRECTORY);
+    fs::create_dir(&archive).unwrap();
+    write(
+        directory.path(),
+        &format!("{digest}.ack"),
+        &Confirmation {
+            key: digest.clone(),
+            resolution: "STOPPED".into(),
+        },
     )
     .unwrap();
-    assert!(!String::from_utf8_lossy(&ciphertext).contains("request-test"));
+    fs::rename(
+        directory.path().join(format!("{digest}.ack")),
+        archive.join(format!("{digest}.ack")),
+    )
+    .unwrap();
+
+    store.confirm(&record, "STOPPED").unwrap();
+
+    assert!(archive.join(format!("{digest}.pending")).is_file());
+    assert!(archive.join(format!("{digest}.ack")).is_file());
+    assert!(archive.join(format!("{digest}.ack.recovered")).is_file());
+    assert!(store.ensure_no_unconfirmed().is_ok());
 }
 
 #[test]

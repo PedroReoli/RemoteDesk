@@ -18,6 +18,7 @@ use zeroize::Zeroizing;
 
 const CONTEXT: &[u8] = b"remotedesk-native-audit-outbox:v1";
 const MAX_RECORDS: usize = 4096;
+const ARCHIVE_DIRECTORY: &str = "confirmed";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct NativeAuditPending {
@@ -212,10 +213,76 @@ impl NativeAuditStore {
         Ok(rows)
     }
 
+    fn archive_confirmed(
+        &self,
+        root: &Path,
+        rows: &[(NativeAuditPending, bool)],
+    ) -> Result<bool, String> {
+        if !rows.iter().any(|(_, confirmed)| *confirmed) {
+            return Ok(false);
+        }
+        let archive = root.join(ARCHIVE_DIRECTORY);
+        fs::create_dir_all(&archive)
+            .map_err(|_| "Não foi possível preparar o arquivo de auditoria nativa.")?;
+        let metadata = fs::symlink_metadata(&archive)
+            .map_err(|_| "Arquivo de auditoria nativa indisponível.")?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err("Arquivo de auditoria nativa inválido.".into());
+        }
+        for (record, confirmed) in rows.iter().filter(|(_, confirmed)| *confirmed) {
+            debug_assert!(*confirmed);
+            let digest = key(record);
+            let pending_source = root.join(format!("{digest}.pending"));
+            let ack_source = root.join(format!("{digest}.ack"));
+            let pending_target = archive.join(format!("{digest}.pending"));
+            let ack_target = archive.join(format!("{digest}.ack"));
+            let saved: NativeAuditPending = read(&pending_source)?;
+            let confirmation: Confirmation = read(&ack_source)?;
+            if !same(record, &saved)
+                || confirmation.key != digest
+                || !matches!(confirmation.resolution.as_str(), "STOPPED" | "NOT_STARTED")
+            {
+                return Err("Prova confirmada de auditoria nativa inválida.".into());
+            }
+            if pending_target.exists() {
+                return Err("Arquivo de auditoria nativa contém registro duplicado.".into());
+            }
+            // The acknowledgement moves first. A crash between the two renames leaves
+            // the pending record active, so reconciliation safely repeats the terminal
+            // event instead of losing an audit obligation.
+            if ack_target.exists() {
+                let archived: Confirmation = read(&ack_target)?;
+                if archived.key != digest || archived.resolution != confirmation.resolution {
+                    return Err("Confirmação arquivada diverge da recuperação pendente.".into());
+                }
+                let recovered = archive.join(format!("{digest}.ack.recovered"));
+                if recovered.exists() {
+                    return Err("Arquivo de auditoria nativa contém recuperação duplicada.".into());
+                }
+                fs::rename(&ack_source, &recovered).map_err(|_| {
+                    "Não foi possível preservar a confirmação recuperada de auditoria nativa."
+                })?;
+            } else {
+                fs::rename(&ack_source, &ack_target)
+                    .map_err(|_| "Não foi possível arquivar a confirmação de auditoria nativa.")?;
+            }
+            fs::rename(&pending_source, &pending_target)
+                .map_err(|_| "Não foi possível arquivar o registro de auditoria nativa.")?;
+        }
+        Ok(true)
+    }
+
     pub(crate) fn refresh(&self) -> Result<(), String> {
         let result = self
             .root()
-            .and_then(|root| self.scan(&root))
+            .and_then(|root| {
+                let rows = self.scan(&root)?;
+                if self.archive_confirmed(&root, &rows)? {
+                    self.scan(&root)
+                } else {
+                    Ok(rows)
+                }
+            })
             .and_then(|rows| {
                 *self
                     .cache
@@ -231,8 +298,17 @@ impl NativeAuditStore {
 
     pub(crate) fn record(&self, record: &NativeAuditPending) -> Result<(), String> {
         let result = (|| {
+            self.refresh()?;
             let root = self.root()?;
-            self.scan(&root)?;
+            if self
+                .cache
+                .lock()
+                .map_err(|_| "Índice da auditoria nativa indisponível.")?
+                .len()
+                >= MAX_RECORDS
+            {
+                return Err("Limite de obrigações pendentes da auditoria nativa atingido.".into());
+            }
             let digest = key(record);
             write(&root, &format!("{digest}.pending"), record)?;
             let saved: NativeAuditPending = read(&root.join(format!("{digest}.pending")))?;
@@ -245,6 +321,38 @@ impl NativeAuditStore {
             self.fault.store(true, Ordering::SeqCst);
         }
         result
+    }
+
+    pub(crate) fn ensure_no_unconfirmed(&self) -> Result<(), String> {
+        self.refresh()?;
+        if self
+            .cache
+            .lock()
+            .map_err(|_| "Índice da auditoria nativa indisponível.")?
+            .is_empty()
+        {
+            Ok(())
+        } else {
+            Err(
+                "Há auditoria nativa pendente; reconecte a identidade atual antes de removê-la."
+                    .into(),
+            )
+        }
+    }
+
+    pub(crate) fn ensure_identity(&self, origin: &str, device_id: &str) -> Result<(), String> {
+        self.refresh()?;
+        if self
+            .cache
+            .lock()
+            .map_err(|_| "Índice da auditoria nativa indisponível.")?
+            .iter()
+            .all(|(record, _)| record.origin == origin && record.device_id == device_id)
+        {
+            Ok(())
+        } else {
+            Err("Outra identidade possui auditoria nativa pendente; restaure-a e reconcilie antes de trocar o pareamento.".into())
+        }
     }
 
     pub(crate) fn confirm(
