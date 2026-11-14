@@ -35,23 +35,6 @@ jobs:
           BOOTSTRAP_EMAIL: initial@example.invalid
           BOOTSTRAP_NAME: Validation Admin
         run: printf '%s' 'temporary-test-password-for-db' | pnpm --filter @remotedesk/database exec node scripts/bootstrap-admin.mjs
-      - name: Start compiled API and check database readiness
-        env:
-          NODE_ENV: production
-          JWT_SECRET: ci-only-api-secret-for-runtime-validation
-        run: |
-          pnpm build:api
-          node packages/api/dist/server.js &
-          api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
-          for attempt in {1..20}; do
-            if curl --fail --silent --max-time 2 http://127.0.0.1:3001/readyz; then
-              exit 0
-            fi
-            kill -0 "$api_pid" || exit 1
-            sleep 1
-          done
-          exit 1
       - name: PostgreSQL integration tests
         env:
           REMOTEDESK_TEST_DATABASE_URL: postgresql://remotedesk:ci-only-password@127.0.0.1:5432/remotedesk_validation?schema=public
@@ -66,6 +49,44 @@ jobs:
             echo 'Duplicate operator provisioning unexpectedly succeeded'
             exit 1
           fi
+      - name: Check compiled API readiness and operator catalog with the CLI
+        env:
+          NODE_ENV: production
+          JWT_SECRET: ci-only-api-secret-for-runtime-validation
+          REMOTEDESK_API: http://127.0.0.1:3001
+        run: |
+          set -euo pipefail
+          pnpm build:api
+          node packages/api/dist/server.js &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl --fail --silent --max-time 2 "$REMOTEDESK_API/readyz" >/dev/null; then
+              break
+            fi
+            kill -0 "$api_pid" || exit 1
+            sleep 1
+          done
+          curl --fail --silent --show-error --max-time 2 "$REMOTEDESK_API/readyz" >/dev/null
+          response="$(curl --fail --silent --show-error --max-time 5 \
+            -H 'Content-Type: application/json' \
+            --data '{"email":"operator@example.invalid","password":"temporary-operator-test-password"}' \
+            "$REMOTEDESK_API/api/v1/auth/login")"
+          REMOTEDESK_TOKEN="$(printf '%s' "$response" | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const { accessToken } = JSON.parse(readFileSync(0, "utf8"));
+            if (typeof accessToken !== "string" || !accessToken) process.exit(1);
+            process.stdout.write(accessToken);
+          ')"
+          export REMOTEDESK_TOKEN
+          node scripts/e2e/cli.js run --json | tee "$RUNNER_TEMP/remotedesk-readiness.jsonl"
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { readFileSync } from "node:fs";
+            const results = readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse);
+            assert.equal(results.at(-1).ok, true);
+            assert.equal(results.find(({command}) => command === "devices")?.data?.count, 0);
+          ' "$RUNNER_TEMP/remotedesk-readiness.jsonl"
       - name: Back up and restore the isolated database
         env:
           PGHOST: 127.0.0.1
