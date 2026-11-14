@@ -17,6 +17,8 @@ id_ed25519.*
 # Databases & Backups (NUNCA versionar backups no repo)
 *.sql
 *.sql.gz
+*.dump
+*.dump.partial
 *.sqlite
 *.sqlite3
 *.db

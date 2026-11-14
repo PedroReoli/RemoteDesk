@@ -59,6 +59,19 @@ pnpm --filter @remotedesk/api start
 ```
 
 `pnpm dev:api` compila e inicia o mesmo servidor. Reinicie após editar o código.
-A API HTTP escuta em `127.0.0.1:3001` por padrão. Para o piloto, configure o proxy HTTPS e o relay TLS conforme [Sinalização e relay](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` é um esboço legado com RustDesk e referencia um Dockerfile ausente. O cliente nativo usa o relay do Fastify.
+Por padrão, a API HTTP escuta em `127.0.0.1:3001`. Para o piloto, configure o proxy HTTPS e o relay TLS conforme a [documentação de sinalização](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` é um esboço legado com RustDesk e referencia um Dockerfile ausente. O cliente nativo usa o relay do Fastify.
 
-A seed cria somente papeis, sem contas nem dados de demonstracao. A API oferece login e bootstrap inicial; veja packages/api/AUTH_BOOTSTRAP.md para criar o primeiro administrador por entrada privada. Para novas migrations em desenvolvimento use prisma:migrate:dev; nao use em producao. A migration inicial pressupoe banco vazio; para banco existente avalie baseline antes de aplicar. A CI cria PostgreSQL descartavel e verifica migration, segunda execucao da seed e diferenca de schema. Ela ainda precisa ser executada no GitHub. API: /docs e /openapi.json.
+A seed cria somente papéis. Crie o primeiro administrador seguindo o [procedimento de bootstrap](./packages/api/AUTH_BOOTSTRAP.md). A migration inicial pressupõe um banco vazio. Para bancos existentes, revise o baseline antes de aplicar migrations. A CI valida as migrations e a seed em PostgreSQL descartável. A especificação HTTP está em `/openapi.json`.
+
+## Backup e restauração
+
+Com `DATABASE_URL` configurada e o cliente PostgreSQL compatível no PATH, execute
+`node packages/database/scripts/backup.js`. O comando grava um dump compactado
+fora do Git, em `~/.domus_backups/remotedesk`, e imprime o caminho somente após
+sucesso. Arquivos com extensão `.partial` indicam um dump incompleto.
+
+Restaure apenas dumps de origem confiável. Crie um banco isolado vazio, configure
+a conexão de destino com as variáveis do cliente PostgreSQL e execute
+`pg_restore --exit-on-error --single-transaction --no-owner --dbname=NOME_DO_BANCO_VAZIO CAMINHO_DO_DUMP`.
+Confira migrations, contas e registros antes de usar a cópia. O dump cobre o
+banco da aplicação. Certificados TLS e segredos da API exigem backup separado.
