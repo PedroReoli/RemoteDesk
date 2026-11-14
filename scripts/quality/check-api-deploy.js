@@ -32,6 +32,7 @@ function requireText(source, expected, message) {
 try {
   const dockerfile = readFileSync(join(root, 'packages/api/Dockerfile'), 'utf8')
   const compose = readFileSync(join(root, 'infra/docker/docker-compose.vps.yml'), 'utf8')
+  const workflow = readFileSync(join(root, '.github/workflows/database.yml'), 'utf8')
   const runtime = dockerfile.slice(dockerfile.lastIndexOf('FROM runtime-base AS runtime'))
 
   for (const stage of [
@@ -49,6 +50,9 @@ try {
   }
   requireText(compose, 'target: runtime', 'O serviço API deve selecionar o estágio runtime.')
   requireText(compose, 'target: migrate', 'O serviço de migration deve selecionar o estágio migrate.')
+  requireText(workflow, 'docker build --target runtime --tag remotedesk-api:ci', 'A CI deve construir o alvo runtime.')
+  requireText(workflow, 'docker build --target migrate --tag remotedesk-migrate:ci', 'A CI deve construir o alvo migrate.')
+  requireText(workflow, '! command -v pnpm', 'A CI deve impedir pnpm no container de runtime.')
 
   runPnpm(['--filter', '@remotedesk/database', 'prisma:generate'])
   runPnpm(['build:api'])

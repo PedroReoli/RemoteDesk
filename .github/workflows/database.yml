@@ -53,6 +53,28 @@ jobs:
         run: pnpm check:notices
       - name: Verify minimal API deployment
         run: pnpm check:api-deploy
+      - name: Build and inspect API container targets
+        run: |
+          set -euo pipefail
+          docker build --target runtime --tag remotedesk-api:ci --file packages/api/Dockerfile .
+          docker build --target migrate --tag remotedesk-migrate:ci --file packages/api/Dockerfile .
+          test "$(docker image inspect --format '{{.Config.User}}' remotedesk-api:ci)" = node
+          test "$(docker image inspect --format '{{.Config.User}}' remotedesk-migrate:ci)" = node
+          docker run --rm --entrypoint sh remotedesk-api:ci -c '
+            set -eu
+            test "$(id -u)" -ne 0
+            test -f dist/server.js
+            test ! -d src
+            test ! -d scripts
+            test ! -d packages
+            ! command -v pnpm
+          '
+          docker run --rm --entrypoint sh remotedesk-migrate:ci -c '
+            set -eu
+            test "$(id -u)" -ne 0
+            command -v pnpm >/dev/null
+            test -f packages/database/prisma/schema.prisma
+          '
       - run: pnpm --filter @remotedesk/database prisma:migrate:deploy
       - run: pnpm --filter @remotedesk/database prisma:seed
       - run: pnpm --filter @remotedesk/database exec node scripts/verify-seed.mjs
