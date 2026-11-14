@@ -57,6 +57,9 @@ try {
   requireText(workflow, 'docker build --target runtime --tag remotedesk-api:ci', 'A CI deve construir o alvo runtime.')
   requireText(workflow, 'docker build --target migrate --tag remotedesk-migrate:ci', 'A CI deve construir o alvo migrate.')
   requireText(workflow, 'docker run --rm --read-only --tmpfs /tmp --cap-drop ALL', 'A CI deve inspecionar os containers sob hardening.')
+  requireText(workflow, 'remotedesk-migrate:ci', 'A CI deve executar migrations pela imagem de manutenção.')
+  requireText(workflow, 'http://127.0.0.1:3001/readyz', 'A CI deve testar readiness da imagem de runtime.')
+  requireText(workflow, ".State.ExitCode}}' \"$container_name\"", 'A CI deve exigir encerramento limpo do container.')
   requireText(workflow, '! command -v pnpm', 'A CI deve impedir pnpm no container de runtime.')
 
   runPnpm(['--filter', '@remotedesk/database', 'prisma:generate'])

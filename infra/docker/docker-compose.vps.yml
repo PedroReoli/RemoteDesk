@@ -23,6 +23,7 @@ services:
       target: runtime
     environment:
       NODE_ENV: production
+      HOME: /tmp
       DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in the environment}
       CORS_ORIGIN: ${CORS_ORIGIN:?set CORS_ORIGIN in the environment}
@@ -69,6 +70,7 @@ services:
       target: migrate
     environment:
       NODE_ENV: production
+      HOME: /tmp
       DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
     depends_on:
       postgres:
