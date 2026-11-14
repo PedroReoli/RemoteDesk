@@ -1,0 +1,38 @@
+# Operação da API e do relay
+
+Use este mapa com o `README.md` e `docs/PILOTO-WINDOWS.md`. Ele não substitui o
+monitoramento do ambiente.
+
+## Configuração validada no início
+
+- `API_HOST` e `SIGNALING_LISTEN_HOST` aceitam somente IP explícito; o padrão é
+  `127.0.0.1`.
+- `PORT` e `SIGNALING_PORT` aceitam inteiros entre 1 e 65535.
+- `LOG_LEVEL` aceita `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent`.
+- `CORS_ORIGIN` aceita uma única origem HTTPS exata ou as origens HTTP locais
+  aprovadas (`tauri.localhost`, `localhost` e loopback). Wildcard, credenciais,
+  caminho, query e fragmento são rejeitados.
+- Em produção, `JWT_SECRET` precisa ter pelo menos 32 caracteres.
+
+Configuração inválida encerra o processo em vez de aplicar fallback permissivo.
+
+## Sinais operacionais
+
+`/healthz` mede vida do processo e `/readyz` consulta o PostgreSQL. O relay registra
+eventos de diagnóstico `connection_accepted`, `connection_rejected` e
+`connection_closed` (nível `debug`), além dos eventos de sala `room_ready`,
+`handshake_verified` e `room_closed`. Cada registro contém somente tipo, motivo
+controlado e contagens atuais de sockets/salas; não inclui JWT, IP, pedido, usuário,
+chave ou conteúdo transmitido.
+
+Correlacione requisições HTTP pelo `x-request-id`. Respostas 5xx não devolvem
+mensagens internas ao cliente. Monitore externamente indisponibilidade de `/readyz`,
+reinícios e repetição anormal de rejeições/fechamentos. Não invente limiares sem medir
+o piloto.
+
+## Limites
+
+Os contadores do relay são instantâneos e não persistentes. O rate limit HTTP é por
+processo; múltiplas instâncias exigem limitação distribuída no proxy ou infraestrutura.
+O Compose não fornece proxy HTTPS, firewall, armazenamento de logs, alertas nem
+rotação de segredos.

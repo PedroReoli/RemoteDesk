@@ -16,4 +16,9 @@ Depois de `ready`, as pontas devem completar o handshake de `EXPERIMENTAL_MUTUAL
 
 O monitor revalida as garantias em intervalos de até um segundo com timeout de dois segundos e encerra as pontas em revogação, falha ou expiração. Cada mensagem também é revalidada antes do encaminhamento. Não há garantia de revogação instantânea ou de que um pacote não seja entregue se a revogação ocorrer logo após sua checagem. Tokens e pedidos expiram; renovar com segurança exige reconectar com nova autorização. Não usar esse canal para dados sensíveis ou controle real até existir vinculação criptográfica dos pares, consentimento nativo verificável, garantia de fechamento imediato e testes completos.
 
+O processo emite logs estruturados de aceitação/rejeição de conexão, sala pronta,
+handshake verificado e fechamento. Os eventos contêm somente tipo, motivo controlado
+e contagens de sockets/salas, sem token, IP, identidade, chave ou conteúdo. Consulte
+`OPERATIONS.md`; o ambiente ainda precisa coletar, reter e alertar esses logs.
+
 O contrato TCP/TLS fica fora do OpenAPI HTTP. O cliente nativo valida certificado e hostname no Windows. A ponte experimental transmite envelopes cifrados entre os pares sobre a sinalização opaca. O relay termina o TLS e encaminha esses envelopes, cuja cifra é tratada pelo desktop. O plano de dados estruturado da API continua reservado aos testes. Consulte [Tela e entrada nativas](../../apps/desktop/NATIVE_IO_DESKTOP.md). Os testes locais usam certificados temporários e exigem OpenSSL. A CI também testa o handshake com PostgreSQL isolado. A operação entre dois computadores ainda precisa ser demonstrada.

@@ -15,7 +15,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   binário release e no aplicativo instalado.
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
-- Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e oito
+- Frontend: 99 testes e typecheck aprovados. API: 57 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
 - Rust: 114 testes automatizados aprovados (100 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
@@ -38,6 +38,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - A migration `20261114000000_append_only_audit` rejeita `UPDATE` e `DELETE` em
   `ai_actions`. O teste PostgreSQL correspondente está escrito, mas ainda precisa
   ser executado no ambiente isolado/CI após a migration.
+- Configuração operacional agora falha cedo para bind HTTP, portas, CORS e nível de
+  log inválidos. O relay emite eventos estruturados sem identificadores, credenciais,
+  chaves ou conteúdo; coleta, retenção e alertas continuam responsabilidade do
+  ambiente. Veja `packages/api/OPERATIONS.md`.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

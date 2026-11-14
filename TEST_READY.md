@@ -6,7 +6,7 @@ verdade; este resumo não substitui a execução dos comandos.
 ## Evidência automatizada atual
 
 - Desktop React: 99 testes aprovados e typecheck aprovado.
-- API: 56 testes aprovados; oito integrações PostgreSQL são ignoradas quando
+- API: 57 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
 - Rust: 100 testes unitários e 14 adversariais aprovados. Cinco testes físicos são
   `ignored` por padrão e não devem ser executados em um computador em uso.

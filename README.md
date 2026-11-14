@@ -61,7 +61,7 @@ pnpm --filter @remotedesk/api start
 ```
 
 `pnpm dev:api` compila e inicia o mesmo servidor. Reinicie após editar o código.
-Por padrão, a API HTTP escuta em `127.0.0.1:3001`. Para o piloto, configure o proxy HTTPS e o relay TLS conforme a [documentação de sinalização](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` executa PostgreSQL e a API/relay Fastify; não inclui proxy, firewall ou monitoramento. Revise suas limitações antes de usar. O cliente nativo usa o relay do Fastify.
+Por padrão, a API HTTP escuta em `127.0.0.1:3001`. Para o piloto, configure o proxy HTTPS e o relay TLS conforme a [documentação de sinalização](./packages/api/SIGNALING_RELAY.md) e o [mapa operacional](./packages/api/OPERATIONS.md). O Compose em `infra/docker` executa PostgreSQL e a API/relay Fastify; não inclui proxy, firewall ou monitoramento. Revise suas limitações antes de usar. O cliente nativo usa o relay do Fastify.
 
 A seed cria somente papéis. Crie o primeiro administrador seguindo o [procedimento de bootstrap](./packages/api/AUTH_BOOTSTRAP.md). A migration inicial pressupõe um banco vazio. Para bancos existentes, revise o baseline antes de aplicar migrations. A CI valida as migrations e a seed em PostgreSQL descartável. A especificação HTTP está em `/openapi.json`.
 

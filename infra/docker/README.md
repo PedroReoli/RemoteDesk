@@ -54,3 +54,5 @@ backup sem demonstrar restauração não constitui um procedimento de recuperaç
 Esta configuração ainda precisa de build e execução em um host com Docker. Ela
 não define proxy HTTPS, firewall, rotação de segredos, monitoramento, atualização
 ou backup off-site; esses itens precisam de procedimentos do ambiente escolhido.
+Os sinais já emitidos pela aplicação estão resumidos em
+`packages/api/OPERATIONS.md`.
