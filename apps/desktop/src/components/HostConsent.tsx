@@ -46,13 +46,23 @@ export function HostConsentIndicator({ entries, unavailable }: { entries: HostEn
   </Alert>
 }
 
-const labels: Record<string, string> = {
-  PENDING: 'Aguardando revisão local', APPROVED_TRANSPORT_BLOCKED: 'Aprovação registrada; monitor exige autorização nativa adicional',
-  DENIED: 'Recusado', REVOKED: 'Revogação confirmada', LOCAL_REVOKED_SYNC_PENDING: 'Bloqueado localmente; sincronização pendente',
-  LOCAL_DENIED_SYNC_PENDING: 'Recusado localmente; confirmação da API pendente',
-  EXPIRED_BLOCKED: 'Pedido expirado; bloqueado', IDENTITY_UNVERIFIED_BLOCKED: 'Identidade precisa de nova verificação; bloqueado',
-  UNKNOWN_BLOCKED: 'Estado remoto não confirmado; bloqueado',
+const statusPresentation: Record<string, { label: string; variant: 'neutral' | 'success' | 'warning' | 'danger' }> = {
+  PENDING: { label: 'Aguardando revisão local', variant: 'warning' },
+  APPROVED_TRANSPORT_BLOCKED: { label: 'Aprovado; monitor ainda bloqueado', variant: 'warning' },
+  DENIED: { label: 'Recusado', variant: 'danger' },
+  REVOKED: { label: 'Revogação confirmada', variant: 'danger' },
+  LOCAL_REVOKED_SYNC_PENDING: { label: 'Bloqueado localmente; sincronização pendente', variant: 'danger' },
+  LOCAL_DENIED_SYNC_PENDING: { label: 'Recusado localmente; confirmação pendente', variant: 'danger' },
+  EXPIRED_BLOCKED: { label: 'Expirado e bloqueado', variant: 'neutral' },
+  IDENTITY_UNVERIFIED_BLOCKED: { label: 'Identidade não verificada; bloqueado', variant: 'danger' },
+  UNKNOWN_BLOCKED: { label: 'Estado remoto não confirmado; bloqueado', variant: 'danger' },
 }
+
+function formatExpiration(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
 export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpdate: (rows: HostEntry[]) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -81,18 +91,24 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     {busy && <p role="status">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
     {entries.length === 0 && <p>Nenhum pedido carregado na memória local. Consulte a API para verificar pendências.</p>}
-    <ul className="space-y-3">{entries.map((entry) => <li key={entry.request.id} className="space-y-2 rounded-xl border border-domus-border bg-domus-surface p-4">
-      <h3 className="font-bold">Operador (ID): {entry.request.operatorId}</h3>
-      <p>Dispositivo: {entry.request.deviceId} · Ação: {entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</p>
-      <p>Pedido: {entry.request.id} · Válido até: {entry.request.expiresAt}</p>
-      <p role="status">{labels[entry.localStatus] || 'Estado desconhecido; bloqueado'}</p><p>{entry.message}</p>
+    <ul className="space-y-3">{entries.map((entry) => {
+      const presentation = statusPresentation[entry.localStatus] ?? { label: 'Estado desconhecido; bloqueado', variant: 'danger' as const }
+      return <li key={entry.request.id} className="space-y-3 rounded-xl border border-domus-border bg-domus-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Pedido de {entry.request.operatorId}</h3><Badge role="status" variant={presentation.variant}>{presentation.label}</Badge></div>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div><dt className="text-domus-muted">Dispositivo</dt><dd className="break-all font-medium text-domus-ink">{entry.request.deviceId}</dd></div>
+        <div><dt className="text-domus-muted">Permissão solicitada</dt><dd className="font-medium text-domus-ink">{entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</dd></div>
+        <div><dt className="text-domus-muted">ID do pedido</dt><dd className="break-all font-medium text-domus-ink">{entry.request.id}</dd></div>
+        <div><dt className="text-domus-muted">Válido até</dt><dd className="font-medium text-domus-ink"><time dateTime={entry.request.expiresAt} title={entry.request.expiresAt}>{formatExpiration(entry.request.expiresAt)}</time></dd></div>
+      </dl>
+      <p>{entry.message}</p>
       <div className="flex flex-wrap gap-3">
         <Button disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
         <Button variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
         </Button>
       </div>
-    </li>)}</ul>
+    </li>})}</ul>
     <p className="text-sm text-domus-muted">Recusas e revogações persistem neste usuário Windows. Reconcilie os bloqueios com a API antes de reconectar; reabrir o app nunca restaura uma aprovação. O relay não libera compartilhamento sozinho: a ponte cifrada exige handshake, prova de vida e uma autorização nativa adicional do monitor.</p>
     </CardContent>
   </Card>

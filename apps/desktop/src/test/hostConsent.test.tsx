@@ -74,6 +74,8 @@ it('shows operator, action, pending sync and the blocked transport indicator', a
     await act(async () => root.render(<HostConsent entries={[pending]} onUpdate={update} />))
     expect(element.textContent).toContain('test-operator')
     expect(element.textContent).toContain('Controle de mouse e teclado')
+    expect(element.textContent).toContain('Aguardando revisão local')
+    expect(element.textContent).not.toContain('PENDING')
     const stop = Array.from(element.querySelectorAll('button')).find((b) => b.textContent === 'Encerrar e revogar pedido')!
     await act(async () => stop.click())
     expect(update).toHaveBeenCalledWith([revoked])
