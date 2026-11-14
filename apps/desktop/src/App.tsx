@@ -44,6 +44,11 @@ const closeReasonLabels: Record<NonNullable<SessionRequestAuditEvent['reason']>,
   relay_shutdown: 'relay encerrado administrativamente',
 }
 
+function formatDateTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
 export default function App() {
   const consent = useHostConsentStatus()
   const [page, setPage] = useState<Page>('catalog')
@@ -57,20 +62,21 @@ export default function App() {
   const [selected, setSelected] = useState<CatalogDevice | null>(null)
   const [requestId, setRequestId] = useState('')
   const [audit, setAudit] = useState<SessionRequestAuditEvent[] | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busyLabel, setBusyLabel] = useState('')
   const [error, setError] = useState('')
+  const busy = busyLabel.length > 0
   const currentPage = pageMetadata[page]
 
   useEffect(() => {
     if (!configured || credentialExpiresAt <= 0) return
     const expire = () => {
-      setBusy(true); setError('')
+      setBusyLabel('Encerrando sessão expirada…'); setError('')
       void closeRelayIfNative()
         .then(() => setError('A credencial do operador expirou. Entre novamente para continuar.'))
         .catch(() => setError('A credencial expirou e foi removida, mas o fechamento do canal nativo não pôde ser confirmado. Use a ação de parada na bandeja.'))
         .finally(() => {
           configureApi(getApiUrl(), '', 'bearer')
-          setConfigured(false); setCredentialExpiresAt(0); setDevices(null); setSelected(null); setAudit(null); setBusy(false)
+          setConfigured(false); setCredentialExpiresAt(0); setDevices(null); setSelected(null); setAudit(null); setBusyLabel('')
         })
     }
     const remaining = credentialExpiresAt - Date.now()
@@ -80,17 +86,17 @@ export default function App() {
   }, [configured, credentialExpiresAt])
 
   async function loadCatalog() {
-    setBusy(true); setError(''); setSelected(null); setDevices(null)
+    setBusyLabel('Atualizando catálogo…'); setError(''); setSelected(null); setDevices(null)
     try { setDevices(await listDevices()) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao consultar catálogo.') }
-    finally { setBusy(false) }
+    finally { setBusyLabel('') }
   }
 
   async function connect(event: FormEvent) {
     event.preventDefault(); if (busy) return
     const secret = password.current?.value || ''
     if (password.current) password.current.value = ''
-    setBusy(true); setError(''); setDevices(null); setAudit(null)
+    setBusyLabel('Autenticando e carregando catálogo…'); setError(''); setDevices(null); setAudit(null)
     try {
       configureApi(url, '', 'bearer')
       const authenticated = await login(email, secret)
@@ -101,25 +107,25 @@ export default function App() {
     } catch (reason) {
       configureApi(url, '', 'bearer'); setConfigured(false); setCredentialExpiresAt(0)
       setError(reason instanceof Error ? reason.message : 'Autenticação não concluída.')
-    } finally { setBusy(false) }
+    } finally { setBusyLabel('') }
   }
 
   async function loadAudit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(''); setAudit(null)
+    event.preventDefault(); setBusyLabel('Consultando auditoria…'); setError(''); setAudit(null)
     try { setAudit(await getSessionRequestAudit(requestId)) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao consultar auditoria.') }
-    finally { setBusy(false) }
+    finally { setBusyLabel('') }
   }
 
   async function disconnect() {
-    setBusy(true); setError('')
+    setBusyLabel('Encerrando sessão e canal local…'); setError('')
     try {
       await closeRelayIfNative()
       configureApi(getApiUrl(), '', 'bearer')
       setConfigured(false); setCredentialExpiresAt(0); setDevices(null); setSelected(null); setAudit(null)
     } catch {
       setError('Não foi possível encerrar o canal nativo. O acesso foi mantido para permitir nova tentativa segura.')
-    } finally { setBusy(false) }
+    } finally { setBusyLabel('') }
   }
 
   function navigate(destination: Page) {
@@ -161,7 +167,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 p-5 md:p-7">
+      <main aria-busy={busy} className="mx-auto max-w-6xl space-y-5 p-5 md:p-7">
         <section aria-label="Linha de confiança" className="grid gap-3 xl:grid-cols-2"><HostConsentIndicator entries={consent.entries} unavailable={consent.unavailable} /><NativeSessionIndicator /></section>
 
         {(page === 'catalog' || page === 'audit') && !configured && <Card>
@@ -180,12 +186,12 @@ export default function App() {
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void disconnect()}><LogOut aria-hidden="true" /><span>Encerrar sessão e limpar acesso</span></Button>
         </Alert>}
         {error && <Alert role="alert" variant="danger">{error}</Alert>}
-        {busy && <div role="status" className="flex items-center gap-2 text-sm text-domus-muted"><RefreshCw aria-hidden="true" className="size-4 animate-spin" />Consultando API…</div>}
+        {busy && <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-domus-muted"><RefreshCw aria-hidden="true" className="size-4 animate-spin" />{busyLabel}</div>}
 
         {page === 'catalog' && <section aria-labelledby="catalog-title" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="catalog-title" className="text-lg font-semibold">Dispositivos cadastrados</h2><p className="text-sm text-domus-muted">Hosts associados às permissões desta conta.</p></div><Button type="button" variant="secondary" disabled={!configured || busy} onClick={() => void loadCatalog()}><RefreshCw aria-hidden="true" /> Atualizar catálogo</Button></div>
-          {devices === null && !busy && <Card><CardContent className="py-10 text-center text-sm text-domus-muted">Configure o acesso para consultar o catálogo real.</CardContent></Card>}
-          {devices?.length === 0 && <Card><CardContent role="status" className="py-10 text-center text-sm text-domus-muted">Nenhum dispositivo cadastrado.</CardContent></Card>}
+          {devices === null && !busy && <Card><CardContent role="status" className="py-10 text-center text-sm text-domus-muted">{configured ? 'Catálogo ainda não carregado. Use Atualizar catálogo para tentar novamente.' : 'Entre com uma conta autorizada para consultar o catálogo real.'}</CardContent></Card>}
+          {devices?.length === 0 && <Card><CardContent role="status" className="py-10 text-center text-sm text-domus-muted">Nenhum dispositivo disponível para esta conta. Peça a um administrador para revisar as concessões.</CardContent></Card>}
           <ul className="grid gap-4 lg:grid-cols-2">{devices?.map((device) => <li key={device.id}><Card className="h-full"><CardContent className="flex h-full flex-col gap-4">
             <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-semibold">{device.hostname}</h3><p className="truncate font-mono text-xs text-domus-muted">{device.id}</p></div><Badge variant={device.isOnline ? 'success' : 'neutral'}>{device.isOnline ? 'Online' : 'Offline'}</Badge></div>
             <p className="text-sm text-domus-muted">{device.osName}</p><Button type="button" variant="secondary" className="mt-auto" disabled={busy} onClick={() => setSelected(device)}>Solicitar sessão</Button>
@@ -195,8 +201,8 @@ export default function App() {
 
         {page === 'audit' && <Card><CardHeader><CardTitle id="audit-title">Auditoria do pedido e transporte</CardTitle><CardDescription>Eventos do servidor não comprovam, sozinhos, início de mídia ou entrada no host.</CardDescription></CardHeader><CardContent className="space-y-5">
           <form onSubmit={loadAudit} className="flex flex-col gap-3 sm:flex-row sm:items-end"><Label htmlFor="request-id" className="flex-1">ID do pedido<Input id="request-id" value={requestId} required onChange={(event) => setRequestId(event.target.value)} /></Label><Button disabled={!configured || busy || !requestId.trim()}>Consultar pedido</Button></form>
-          {audit?.length === 0 && <p className="text-sm text-domus-muted">Nenhum evento registrado.</p>}
-          {!!audit?.length && <ol className="divide-y divide-domus-border rounded-xl border border-domus-border">{audit.map((event) => <li key={event.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[170px_1fr]"><time className="font-mono text-xs text-domus-muted">{event.createdAt}</time><span>{event.action} ({event.actor}){event.reason ? ` — motivo: ${closeReasonLabels[event.reason]}` : ''}</span></li>)}</ol>}
+          {audit?.length === 0 && <p role="status" className="text-sm text-domus-muted">Nenhum evento registrado para este pedido.</p>}
+          {!!audit?.length && <ol className="divide-y divide-domus-border rounded-xl border border-domus-border">{audit.map((event) => <li key={event.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[190px_1fr]"><time dateTime={event.createdAt} title={event.createdAt} className="text-xs text-domus-muted">{formatDateTime(event.createdAt)}</time><span>{event.action} ({event.actor}){event.reason ? ` — motivo: ${closeReasonLabels[event.reason]}` : ''}</span></li>)}</ol>}
         </CardContent></Card>}
 
         {page === 'preview' && <LocalPreview />}

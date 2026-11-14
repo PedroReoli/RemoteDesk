@@ -32,19 +32,6 @@
   }
   h1, h2, h3 { @apply text-balance; }
   p { @apply text-pretty; }
-  button {
-    @apply rounded-lg border border-domus-border bg-domus-surface px-3 py-2 text-sm font-semibold text-domus-ink transition-colors;
-  }
-  button:hover:not(:disabled) { @apply border-domus-accent bg-domus-accent-soft; }
-  button:disabled { @apply cursor-not-allowed opacity-50; }
-  button:focus-visible, input:focus-visible, select:focus-visible {
-    @apply outline-none ring-2 ring-domus-accent ring-offset-2 ring-offset-domus-bg;
-  }
-  input:not([type='checkbox']), select {
-    @apply mt-1 block min-h-10 w-full rounded-lg border border-domus-border bg-domus-surface px-3 py-2 text-sm text-domus-ink shadow-sm outline-none placeholder:text-domus-muted/70;
-  }
-  input[type='checkbox'] { @apply size-4 rounded border-domus-border accent-domus-accent; }
-  label { @apply text-sm font-medium text-domus-ink; }
   code { @apply rounded-lg border border-domus-border bg-domus-paper px-3 py-2 font-mono text-xs text-domus-ink; }
   [role='alert'] { @apply rounded-xl border border-domus-danger/25 bg-domus-danger-soft px-4 py-3 text-sm text-domus-ink; }
   [role='status'] { @apply text-sm leading-6; }
