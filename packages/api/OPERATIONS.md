@@ -11,7 +11,8 @@ monitoramento do ambiente.
 - `LOG_LEVEL` aceita `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent`.
 - `CORS_ORIGIN` aceita uma única origem HTTPS exata ou as origens HTTP locais
   aprovadas (`tauri.localhost`, `localhost` e loopback). Wildcard, credenciais,
-  caminho, query e fragmento são rejeitados.
+  caminho, query e fragmento são rejeitados. A API não habilita credenciais de
+  navegador; autenticação usa headers Bearer ou API key explícitos.
 - Em produção, `JWT_SECRET` precisa ter pelo menos 32 caracteres.
 
 Configuração inválida encerra o processo em vez de aplicar fallback permissivo.
