@@ -69,4 +69,13 @@ for (const file of readdirSync(workflowDirectory).filter(file => file.endsWith('
   }
 }
 
-console.log(`Versão ${expected} consistente em ${versions.length} manifests e ${authoredVersionSurfaces.length} superfícies; identificador e política NSIS estáveis; ${actionReferences.length} actions fixadas por SHA.`)
+const dependabot = readFileSync(join(root, '.github', 'dependabot.yml'), 'utf8')
+if (!/^version:\s*2\s*$/m.test(dependabot)) throw new Error('Dependabot deve usar a configuração version 2.')
+const dependencyEcosystems = ['npm', 'cargo', 'github-actions', 'docker', 'docker-compose']
+for (const ecosystem of dependencyEcosystems) {
+  if (!new RegExp(`^\\s*- package-ecosystem: ${ecosystem.replace('-', '\\-')}\\s*$`, 'm').test(dependabot)) {
+    throw new Error(`Dependabot não cobre o ecossistema ${ecosystem}.`)
+  }
+}
+
+console.log(`Versão ${expected} consistente em ${versions.length} manifests e ${authoredVersionSurfaces.length} superfícies; identificador e política NSIS estáveis; ${actionReferences.length} actions fixadas por SHA; ${dependencyEcosystems.length} ecossistemas monitorados.`)

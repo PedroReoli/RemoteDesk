@@ -26,6 +26,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Verify release and dependency-update invariants
+        run: pnpm check:versions
       - name: Test operational CLI failure propagation
         run: pnpm test:ops
       - name: Validate pilot Compose configuration
