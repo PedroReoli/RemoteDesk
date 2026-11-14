@@ -4,7 +4,7 @@ Reserve dois computadores Windows autorizados e um ambiente isolado com PostgreS
 
 ## Preparação
 
-1. Baixe o instalador do workflow **Windows desktop** referente ao commit escolhido ou gere o instalador com `pnpm --filter @remotedesk/desktop tauri build --bundles nsis`. Confira o SHA-256 e use o mesmo arquivo nos dois computadores.
+1. Baixe o instalador do workflow **Windows desktop** referente ao commit escolhido ou gere o instalador em `apps/desktop` com `node ./node_modules/@tauri-apps/cli/tauri.js build --bundles nsis -- --locked`. Confira o SHA-256 e use o mesmo arquivo nos dois computadores.
 2. Prepare um banco vazio usando o [README](../README.md). Confirme `/readyz` com PostgreSQL ativo. Configure o [relay TLS](../packages/api/SIGNALING_RELAY.md) com certificado confiável e origem compatível com a API.
 3. Crie um administrador inicial e uma conta de teste `OPERATOR` pelo [procedimento de autenticação](../packages/api/AUTH_BOOTSTRAP.md). Cadastre o host, conceda somente `VIEW` e emita um convite de uso único. Compare os fingerprints por canal autenticado independente.
 

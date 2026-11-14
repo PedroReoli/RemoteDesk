@@ -46,7 +46,8 @@ jobs:
       - name: Build NSIS installer
         env:
           RUSTUP_TOOLCHAIN: 1.99.1
-        run: pnpm --filter @remotedesk/desktop tauri build --bundles nsis -- --locked
+        working-directory: apps/desktop
+        run: node ./node_modules/@tauri-apps/cli/tauri.js build --bundles nsis -- --locked
       - name: Record installer SHA-256
         run: |
           $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
