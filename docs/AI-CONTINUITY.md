@@ -10,7 +10,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   certificado real for configurado.
 - O checkout atual gerou novamente o NSIS após o hardening de capability/CSP. O
   instalador `Domus RemoteDesk_0.1.1_x64-setup.exe` tem SHA-256
-  `C6E674DA8D59A8663566364707B39BB26F5F7CADE88AB2779C4E966DCB0E77B5`; executável
+  `6C33CF586BD74C8C4B7981318728462E5D5C58B0F074802C0BE8204163AB5DC8`; executável
   e instalador foram confirmados como `NotSigned`, conforme esperado. Este artefato
   novo não foi instalado nem aberto para não interromper o computador em uso.
 - Upgrade local autorizado de `0.1.0` para `0.1.1` passou com código zero. Registro e
@@ -92,6 +92,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - `THIRD-PARTY-NOTICES.md` cobre as 15 dependências Node e 23 dependências Rust
   diretas identificadas nos manifests. O gate `pnpm check:notices` roda na CI e
   também impede que os containers AGPL legados sejam descritos como implantação atual.
+  O arquivo é incluído no bundle; a cópia de release foi comparada com a fonte por
+  SHA-256 e resultou idêntica.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
