@@ -42,7 +42,7 @@ async function handleBuildSubmenu() {
 
   const sub = await prompt(`  ${c.cyan}▸${c.reset} Escolha [1]: `) || '1'
   if (sub === '1') {
-    runCommand('pnpm --filter @remotedesk/desktop tauri build --bundles nsis -- --locked', 'Instalador NSIS Tauri')
+    runCommand('node apps/desktop/node_modules/@tauri-apps/cli/tauri.js build --bundles nsis -- --locked', 'Instalador NSIS Tauri')
   } else if (sub === '2') {
     runCommand('pnpm --filter @remotedesk/desktop build', 'Build dos assets frontend')
   } else if (sub === '3') {

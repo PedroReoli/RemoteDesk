@@ -6,6 +6,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const capability = readJson('apps/desktop/src-tauri/capabilities/default.json')
 const config = readJson('apps/desktop/src-tauri/tauri.conf.json')
+const opsSource = readFileSync(join(root, 'scripts/ops.js'), 'utf8')
+
+if (config.build?.beforeDevCommand !== 'pnpm --filter @remotedesk/desktop run dev' ||
+    config.build?.beforeBuildCommand !== 'pnpm --filter @remotedesk/desktop run build') {
+  throw new Error('Os hooks Tauri devem selecionar explicitamente o pacote desktop.')
+}
+const lockedBuild = 'node apps/desktop/node_modules/@tauri-apps/cli/tauri.js build --bundles nsis -- --locked'
+if (!opsSource.includes(lockedBuild)) {
+  throw new Error('O CLI operacional deve usar o build NSIS direto e travado adotado pela CI.')
+}
 
 const expectedWindows = ['main']
 const expectedPermissions = ['core:event:allow-listen', 'core:event:allow-unlisten']

@@ -4,9 +4,9 @@
   "version": "0.1.1",
   "identifier": "com.domus.remotedesk",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm --filter @remotedesk/desktop run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm --filter @remotedesk/desktop run build",
     "frontendDist": "../dist"
   },
   "app": {
