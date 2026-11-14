@@ -2,7 +2,7 @@ name: Database
 on: [push, pull_request]
 jobs:
   database:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -78,6 +78,7 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           pg_dump --version
           psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_validation -c 'SELECT 1'
+          pg_dump --no-password --schema-only --dbname=remotedesk_validation --file=/dev/null
           dump="$(node packages/database/scripts/backup.js)"
           test -s "$dump"
           createdb --template=template0 remotedesk_restore_validation
