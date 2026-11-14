@@ -5,7 +5,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 ## Estado comprovado
 
 - Candidato local `0.1.1`, com manifests consistentes e NSIS `currentUser` sem
-  downgrade. O instalador continua sem Authenticode.
+  downgrade. O instalador local continua sem Authenticode; o workflow possui caminho
+  manual fail-closed para assinar e verificar publicador/timestamp quando o
+  certificado real for configurado.
 - Upgrade local autorizado de `0.1.0` para `0.1.1` passou com código zero. Registro e
   binário instalado mostraram `0.1.1`; 197 arquivos locais mantiveram o mesmo digest.
 - Interface reconstruída no padrão shadcn/ui com Radix, CVA, Tailwind e Lucide. O

@@ -18,6 +18,26 @@ inventados nem adicionados ao repositório.
 
 Execute `pnpm check:versions` antes do build. A CI também aplica essa verificação.
 
+## Candidato assinado na CI
+
+O workflow **Windows desktop** mantém pushes e pull requests como builds de teste
+explicitamente não assinados. Para gerar um candidato assinado, execute manualmente
+o workflow com `require_signed: true` e configure no repositório:
+
+- secrets `WINDOWS_SIGNING_PFX_BASE64` e `WINDOWS_SIGNING_PFX_PASSWORD`;
+- variable `WINDOWS_SIGNING_SUBJECT` com o Subject exato do certificado;
+- variable `WINDOWS_TIMESTAMP_URL` com endpoint HTTPS;
+- variable opcional `WINDOWS_TIMESTAMP_MODE`, `rfc3161` (padrão) ou
+  `authenticode`.
+
+O PFX é importado sem permitir exportação, o Tauri recebe apenas o thumbprint e a
+configuração temporária, e o material efêmero é removido ao final. A execução falha
+se o certificado não tiver chave privada e EKU de code signing, estiver fora da
+validade ou tiver outro Subject. Antes do upload, executável e NSIS precisam ter
+assinatura `Valid`, o publicador exato e timestamp; o artefato inclui
+`SIGNING-STATUS.txt` e `SHA256SUMS.txt`. A CI não cria release nem publica em
+produção automaticamente.
+
 ## Ensaio obrigatório de upgrade
 
 Use somente computadores e contas Windows autorizados, com dados de teste:

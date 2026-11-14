@@ -8,6 +8,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'scripts/windows/**'
       - '.github/workflows/windows.yml'
   pull_request:
     paths:
@@ -16,8 +17,15 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'scripts/windows/**'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
+    inputs:
+      require_signed:
+        description: 'Require an Authenticode-signed release artifact'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +34,8 @@ jobs:
   desktop:
     runs-on: windows-2022
     timeout-minutes: 40
+    env:
+      SIGNING_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.require_signed && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,23 +55,68 @@ jobs:
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Test the Rust desktop library
         run: cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
+      - name: Prepare ephemeral Authenticode certificate
+        if: env.SIGNING_REQUIRED == 'true'
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          WINDOWS_SIGNING_SUBJECT: ${{ vars.WINDOWS_SIGNING_SUBJECT }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          WINDOWS_TIMESTAMP_MODE: ${{ vars.WINDOWS_TIMESTAMP_MODE }}
+        run: |
+          $config = Join-Path $env:RUNNER_TEMP 'tauri.signing.conf.json'
+          $thumbprint = & ./scripts/windows/prepare-authenticode.ps1 -OutputConfigPath $config
+          "WINDOWS_CERT_THUMBPRINT=$thumbprint" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WINDOWS_SIGNING_CONFIG=$config" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WINDOWS_EXPECTED_SUBJECT=$env:WINDOWS_SIGNING_SUBJECT" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build NSIS installer
         env:
           RUSTUP_TOOLCHAIN: 1.99.1
         working-directory: apps/desktop
-        run: node ./node_modules/@tauri-apps/cli/tauri.js build --bundles nsis -- --locked
-      - name: Record installer SHA-256
         run: |
-          $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
-          if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
-          $installer = $installers[0]
-          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
-          "${hash}  $($installer.Name)" | Set-Content -LiteralPath (Join-Path $installer.DirectoryName 'SHA256SUMS.txt') -Encoding utf8
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          $arguments = @('./node_modules/@tauri-apps/cli/tauri.js', 'build', '--bundles', 'nsis')
+          if ($env:SIGNING_REQUIRED -eq 'true') { $arguments += @('--config', $env:WINDOWS_SIGNING_CONFIG) }
+          $arguments += @('--', '--locked')
+          & node @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Authenticode state and record hashes
+        run: |
+          $state = if ($env:SIGNING_REQUIRED -eq 'true') { 'signed' } else { 'unsigned' }
+          $installers = @(Get-ChildItem 'apps/desktop/src-tauri/target/release/bundle/nsis' -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer.' }
+          & ./scripts/windows/verify-authenticode.ps1 `
+            -InstallerPath $installers[0].FullName `
+            -BinaryPath 'apps/desktop/src-tauri/target/release/domus-remotedesk.exe' `
+            -ExpectedState $state `
+            -ExpectedSubject $env:WINDOWS_EXPECTED_SUBJECT
+      - name: Upload signed Windows release candidate
+        if: env.SIGNING_REQUIRED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: remotedesk-windows-x64-signed
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+            apps/desktop/src-tauri/target/release/bundle/nsis/SIGNING-STATUS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload unsigned Windows test candidate
+        if: env.SIGNING_REQUIRED != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: remotedesk-windows-x64-test
           path: |
             apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
             apps/desktop/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+            apps/desktop/src-tauri/target/release/bundle/nsis/SIGNING-STATUS.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Remove ephemeral signing material
+        if: always() && env.SIGNING_REQUIRED == 'true'
+        run: |
+          if ($env:WINDOWS_CERT_THUMBPRINT) {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:WINDOWS_CERT_THUMBPRINT" -Force -ErrorAction SilentlyContinue
+          }
+          if ($env:WINDOWS_SIGNING_CONFIG -and (Test-Path -LiteralPath $env:WINDOWS_SIGNING_CONFIG)) {
+            Remove-Item -LiteralPath $env:WINDOWS_SIGNING_CONFIG -Force
+          }

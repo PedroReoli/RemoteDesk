@@ -11,6 +11,8 @@ release/
 !.env.example
 *.pem
 *.key
+*.pfx
+*.p12
 id_ed25519
 id_ed25519.*
 
