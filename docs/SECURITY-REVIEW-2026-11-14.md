@@ -40,7 +40,8 @@ Fronteiras do relay e identidade também foram estreitadas sem `any` em `027b48f
 
 ## Evidência automatizada
 
-- Desktop: 99 testes aprovados.
+- Desktop: 87 testes aprovados; protótipos inacessíveis e seus 12 testes foram
+  removidos, preservando os testes do cliente MCP fail-closed.
 - API: 61 aprovados; oito PostgreSQL ignorados sem ambiente isolado.
 - Rust: 100 unitários e 14 adversariais aprovados; cinco testes físicos ignorados.
 

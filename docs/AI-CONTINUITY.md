@@ -16,9 +16,12 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
   `pnpm check:bundle` verifica o artefato compilado e é gate da CI Windows.
-- Frontend: 99 testes e typecheck aprovados. API: 61 testes aprovados e oito
+- Frontend: 87 testes e typecheck aprovados. API: 61 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
   nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.
+- Protótipos inacessíveis de helpdesk e Computer Use foram removidos junto com 12
+  testes que cobriam somente esses componentes mortos. O cliente MCP fail-closed e
+  seus testes permanecem; nenhuma funcionalidade acessível foi removida.
 - O lint não é mais simulado: ESLint 10 cobre JavaScript/TypeScript, hooks React e
   proíbe `any` explícito no TypeScript de produção, sem aceitar warnings. O gate
   roda localmente e em `database.yml`.

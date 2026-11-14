@@ -5,7 +5,9 @@ verdade; este resumo não substitui a execução dos comandos.
 
 ## Evidência automatizada atual
 
-- Desktop React: 99 testes aprovados e typecheck aprovado.
+- Desktop React: 87 testes aprovados e typecheck aprovado. Doze testes de protótipos
+  sem consumidor foram removidos com o código morto; não contam como perda de
+  cobertura do aplicativo acessível.
 - API: 61 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
 - Database: nove testes de backup/restauração; shared: 14 testes de contratos.
