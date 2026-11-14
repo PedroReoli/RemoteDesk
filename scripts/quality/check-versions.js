@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -40,4 +40,20 @@ if (tauri.bundle?.windows?.allowDowngrades !== false || tauri.bundle?.windows?.n
   throw new Error('O NSIS deve manter currentUser e bloquear downgrades.')
 }
 
-console.log(`Versão ${expected} consistente em ${versions.length} manifests; identificador e política NSIS estáveis.`)
+const workflowDirectory = join(root, '.github', 'workflows')
+const actionReferences = []
+for (const file of readdirSync(workflowDirectory).filter(file => file.endsWith('.yml') || file.endsWith('.yaml'))) {
+  const content = readFileSync(join(workflowDirectory, file), 'utf8')
+  for (const match of content.matchAll(/^\s*(?:-\s*)?uses:\s*["']?([^\s#"']+)/gm)) {
+    const action = match[1]
+    if (action.startsWith('./') || action.startsWith('docker://')) continue
+    const separator = action.lastIndexOf('@')
+    const reference = separator >= 0 ? action.slice(separator + 1) : ''
+    if (!/^[0-9a-f]{40}$/.test(reference)) {
+      throw new Error(`${file} deve fixar ${action} em um SHA Git completo de 40 caracteres.`)
+    }
+    actionReferences.push(action)
+  }
+}
+
+console.log(`Versão ${expected} consistente em ${versions.length} manifests; identificador e política NSIS estáveis; ${actionReferences.length} actions fixadas por SHA.`)
