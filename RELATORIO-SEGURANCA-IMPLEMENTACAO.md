@@ -1,5 +1,10 @@
 # Security Implementation — Applied (no commit)
 
+> [!WARNING]
+> Registro histórico de uma implementação anterior. Ele menciona controles e
+> bypasses que não descrevem o código atual. Consulte
+> `docs/SECURITY-REVIEW-2026-11-14.md`, `docs/AI-CONTINUITY.md` e o checkout vigente.
+
 ## Applied in working tree
 - CORS restricted: origin from CORS_ORIGIN env (default false), credentials true.
 - Security headers (Helmet-like): nosniff, DENY frame, referrer-policy, HSTS, CSP.

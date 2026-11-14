@@ -2,9 +2,9 @@
 
 Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
 
-Os arquivos `RELATORIO-PERFECCIONISMO.md` e `RELATORIO-PRISMA-HELPDESK.md` são
-registros históricos, não backlog. Seus próprios avisos apontam de volta para este
-mapa, para `TEST_READY.md` e para a revisão de segurança vigente.
+Os arquivos `RELATORIO-*.md` da raiz são registros históricos, não backlog. Seus
+próprios avisos apontam de volta para este mapa, para `TEST_READY.md` e, quando
+aplicável, para a revisão de segurança vigente.
 
 ## Estado comprovado
 

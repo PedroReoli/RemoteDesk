@@ -1,5 +1,10 @@
 # SecurityGuard — SEG + HELPDESK (sem commit)
 
+> [!WARNING]
+> Registro histórico de uma arquitetura anterior. Não use suas garantias ou lacunas
+> como estado atual. Consulte `docs/SECURITY-REVIEW-2026-11-14.md`,
+> `docs/AI-CONTINUITY.md` e o checkout vigente.
+
 ## Lacuna fechada em server.ts
 - CORS restrito: origin via CORS_ORIGIN env (default false), credentials true.
 - Helmet-equivalent headers via onSend: nosniff, X-Frame-Options DENY, Referrer-Policy no-referrer, HSTS, CSP default-src 'self'.

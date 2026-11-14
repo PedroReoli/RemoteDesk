@@ -1,5 +1,10 @@
 # Relatório API Helpdesk — ApiArchitect
 
+> [!WARNING]
+> Registro histórico de um escopo anterior. Não representa a API nem o backlog
+> atuais. Confirme o checkout e consulte `docs/AI-CONTINUITY.md`, `TEST_READY.md` e
+> `docs/SECURITY-REVIEW-2026-11-14.md`.
+
 ## Repos clonados em .temp/helpdesk/ (não versionados)
 - zammad (AGPL-3.0) — https://github.com/zammad/zammad
 - osTicket (GPL-2.0) — https://github.com/osTicket/osTicket

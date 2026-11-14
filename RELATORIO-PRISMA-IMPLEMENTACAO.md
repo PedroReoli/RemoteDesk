@@ -1,5 +1,10 @@
 # Relatório — Implementação completa do schema Prisma (P0/P1/P2)
 
+> [!WARNING]
+> Registro histórico de uma implementação anterior. Ele não representa o modelo
+> atual nem trabalho ainda pendente. Confirme migrations e schema no checkout e
+> consulte `docs/AI-CONTINUITY.md` e `TEST_READY.md`.
+
 ## Resumo
 Aplicadas todas as correções do relatório `RELATORIO-PRISMA-SCHEMA.md` + P2 (ticket, RBAC, recording, SLA, consentimento) no arquivo `packages/database/prisma/schema.prisma`. **Nenhum commit realizado** — passado ao GitOperator via CLI.
 

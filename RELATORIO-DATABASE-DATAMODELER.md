@@ -1,5 +1,10 @@
 # Relatório DataModeler — packages/database (RemoteDesk)
 
+> [!WARNING]
+> Registro histórico anterior às migrations e aos testes atuais. Não o use como
+> inventário vigente. Confirme o schema versionado e consulte
+> `docs/AI-CONTINUITY.md` e `TEST_READY.md`.
+
 ## Escopo analisado
 - `packages/database/prisma/schema.prisma` (360 linhas, Prisma 6.4)
 - `packages/database/src/index.ts`, `scripts/backup.js`, `package.json`, `tsconfig.json`
