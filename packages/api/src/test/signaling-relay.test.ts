@@ -185,6 +185,7 @@ it.each([false, true])('relays TLS signaling and gates experimental data (test m
     shutdownAgent.send({ type: 'join', role: 'agent', token: agentToken, requestId: 'r1', scope: shutdownScope })
     expect(await shutdownOp.next()).toEqual({ type: 'ready' }); expect(await shutdownAgent.next()).toEqual({ type: 'ready' })
     await relay.closeRelay()
+    await expect(relay.closeRelay()).resolves.toBeUndefined()
     await Promise.all([shutdownOp.closed, shutdownAgent.closed])
     expect(auditActions.some(event => event.action === 'transport:closed' && event.payload?.reason === 'relay_shutdown')).toBe(true)
     expect(operationalEvents).toEqual(expect.arrayContaining([

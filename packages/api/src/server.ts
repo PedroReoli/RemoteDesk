@@ -21,6 +21,7 @@ import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { apiListenHost, corsOrigin, logLevel } from './services/runtime-config.js'
+import { createGracefulShutdown } from './services/graceful-shutdown.js'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -226,29 +227,40 @@ const isDirectRun =
   Boolean(process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js')))
 if (isDirectRun) {
   const start = async () => {
+    let relay: ReturnType<typeof createSignalingRelay> | undefined
     try {
       const port = listenPort('PORT', process.env.PORT, 3001)
       if (process.env.SIGNALING_RELAY_ENABLED === 'true') {
         const certPath = process.env.SIGNALING_TLS_CERT_PATH; const keyPath = process.env.SIGNALING_TLS_KEY_PATH
         if (!certPath || !keyPath) throw new Error('TLS certificate and key paths are required for signaling relay')
-        const relay = createSignalingRelay({ db: defaultPrisma, verifyToken: token => server.jwt.verify<Record<string, unknown>>(token),
+        relay = createSignalingRelay({ db: defaultPrisma, verifyToken: token => server.jwt.verify<Record<string, unknown>>(token),
           tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) },
           onOperationalEvent: event => {
             const data = { component: 'signaling-relay', ...event }
             if (event.type.startsWith('connection_')) server.log.debug(data, 'Signaling relay connection changed')
             else server.log.info(data, 'Signaling relay room changed')
           } })
-        server.addHook('onClose', async () => { await relay.closeRelay() })
-        await server.ready()
+      }
+      server.addHook('onClose', async () => {
+        await relay?.closeRelay()
+        await defaultPrisma.$disconnect()
+      })
+      await server.ready()
+      if (relay) {
+        const activeRelay = relay
         const relayHost = signalingListenHost(process.env.SIGNALING_LISTEN_HOST)
         const relayPort = listenPort('SIGNALING_PORT', process.env.SIGNALING_PORT, 3002)
-        await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(relayPort, relayHost, () => { relay.off('error', reject); resolve() }) })
+        await new Promise<void>((resolve, reject) => { activeRelay.once('error', reject); activeRelay.listen(relayPort, relayHost, () => { activeRelay.off('error', reject); resolve() }) })
         server.log.info({ component: 'signaling-relay', host: relayHost, port: relayPort }, 'Signaling relay listening')
       }
       const host = apiListenHost(process.env.API_HOST)
       await server.listen({ port, host })
+      const shutdown = createGracefulShutdown({ close: () => server.close(), log: server.log })
+      process.once('SIGTERM', () => { void shutdown('SIGTERM') })
+      process.once('SIGINT', () => { void shutdown('SIGINT') })
     } catch (err) {
       server.log.error(err)
+      try { await server.close() } catch {}
       process.exit(1)
     }
   }

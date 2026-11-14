@@ -241,7 +241,8 @@ export function createSignalingRelay(options: {
   server.maxConnections = maxSockets
   server.on('tlsClientError', () => {})
   server.on('close', () => { for (const requestId of [...rooms.keys()]) closeRoom(requestId, 'relay_shutdown'); for (const socket of sockets) socket.destroy() })
-  return Object.assign(server, { closeRelay: async () => {
+  let closePromise: Promise<void> | undefined
+  const closeRelay = () => closePromise ??= (async () => {
     for (const requestId of [...rooms.keys()]) closeRoom(requestId, 'relay_shutdown')
     for (const socket of sockets) socket.destroy()
     if (auditWrites.size) {
@@ -252,6 +253,8 @@ export function createSignalingRelay(options: {
       ])
       if (timer) clearTimeout(timer)
     }
+    if (!server.listening) return
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-  } })
+  })()
+  return Object.assign(server, { closeRelay })
 }
