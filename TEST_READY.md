@@ -35,8 +35,9 @@ verdade; este resumo não substitui a execução dos comandos.
   arquivos reaparecerem em `dist`.
 - `pnpm check:bundle` comprova que a galeria `Design System`, exclusiva de
   desenvolvimento, não aparece no bundle público e roda na CI Windows.
-- `pnpm test:ops` comprova que o CLI não executa comandos no dry-run e não transforma
-  falhas operacionais em saída verde.
+- `pnpm test:ops` executa cinco testes: comprova que o CLI operacional não executa
+  comandos no dry-run, não transforma falhas em saída verde e que o diagnóstico E2E
+  rejeita comandos removidos, parâmetros inválidos e catálogo sem autenticação.
 - `pnpm check:notices` compara os manifests com os avisos de terceiros e exige
   cobertura de todas as dependências diretas Node/Rust, além de exigir que o arquivo
   seja recurso do bundle Tauri.

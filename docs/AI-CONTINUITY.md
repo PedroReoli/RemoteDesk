@@ -86,6 +86,12 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - O CLI operacional agora mantém código de saída não zero quando um build, teste,
   backup ou migration falha. Três testes cobrem sucesso, dry-run e falha; a CI de
   banco executa `pnpm test:ops`.
+- O CLI E2E foi reduzido a diagnósticos HTTP somente leitura. Placeholders de captura
+  e cenários de escrita sobre rotas bloqueadas foram removidos; dois testes adicionais
+  exigem falha para comando desconhecido, parâmetro inválido e catálogo sem credencial.
+- Rotas legadas de sessão/MCP continuam publicadas como indisponíveis, mas não mantêm
+  mais handlers falsos, estado em memória ou respostas de sucesso inalcançáveis. Seus
+  schemas declaram diretamente apenas os resultados realmente possíveis.
 - Hooks Tauri selecionam explicitamente o workspace desktop, e a opção NSIS do CLI
   usa a invocação direta/travada também adotada pela CI. O gate de segurança vigia
   esses comandos depois que uma invocação antiga falhou antes do empacotamento.
