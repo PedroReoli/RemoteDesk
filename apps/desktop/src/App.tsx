@@ -1,107 +1,202 @@
-import { useState, type FormEvent } from 'react'
-import { configureApi, getApiUrl, listDevices, getSessionRequestAudit, type CatalogDevice, type SessionRequestAuditEvent } from './services/apiClient'
-import { LocalPreview } from './components/LocalPreview'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Activity, Cable, CircleDot, ClipboardCheck, KeyRound, Laptop, LayoutDashboard, LockKeyhole, LogOut, MonitorUp, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react'
+import { configureApi, getApiUrl, getSessionRequestAudit, listDevices, login, type CatalogDevice, type SessionRequestAuditEvent } from './services/apiClient'
+import { closeRelayIfNative } from './services/relay'
 import { AgentPairing } from './components/AgentPairing'
-import { RelayPanel } from './components/RelayPanel'
-import { OperatorIdentity } from './components/OperatorIdentity'
-import { NativeSessionIndicator } from './components/NativeSessionIndicator'
 import { HostConsent, HostConsentIndicator, useHostConsentStatus } from './components/HostConsent'
+import { LocalPreview } from './components/LocalPreview'
+import { NativeSessionIndicator } from './components/NativeSessionIndicator'
+import { OperatorIdentity } from './components/OperatorIdentity'
+import { OperatorSessionRequest } from './components/OperatorSessionRequest'
+import { RelayPanel } from './components/RelayPanel'
+import { Alert } from './components/ui/alert'
+import { Badge } from './components/ui/badge'
+import { Button } from './components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card'
+import { cn } from './lib/utils'
 
+type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'
 
+const pages = [
+  { id: 'catalog', label: 'Dispositivos', description: 'Acesse computadores autorizados', icon: LayoutDashboard },
+  { id: 'audit', label: 'Auditoria', description: 'Revise o histórico do pedido', icon: ScrollText },
+  { id: 'preview', label: 'Captura local', description: 'Diagnóstico deste computador', icon: MonitorUp },
+  { id: 'pairing', label: 'Pareamento', description: 'Vincule a identidade do host', icon: Cable },
+  { id: 'host', label: 'Consentimento no host', description: 'Decida pedidos recebidos', icon: ClipboardCheck },
+  { id: 'relay', label: 'Relay TLS', description: 'Abra o canal protegido', icon: Activity },
+  { id: 'operator', label: 'Identidade do operador', description: 'Gerencie a chave do operador', icon: KeyRound },
+] as const satisfies ReadonlyArray<{ id: Page; label: string; description: string; icon: typeof Activity }>
 
-function DeviceCommands({ device }: { device: CatalogDevice }) {
-  return <section aria-label="Comandos do dispositivo" className="space-y-4">
-    <h2 className="text-xl font-bold">{device.hostname} · {device.id}</h2>
-    <p role="status">Sessões e comandos remotos bloqueados até consentimento e transporte seguros estarem integrados.</p>
-  </section>
+const pageMetadata = Object.fromEntries(pages.map((item) => [item.id, item])) as Record<Page, (typeof pages)[number]>
+const closeReasonLabels: Record<NonNullable<SessionRequestAuditEvent['reason']>, string> = {
+  authorization_lost: 'autorização, concessão ou validade perdida',
+  idle_timeout: 'inatividade do canal',
+  peer_disconnected: 'uma das pontas desconectou',
+  protocol_error: 'mensagem inválida ou falha de protocolo',
+  relay_shutdown: 'relay encerrado administrativamente',
 }
+
 export default function App() {
   const consent = useHostConsentStatus()
-  const [page, setPage] = useState<'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'>('catalog')
+  const [page, setPage] = useState<Page>('catalog')
+  const [relayMounted, setRelayMounted] = useState(false)
   const [url, setUrl] = useState(getApiUrl)
-  const [secret, setSecret] = useState('')
+  const [email, setEmail] = useState('')
+  const password = useRef<HTMLInputElement>(null)
   const [configured, setConfigured] = useState(false)
+  const [credentialExpiresAt, setCredentialExpiresAt] = useState(0)
   const [devices, setDevices] = useState<CatalogDevice[] | null>(null)
   const [selected, setSelected] = useState<CatalogDevice | null>(null)
   const [requestId, setRequestId] = useState('')
   const [audit, setAudit] = useState<SessionRequestAuditEvent[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const currentPage = pageMetadata[page]
+
+  useEffect(() => {
+    if (!configured || credentialExpiresAt <= 0) return
+    const expire = () => {
+      setBusy(true); setError('')
+      void closeRelayIfNative()
+        .then(() => setError('A credencial do operador expirou. Entre novamente para continuar.'))
+        .catch(() => setError('A credencial expirou e foi removida, mas o fechamento do canal nativo não pôde ser confirmado. Use a ação de parada na bandeja.'))
+        .finally(() => {
+          configureApi(getApiUrl(), '', 'bearer')
+          setConfigured(false); setCredentialExpiresAt(0); setDevices(null); setSelected(null); setAudit(null); setBusy(false)
+        })
+    }
+    const remaining = credentialExpiresAt - Date.now()
+    if (remaining <= 0) { expire(); return }
+    const timer = window.setTimeout(expire, Math.min(remaining, 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [configured, credentialExpiresAt])
 
   async function loadCatalog() {
     setBusy(true); setError(''); setSelected(null); setDevices(null)
     try { setDevices(await listDevices()) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Falha ao consultar catálogo.') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao consultar catálogo.') }
     finally { setBusy(false) }
-  }
-  async function connect(e: FormEvent) {
-    e.preventDefault()
-    try {
-      configureApi(url, secret, 'bearer')
-      setSecret(''); setConfigured(true); setAudit(null)
-      await loadCatalog()
-    } catch (e) { setError(e instanceof Error ? e.message : 'Configuração inválida.') }
-  }
-  async function loadAudit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setError(''); setAudit(null)
-    try { setAudit(await getSessionRequestAudit(requestId)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Falha ao consultar auditoria.') }
-    finally { setBusy(false) }
-  }
-  function disconnect() {
-    configureApi(getApiUrl(), '', 'bearer')
-    setConfigured(false); setDevices(null); setSelected(null); setAudit(null); setError(''); setSecret('')
   }
 
-  return <div className="min-h-screen bg-domus-bg text-domus-ink">
-    <header className="border-b border-domus-border bg-domus-surface p-5">
-      <h1 className="text-2xl font-bold">Domus RemoteDesk</h1>
-      <p className="text-domus-muted">Catálogo de suporte, auditoria e diagnóstico local</p>
-      <HostConsentIndicator entries={consent.entries} unavailable={consent.unavailable} />
-      <NativeSessionIndicator />
-    </header>
-    <main className="mx-auto max-w-6xl space-y-6 p-5">
-      <nav aria-label="Áreas do aplicativo" className="flex flex-wrap gap-3">
-        {([{ id: 'catalog', label: 'Dispositivos' }, { id: 'audit', label: 'Auditoria' }, { id: 'preview', label: 'Captura local' }, { id: 'pairing', label: 'Pareamento' }, { id: 'host', label: 'Consentimento no host' }, { id: 'relay', label: 'Relay TLS' }, { id: 'operator', label: 'Identidade do operador' }] as const).map((item) =>
-          <button key={item.id} disabled={busy} aria-current={page === item.id ? 'page' : undefined}
-            onClick={() => { setPage(item.id); setError(''); setSelected(null) }}>{item.label}</button>)}
-      </nav>
-      {(page === 'catalog' || page === 'audit') && <form onSubmit={connect} className="grid gap-3 rounded-xl border border-domus-border bg-domus-surface p-4 md:grid-cols-2">
-        <label htmlFor="api-url">URL da API<input id="api-url" type="url" required value={url} disabled={busy} onChange={(e) => setUrl(e.target.value)} /></label>
-        <label htmlFor="api-secret">Token Bearer<input id="api-secret" type="password" autoComplete="off" required value={secret} disabled={busy} onChange={(e) => setSecret(e.target.value)} /></label>
-        <div className="flex items-end gap-3"><button disabled={busy}>Aplicar e consultar</button>
-          {configured && <button type="button" disabled={busy} onClick={disconnect}>Limpar acesso</button>}</div>
-        <p className="text-sm text-domus-muted md:col-span-2">Credencial mantida apenas na memória até limpar o acesso ou fechar o app. Use uma credencial emitida pela sua API.</p>
-      </form>}
-      {error && <p role="alert" className="rounded-lg border border-domus-danger p-3">{error}</p>}
-      {busy && <p role="status">Consultando API…</p>}
-      {page === 'catalog' && <section aria-labelledby="catalog-title" className="space-y-4">
-        <div className="flex items-center justify-between"><h2 id="catalog-title" className="text-xl font-bold">Dispositivos cadastrados</h2>
-          <button disabled={!configured || busy} onClick={() => void loadCatalog()}>Atualizar catálogo</button></div>
-        {devices === null && !busy && <p>Configure o acesso para consultar o catálogo real.</p>}
-        {devices?.length === 0 && <p role="status">Nenhum dispositivo cadastrado.</p>}
-        <ul className="grid gap-3 md:grid-cols-2">{devices?.map((d) => <li key={d.id} className="rounded-xl border border-domus-border bg-domus-surface p-4">
-          <h3 className="font-bold">{d.hostname}</h3><p>{d.id} · {d.osName}</p>
-          <p className="text-sm text-domus-muted">Último status informado: {d.isOnline ? 'online' : 'offline'}</p>
-          <button disabled={busy} onClick={() => setSelected(d)}>Abrir bridge MCP</button>
-        </li>)}</ul>
-        {selected && <DeviceCommands key={selected.id} device={selected} />}
-      </section>}
-      {page === 'audit' && <section className="space-y-4" aria-labelledby="audit-title">
-        <h2 id="audit-title" className="text-xl font-bold">Auditoria de solicitações</h2>
-        <p className="text-domus-muted">Consulte os eventos dos seus pedidos com um token Bearer de operador.</p>
-        <form onSubmit={loadAudit} className="flex flex-wrap items-end gap-3">
-          <label htmlFor="request-id">ID do pedido<input id="request-id" value={requestId} required onChange={(e) => setRequestId(e.target.value)} /></label>
-          <button disabled={!configured || busy || !requestId.trim()}>Consultar pedido</button>
-        </form>
-        {audit?.length === 0 && <p>Nenhum evento registrado.</p>}
-        {!!audit?.length && <ol>{audit.map((event) => <li key={event.id}>{event.createdAt} — {event.action} ({event.actor})</li>)}</ol>}
-      </section>}
-      {page === 'preview' && <LocalPreview />}
-      {page === 'pairing' && <AgentPairing />}
-      {page === 'host' && <HostConsent entries={consent.entries} onUpdate={consent.setEntries} />}
-      {page === 'relay' && <RelayPanel />}
-      {page === 'operator' && <OperatorIdentity />}
-    </main>
+  async function connect(event: FormEvent) {
+    event.preventDefault(); if (busy) return
+    const secret = password.current?.value || ''
+    if (password.current) password.current.value = ''
+    setBusy(true); setError(''); setDevices(null); setAudit(null)
+    try {
+      configureApi(url, '', 'bearer')
+      const authenticated = await login(email, secret)
+      configureApi(url, authenticated.accessToken, 'bearer')
+      setConfigured(true); setCredentialExpiresAt(Date.now() + authenticated.expiresIn * 1000)
+      try { setDevices(await listDevices()) }
+      catch (reason) { setError(reason instanceof Error ? reason.message : 'Autenticado, mas o catálogo não respondeu.') }
+    } catch (reason) {
+      configureApi(url, '', 'bearer'); setConfigured(false); setCredentialExpiresAt(0)
+      setError(reason instanceof Error ? reason.message : 'Autenticação não concluída.')
+    } finally { setBusy(false) }
+  }
+
+  async function loadAudit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setAudit(null)
+    try { setAudit(await getSessionRequestAudit(requestId)) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao consultar auditoria.') }
+    finally { setBusy(false) }
+  }
+
+  async function disconnect() {
+    setBusy(true); setError('')
+    try {
+      await closeRelayIfNative()
+      configureApi(getApiUrl(), '', 'bearer')
+      setConfigured(false); setCredentialExpiresAt(0); setDevices(null); setSelected(null); setAudit(null)
+    } catch {
+      setError('Não foi possível encerrar o canal nativo. O acesso foi mantido para permitir nova tentativa segura.')
+    } finally { setBusy(false) }
+  }
+
+  function navigate(destination: Page) {
+    if (destination === 'relay') setRelayMounted(true)
+    setPage(destination); setError(''); setSelected(null)
+  }
+
+  return <div className="min-h-screen bg-domus-bg md:grid md:grid-cols-[244px_minmax(0,1fr)]">
+    <aside className="border-b border-domus-border bg-domus-surface md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r">
+      <div className="flex h-full flex-col">
+        <div className="flex items-center gap-3 border-b border-domus-border px-5 py-5">
+          <div className="grid size-10 place-items-center rounded-xl bg-domus-accent text-white shadow-sm"><Laptop aria-hidden="true" className="size-5" /></div>
+          <div><p className="font-semibold tracking-tight">Domus RemoteDesk</p><p className="text-xs text-domus-muted">Suporte corporativo</p></div>
+        </div>
+        <nav aria-label="Áreas do aplicativo" className="flex gap-2 overflow-x-auto p-3 md:flex-1 md:flex-col md:overflow-y-auto">
+          {pages.map((item) => {
+            const Icon = item.icon
+            const active = page === item.id
+            return <Button key={item.id} type="button" variant="ghost" disabled={busy} aria-current={active ? 'page' : undefined}
+              title={item.description}
+              className={cn('h-auto min-w-fit justify-start px-3 py-2.5 text-left md:w-full', active && 'bg-domus-accent-soft text-domus-accent hover:bg-domus-accent-soft hover:text-domus-accent')}
+              onClick={() => navigate(item.id)}>
+              <Icon aria-hidden="true" /><span className="block truncate leading-5">{item.label}</span>
+            </Button>
+          })}
+        </nav>
+        <div className="hidden border-t border-domus-border p-4 md:block">
+          <div className="flex items-start gap-2 rounded-xl bg-domus-paper p-3 text-xs leading-5 text-domus-muted"><LockKeyhole aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-domus-success" /><span>Captura e controle permanecem bloqueados até consentimento e canal cifrado.</span></div>
+          <p className="mt-3 px-1 font-mono text-[11px] text-domus-muted">candidate 0.1.1</p>
+        </div>
+      </div>
+    </aside>
+
+    <div className="min-w-0">
+      <header className="sticky top-0 z-20 border-b border-domus-border bg-domus-bg/95 px-5 py-4 backdrop-blur md:px-7">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+          <div className="min-w-0"><h1 className="truncate text-xl font-semibold tracking-tight">{currentPage.label}</h1><p className="truncate text-sm text-domus-muted">{currentPage.description}</p></div>
+          <Badge variant={configured ? 'success' : 'neutral'}><CircleDot aria-hidden="true" className="size-3" />{configured ? 'Operador autenticado' : 'Sem sessão do operador'}</Badge>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-5 p-5 md:p-7">
+        <section aria-label="Linha de confiança" className="grid gap-3 xl:grid-cols-2"><HostConsentIndicator entries={consent.entries} unavailable={consent.unavailable} /><NativeSessionIndicator /></section>
+
+        {(page === 'catalog' || page === 'audit') && !configured && <Card>
+          <CardHeader><div className="flex items-center gap-2"><ShieldCheck aria-hidden="true" className="size-5 text-domus-accent" /><CardTitle>Acesso do operador</CardTitle></div><CardDescription>Entre para consultar somente os dispositivos e pedidos permitidos para sua conta.</CardDescription></CardHeader>
+          <CardContent><form onSubmit={connect} className="grid gap-4 md:grid-cols-2">
+            <label htmlFor="api-url">URL da API<input id="api-url" type="url" required value={url} disabled={busy} onChange={(event) => setUrl(event.target.value)} /></label>
+            <label htmlFor="api-email">E-mail do operador<input id="api-email" type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onChange={(event) => setEmail(event.target.value)} /></label>
+            <label htmlFor="api-password">Senha<input ref={password} id="api-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></label>
+            <div className="flex items-end"><Button className="w-full md:w-auto" disabled={busy}>{busy ? 'Autenticando…' : 'Entrar e consultar'}</Button></div>
+            <p className="text-sm leading-6 text-domus-muted md:col-span-2">A senha é removida antes da chamada. O JWT permanece somente em memória e não é salvo pelo desktop.</p>
+          </form></CardContent>
+        </Card>}
+
+        {(page === 'catalog' || page === 'audit') && configured && <Alert variant="success" role="status" className="flex flex-wrap items-center justify-between gap-3">
+          <span>Operador autenticado; a sessão e qualquer canal local serão encerrados por volta de {new Date(credentialExpiresAt).toLocaleTimeString()}.</span>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void disconnect()}><LogOut aria-hidden="true" /><span>Encerrar sessão e limpar acesso</span></Button>
+        </Alert>}
+        {error && <Alert role="alert" variant="danger">{error}</Alert>}
+        {busy && <div role="status" className="flex items-center gap-2 text-sm text-domus-muted"><RefreshCw aria-hidden="true" className="size-4 animate-spin" />Consultando API…</div>}
+
+        {page === 'catalog' && <section aria-labelledby="catalog-title" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="catalog-title" className="text-lg font-semibold">Dispositivos cadastrados</h2><p className="text-sm text-domus-muted">Hosts associados às permissões desta conta.</p></div><Button type="button" variant="secondary" disabled={!configured || busy} onClick={() => void loadCatalog()}><RefreshCw aria-hidden="true" /> Atualizar catálogo</Button></div>
+          {devices === null && !busy && <Card><CardContent className="py-10 text-center text-sm text-domus-muted">Configure o acesso para consultar o catálogo real.</CardContent></Card>}
+          {devices?.length === 0 && <Card><CardContent role="status" className="py-10 text-center text-sm text-domus-muted">Nenhum dispositivo cadastrado.</CardContent></Card>}
+          <ul className="grid gap-4 lg:grid-cols-2">{devices?.map((device) => <li key={device.id}><Card className="h-full"><CardContent className="flex h-full flex-col gap-4">
+            <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-semibold">{device.hostname}</h3><p className="truncate font-mono text-xs text-domus-muted">{device.id}</p></div><Badge variant={device.isOnline ? 'success' : 'neutral'}>{device.isOnline ? 'Online' : 'Offline'}</Badge></div>
+            <p className="text-sm text-domus-muted">{device.osName}</p><Button type="button" variant="secondary" className="mt-auto" disabled={busy} onClick={() => setSelected(device)}>Solicitar sessão</Button>
+          </CardContent></Card></li>)}</ul>
+          {selected && <OperatorSessionRequest key={selected.id} device={selected} onContinue={(id) => { setRequestId(id); setRelayMounted(true); setPage('relay'); setError('') }} />}
+        </section>}
+
+        {page === 'audit' && <Card><CardHeader><CardTitle id="audit-title">Auditoria do pedido e transporte</CardTitle><CardDescription>Eventos do servidor não comprovam, sozinhos, início de mídia ou entrada no host.</CardDescription></CardHeader><CardContent className="space-y-5">
+          <form onSubmit={loadAudit} className="flex flex-col gap-3 sm:flex-row sm:items-end"><label htmlFor="request-id" className="flex-1">ID do pedido<input id="request-id" value={requestId} required onChange={(event) => setRequestId(event.target.value)} /></label><Button disabled={!configured || busy || !requestId.trim()}>Consultar pedido</Button></form>
+          {audit?.length === 0 && <p className="text-sm text-domus-muted">Nenhum evento registrado.</p>}
+          {!!audit?.length && <ol className="divide-y divide-domus-border rounded-xl border border-domus-border">{audit.map((event) => <li key={event.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[170px_1fr]"><time className="font-mono text-xs text-domus-muted">{event.createdAt}</time><span>{event.action} ({event.actor}){event.reason ? ` — motivo: ${closeReasonLabels[event.reason]}` : ''}</span></li>)}</ol>}
+        </CardContent></Card>}
+
+        {page === 'preview' && <LocalPreview />}
+        {page === 'pairing' && <AgentPairing />}
+        {page === 'host' && <HostConsent entries={consent.entries} onUpdate={consent.setEntries} />}
+        {relayMounted && <div hidden={page !== 'relay'}><RelayPanel operatorRequestId={requestId} /></div>}
+        {page === 'operator' && <OperatorIdentity />}
+      </main>
+    </div>
   </div>
 }

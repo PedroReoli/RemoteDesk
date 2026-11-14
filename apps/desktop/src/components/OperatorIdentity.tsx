@@ -2,6 +2,9 @@ import { useRef, useState, type FormEvent } from 'react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { getApiUrl } from '../services/apiClient'
 import { operatorIdentityStatus, registerOperatorIdentity, revokeOperatorIdentity, type OperatorIdentityStatus } from '../services/operatorIdentity'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
 export function OperatorIdentity() {
   const [apiUrl, setApiUrl] = useState(getApiUrl)
@@ -33,11 +36,10 @@ export function OperatorIdentity() {
     } finally { setBusy(false) }
   }
   function submit(e: FormEvent) { e.preventDefault(); void run(false) }
-  return <section aria-labelledby="operator-title" className="space-y-4 rounded-xl border border-domus-border bg-domus-surface p-4">
-    <h2 id="operator-title" className="text-xl font-bold">Identidade do operador</h2>
-    <p>Cadastre ou substitua a chave Ed25519 desta conta neste Windows. HTTPS é obrigatório. O login e a confirmação de senha ocorrem no processo nativo; a chave privada não é enviada ao frontend.</p>
-    <p>O cadastro da chave não inicia compartilhamento. O estado abaixo registra a última confirmação; cada conexão ainda exige handshake, permissão e consentimento local do monitor.</p>
-    {!hasNativeAgent() && <p role="status">Use o aplicativo Windows instalado para gerenciar a identidade.</p>}
+  return <Card as="section" aria-labelledby="operator-title">
+    <CardHeader><CardTitle id="operator-title">Identidade do operador</CardTitle><CardDescription>Cadastre a chave Ed25519 desta conta neste Windows. A chave privada permanece no processo nativo e cada conexão ainda exige handshake, permissão e consentimento.</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+    {!hasNativeAgent() && <Alert role="status" variant="warning">Use o aplicativo Windows instalado para gerenciar a identidade.</Alert>}
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
       <label htmlFor="operator-url">Origem HTTPS da API<input id="operator-url" type="url" required value={apiUrl} disabled={busy} onChange={e => { setApiUrl(e.target.value); reset() }} /></label>
       <label htmlFor="operator-email">E-mail da conta<input id="operator-email" type="email" required autoComplete="username" value={email} disabled={busy} onChange={e => { setEmail(e.target.value); reset() }} /></label>
@@ -46,22 +48,23 @@ export function OperatorIdentity() {
       <p className="text-sm md:col-span-2">Primeiro cadastro: versão 0. Para rotação, use a versão confirmada pelo servidor. Se uma resposta se perder, a chave ficará pendente; não adivinhe a versão. Consulte o administrador.</p>
       <label htmlFor="operator-account">ID da conta para consulta ou revogação<input id="operator-account" maxLength={128} value={userId} disabled={busy} onChange={e => { setUserId(e.target.value); reset() }} /></label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Confirmo a origem, conta e alteração da identidade.</label>
-      <button disabled={!hasNativeAgent() || busy || !confirmed}>Cadastrar ou rotacionar chave</button>
-      <button type="button" disabled={!hasNativeAgent() || busy || !confirmed || !userId.trim() || !email.trim()} onClick={() => void run(true)}>Bloquear localmente e revogar na API</button>
-      <button type="button" disabled={!hasNativeAgent() || busy || !userId.trim()} onClick={() => {
+      <Button disabled={!hasNativeAgent() || busy || !confirmed}>Cadastrar ou rotacionar chave</Button>
+      <Button type="button" variant="danger" disabled={!hasNativeAgent() || busy || !confirmed || !userId.trim() || !email.trim()} onClick={() => void run(true)}>Bloquear localmente e revogar na API</Button>
+      <Button type="button" variant="secondary" disabled={!hasNativeAgent() || busy || !userId.trim()} onClick={() => {
         setBusy(true); setError(''); setIdentity(null)
         void operatorIdentityStatus(apiUrl.trim(), userId.trim()).then(setIdentity)
           .catch((e: unknown) => setError(typeof e === 'string' ? e : 'Estado local indisponível.'))
           .finally(() => setBusy(false))
-      }}>Consultar estado local</button>
+      }}>Consultar estado local</Button>
     </form>
     <p>Revogar bloqueia esta identidade local antes de acessar a rede. Falhas mantêm a revogação pendente após reinício. O fechamento de outros computadores ainda depende do contrato do servidor.</p>
     {busy && <p role="status">Processando identidade no Windows…</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Alert role="alert" variant="danger">{error}</Alert>}
     {identity && <div role="status" className="space-y-2"><p>{identity.origin} · Conta {identity.userId} · Última versão confirmada {identity.version}</p>
       <p>Estado local: {identity.status}</p><code className="block break-all">{identity.fingerprint}</code>
       <p>Chave pública Ed25519 para conferir na outra ponta:</p><code className="block break-all">{identity.publicKey}</code>
       {identity.status.endsWith('PENDING') && <p>Operação não reconciliada; chave bloqueada para uso. Nenhuma sessão foi iniciada.</p>}
     </div>}
-  </section>
+    </CardContent>
+  </Card>
 }

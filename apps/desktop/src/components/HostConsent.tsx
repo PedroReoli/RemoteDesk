@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
+import { ClipboardCheck, RefreshCw, ShieldAlert } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { hostConsentStatus, listHostRequests, reviewHostRequest, revokeHostRequest, reconcileHostRevocations, type HostEntry } from '../services/hostConsent'
+import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
 export function useHostConsentStatus() {
   const [entries, setEntries] = useState<HostEntry[]>([])
@@ -29,12 +34,16 @@ export function useHostConsentStatus() {
 export function HostConsentIndicator({ entries, unavailable }: { entries: HostEntry[]; unavailable: boolean }) {
   const approved = entries.filter((entry) => entry.localStatus === 'APPROVED_TRANSPORT_BLOCKED').length
   const unsynced = entries.filter((entry) => ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus)).length
-  return <p role="status" className="mt-3 rounded-lg border border-domus-border p-3 text-sm">
-    Aprovar um pedido não inicia compartilhamento. Consulte o indicador nativo para o estado da sessão.
-    {approved > 0 && ` ${approved} aprovação(ões) de pedido registrada(s), ainda sujeita(s) à autorização do monitor no Windows.`}
-    {unsynced > 0 && ` ${unsynced} recusa(s)/revogação(ões) aplicada(s) localmente, sem confirmação da API.`}
-    {unavailable && ' Estado de consentimento local indisponível.'}
-  </p>
+  return <Alert role="status" variant={unavailable || unsynced > 0 ? 'warning' : 'info'} className="flex min-h-[72px] items-start gap-3">
+    {unavailable || unsynced > 0 ? <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-domus-warning" /> : <ClipboardCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-domus-accent" />}
+    <span className="min-w-0"><span className="flex flex-wrap items-center gap-2 font-semibold">Consentimento do host {approved > 0 && <Badge variant="warning">{approved} bloqueado</Badge>}{unsynced > 0 && <Badge variant="danger">{unsynced} pendente</Badge>}</span>
+      <span className="mt-0.5 block text-domus-muted">Aprovar um pedido não inicia compartilhamento. Consulte o indicador nativo para o estado da sessão.
+        {approved > 0 && ` ${approved} aprovação(ões) ainda exige(m) autorização do monitor.`}
+        {unsynced > 0 && ` ${unsynced} recusa(s)/revogação(ões) aplicada(s) localmente, sem confirmação da API.`}
+        {unavailable && ' Estado de consentimento local indisponível.'}
+      </span>
+    </span>
+  </Alert>
 }
 
 const labels: Record<string, string> = {
@@ -63,12 +72,12 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     catch (e) { setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Não foi possível confirmar a revogação.') }
     finally { setRevoking((ids) => ids.filter((value) => value !== id)) }
   }
-  return <section aria-labelledby="host-consent-title" className="space-y-4">
-    <h2 id="host-consent-title" className="text-xl font-bold">Pedidos de suporte neste computador</h2>
-    <p>Verifique a identidade do agente em Pareamento e consulte os pedidos. O diálogo Windows mostra o ID autenticado do operador e a ação solicitada; Não ou Cancelar recusa. Aprovação registra consentimento, sem iniciar transporte.</p>
-    {!native && <p role="status">Este fluxo exige o aplicativo Windows instalado.</p>}
-    <button disabled={!native || busy} onClick={() => void run(listHostRequests)}>Consultar pedidos na API</button>
-    <button disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</button>
+  return <Card as="section" aria-labelledby="host-consent-title">
+    <CardHeader><CardTitle id="host-consent-title">Pedidos de suporte neste computador</CardTitle><CardDescription>Confira operador, ação e validade antes de decidir no diálogo protegido do Windows. Aprovar não inicia transporte.</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+    {!native && <Alert role="status" variant="warning">Este fluxo exige o aplicativo Windows instalado.</Alert>}
+    <div className="flex flex-wrap gap-3"><Button disabled={!native || busy} onClick={() => void run(listHostRequests)}><RefreshCw aria-hidden="true" />Consultar pedidos na API</Button>
+    <Button variant="secondary" disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</Button></div>
     {busy && <p role="status">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
     {entries.length === 0 && <p>Nenhum pedido carregado na memória local. Consulte a API para verificar pendências.</p>}
@@ -78,12 +87,13 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
       <p>Pedido: {entry.request.id} · Válido até: {entry.request.expiresAt}</p>
       <p role="status">{labels[entry.localStatus] || 'Estado desconhecido; bloqueado'}</p><p>{entry.message}</p>
       <div className="flex flex-wrap gap-3">
-        <button disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</button>
-        <button disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
+        <Button disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
+        <Button variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
-        </button>
+        </Button>
       </div>
     </li>)}</ul>
-    <p className="text-sm text-domus-muted">Recusas e revogações persistem neste usuário Windows. Reconcilie os bloqueios com a API antes de reconectar; reabrir o app nunca restaura uma aprovação. O relay experimental permite apenas sinalização TLS, sem sessão de mídia ou controle.</p>
-  </section>
+    <p className="text-sm text-domus-muted">Recusas e revogações persistem neste usuário Windows. Reconcilie os bloqueios com a API antes de reconectar; reabrir o app nunca restaura uma aprovação. O relay não libera compartilhamento sozinho: a ponte cifrada exige handshake, prova de vida e uma autorização nativa adicional do monitor.</p>
+    </CardContent>
+  </Card>
 }

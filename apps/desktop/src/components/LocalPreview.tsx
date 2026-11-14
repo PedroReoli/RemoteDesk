@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { useRemoteViewer } from '../hooks/useRemoteViewer'
 import { listMonitors, type DisplayInfo } from '../services/tauriIpc'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
 export function LocalPreview() {
   const native = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -21,11 +24,11 @@ export function LocalPreview() {
     return () => { active = false }
   }, [native])
   const capturing = ['connecting', 'connected', 'reconnecting'].includes(viewer.status)
-  return <section className="space-y-4" aria-labelledby="preview-title">
-    <h2 id="preview-title" className="text-xl font-bold">Diagnóstico de captura local</h2>
-    <p>Exibe este computador. Nenhuma conexão com outra máquina é iniciada.</p>
-    <p role="status">Captura bloqueada até a autorização nativa e o consentimento verificável estarem integrados.</p>
-    {!native && <p role="status">Abra o aplicativo Tauri para usar a captura nativa. O navegador não simula uma conexão.</p>}
+  return <Card as="section" aria-labelledby="preview-title">
+    <CardHeader><CardTitle id="preview-title">Diagnóstico de captura local</CardTitle><CardDescription>Exibe somente este computador. Nenhuma conexão com outra máquina é iniciada.</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+    <Alert role="status" variant="warning">Captura bloqueada até a autorização nativa e o consentimento verificável estarem integrados.</Alert>
+    {!native && <Alert role="status" variant="warning">Abra o aplicativo Tauri para usar a captura nativa. O navegador não simula uma conexão.</Alert>}
     <label className="block">Monitor
       <select aria-label="Monitor" value={display} disabled={!native || capturing} onChange={(e) => setDisplay(Number(e.target.value))}>
         {monitors.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.width} × {m.height}</option>)}
@@ -34,11 +37,12 @@ export function LocalPreview() {
     <label className="flex items-center gap-2"><input type="checkbox" checked={consent} disabled={capturing}
       onChange={(e) => setConsent(e.target.checked)} />Autorizo capturar minha tela nesta prévia local.</label>
     <div className="flex gap-3">
-      <button disabled onClick={() => void viewer.start(display)}>Iniciar captura local</button>
-      <button disabled={!native || ['idle', 'ended'].includes(viewer.status)} onClick={() => void viewer.stop().then(() => setError('')).catch(() => setError('Falha ao parar captura. Feche o aplicativo.'))}>Parar captura</button>
+      <Button disabled onClick={() => void viewer.start(display)}>Iniciar captura local</Button>
+      <Button variant="danger" disabled={!native || ['idle', 'ended'].includes(viewer.status)} onClick={() => void viewer.stop().then(() => setError('')).catch(() => setError('Falha ao parar captura. Feche o aplicativo.'))}>Parar captura</Button>
     </div>
     {(error || viewer.errorMessage) && <p role="alert">{error || viewer.errorMessage}</p>}
     <div className="h-80"><RemoteCanvasViewer currentFrame={viewer.currentFrame} status={viewer.status}
       errorMessage={viewer.errorMessage} enableIpcDispatch={false} /></div>
-  </section>
+    </CardContent>
+  </Card>
 }

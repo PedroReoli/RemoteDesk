@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
+import { MonitorOff, Radio, ShieldAlert, Square } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
+import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
 export function NativeSessionIndicator() {
   const [status, setStatus] = useState<RelayStatus | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -18,9 +22,13 @@ export function NativeSessionIndicator() {
   }, [])
   if (!hasNativeAgent()) return null
   const active = status && !['closed', 'error'].includes(status.state)
-  return <section aria-label="Indicador nativo de sessão" className="mt-3 space-y-2 rounded-lg border border-domus-border p-3">
-    {status?.nativeError && <p role="alert">IO nativo encerrado: {status.nativeError}</p>}
-    <p role={unavailable ? 'alert' : 'status'}>{unavailable ? 'Estado nativo indisponível. Feche o canal se houver dúvida.' : status?.nativeActive ? status.live ? `Compartilhamento local ativo · Operador ${status.operatorId} · ${status.scope === 'CONTROL' ? 'Controle permitido' : 'Somente visualização'}` : 'Canal interrompido; encerrando operações nativas. Confira o host.' : status?.viewOpen ? 'Visualização remota aberta' : 'Sem compartilhamento nativo confirmado na última consulta.'}</p>
-    {(active || unavailable) && <button onClick={() => void closeRelay().then(setStatus).catch(() => setUnavailable(true))}>Encerrar canal e operações nativas</button>}
-  </section>
+  return <Alert as="section" aria-label="Indicador nativo de sessão" variant={unavailable || status?.nativeError ? 'danger' : status?.nativeActive ? 'success' : 'info'} className="flex min-h-[72px] flex-wrap items-start gap-3">
+    {unavailable || status?.nativeError ? <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-domus-danger" /> : status?.nativeActive ? <Radio aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-domus-success" /> : <MonitorOff aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-domus-accent" />}
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-2 font-semibold">Sessão nativa <Badge variant={status?.nativeActive ? 'success' : unavailable ? 'danger' : 'neutral'}>{status?.nativeActive ? 'Ativa' : unavailable ? 'Indisponível' : 'Inativa'}</Badge></div>
+      {status?.nativeError && <p role="alert" className="mt-1">IO nativo encerrado: {status.nativeError}</p>}
+      <p className="mt-0.5 text-domus-muted" role={unavailable ? 'alert' : 'status'}>{unavailable ? 'Estado nativo indisponível. Feche o canal se houver dúvida.' : status?.nativeActive ? status.live ? `Compartilhamento local ativo · Operador ${status.operatorId} · ${status.scope === 'CONTROL' ? 'Controle permitido' : 'Somente visualização'}` : 'Canal interrompido; encerrando operações nativas. Confira o host.' : status?.viewOpen ? 'Visualização remota aberta' : 'Sem compartilhamento nativo confirmado na última consulta.'}</p>
+    </div>
+    {(active || unavailable) && <Button size="sm" variant="danger" onClick={() => void closeRelay().then(setStatus).catch(() => setUnavailable(true))}><Square aria-hidden="true" />Encerrar</Button>}
+  </Alert>
 }

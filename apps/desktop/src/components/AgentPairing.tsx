@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { acceptAgentInvitation, authenticateAgent, clearAgentAuth, hasNativeAgent, prepareAgentIdentity, type LocalAgentIdentity } from '../services/agentPairing'
 import { getApiUrl } from '../services/apiClient'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
 export function AgentPairing() {
   const [apiUrl, setApiUrl] = useState(getApiUrl)
@@ -41,23 +44,21 @@ export function AgentPairing() {
     } finally { setBusy(false) }
   }
   function submit(e: FormEvent) { e.preventDefault(); void run(true) }
-  return <section aria-labelledby="pair-title" className="space-y-4 rounded-xl border border-domus-border bg-domus-surface p-4">
-    <h2 id="pair-title" className="text-xl font-bold">Parear este agente Windows</h2>
-    <p>Receba do administrador o ID e token de um convite de uso único, válido por cinco minutos, por um canal seguro.
-      Confira a origem da API e o dispositivo antes de aceitar. Nenhum convite é enviado automaticamente.</p>
-    <p>A chave privada fica protegida no Windows. Parear comprova a identidade; não autoriza captura, sessão ou comandos remotos.</p>
-    {!native && <p role="status">Use o aplicativo Windows instalado. O navegador não cria nem simula uma identidade.</p>}
+  return <Card as="section" aria-labelledby="pair-title">
+    <CardHeader><CardTitle id="pair-title">Parear este agente Windows</CardTitle><CardDescription>Use um convite de uso único recebido por canal seguro. Parear comprova identidade; não autoriza captura, sessão ou comandos remotos.</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+    {!native && <Alert role="status" variant="warning">Use o aplicativo Windows instalado. O navegador não cria nem simula uma identidade.</Alert>}
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
       <label htmlFor="pair-url">Origem da API<input id="pair-url" type="url" required value={apiUrl} disabled={busy}
         onChange={(e) => { setApiUrl(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></label>
       <label htmlFor="pair-device">ID do dispositivo do convite<input id="pair-device" required maxLength={128} value={deviceId} disabled={busy}
         onChange={(e) => { setDeviceId(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></label>
-      <button type="button" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => {
+      <Button type="button" variant="secondary" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => {
         setBusy(true); setError(''); setConsent(false); setLocalIdentity(null)
         void prepareAgentIdentity(apiUrl.trim(), deviceId.trim()).then(setLocalIdentity)
           .catch((e: unknown) => setError(typeof e === 'string' ? e : 'Não foi possível preparar a identidade local.'))
           .finally(() => setBusy(false))
-      }}>Preparar e mostrar fingerprint local</button>
+      }}>Preparar e mostrar fingerprint local</Button>
       {localIdentity && <div className="space-y-2 md:col-span-2">
         <p>API: {localIdentity.origin} · Dispositivo: {localIdentity.deviceId}</p>
         <p>Fingerprint SHA-256 da chave pública SPKI DER:</p>
@@ -70,16 +71,17 @@ export function AgentPairing() {
       <label htmlFor="pair-token">Token do convite<input ref={tokenRef} id="pair-token" type="password" autoComplete="off" required maxLength={43} disabled={busy} /></label>
       <label className="flex items-center gap-2 md:col-span-2"><input type="checkbox" checked={consent} disabled={busy || !localIdentity}
         onChange={(e) => setConsent(e.target.checked)} />Comparei o fingerprint, a API e o dispositivo com o administrador por canal autenticado.</label>
-      <button disabled={!native || busy || !consent || !localIdentity}>Aceitar convite e verificar identidade</button>
-      <button type="button" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => void run(false)}>Verificar identidade existente</button>
-      <button type="button" disabled={!native || busy} onClick={() => {
+      <Button disabled={!native || busy || !consent || !localIdentity}>Aceitar convite e verificar identidade</Button>
+      <Button type="button" variant="secondary" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => void run(false)}>Verificar identidade existente</Button>
+      <Button type="button" variant="outline" disabled={!native || busy} onClick={() => {
         setBusy(true)
         void clearAgentAuth().then(() => { setResult('Autenticação local limpa. A chave protegida foi preservada.'); setExpiresAt(0); setError('') })
           .catch(() => setError('Não foi possível limpar a autenticação local.')).finally(() => setBusy(false))
-      }}>Limpar autenticação local</button>
+      }}>Limpar autenticação local</Button>
     </form>
     {busy && <p role="status">Verificando identidade…</p>}
     {result && <p role="status">{result}</p>}
-    {error && <p role="alert">{error}</p>}
-  </section>
+    {error && <Alert role="alert" variant="danger">{error}</Alert>}
+    </CardContent>
+  </Card>
 }
