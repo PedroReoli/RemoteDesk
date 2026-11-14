@@ -7,3 +7,7 @@ Após aplicar as migrations em um banco vazio, o administrador pode ser criado l
 Use TLS para transporte de credenciais, segredo JWT forte e limites de autenticação apropriados no proxy. O limite local da API é por IP e por processo; não é proteção distribuída contra ataques de senha. Não há MFA, troca de senha ou revogação individual de JWT; desativar a conta invalida o acesso no próximo pedido. O catálogo ainda não possui isolamento por empresa/dispositivo e chaves de API existentes são globais. Não utilizar como implantação de produção até corrigir essas lacunas.
 
 O replay de idempotência permanece indisponível (503) nas mutações de `/api/v1/`, exceto a criação de pedido em `session-requests`, que revalida identidade e concessão dentro da transação; veja `SESSION_REQUESTS.md`. Login ignora a chave para nunca guardar credenciais ou tokens. Sessões e MCP permanecem bloqueados (503); autenticação de operador não comprova identidade de agente nem consentimento no host.
+
+## Provisionar um operador
+
+Com acesso administrativo ao banco e após o bootstrap, defina `OPERATOR_EMAIL` e `OPERATOR_NAME` e execute `pnpm --filter @remotedesk/database exec node scripts/create-operator.mjs`, enviando a senha pela entrada padrão privada. O comando exige um administrador ativo no banco, cria somente o papel `OPERATOR` e rejeita um e-mail já cadastrado. A saída fornece o ID da conta para concessões explícitas por dispositivo. A conta começa sem concessões.
