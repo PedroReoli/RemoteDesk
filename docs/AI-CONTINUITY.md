@@ -15,7 +15,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   binário release e no aplicativo instalado.
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
-- Frontend: 99 testes e typecheck aprovados. API: 54 testes aprovados e sete
+- Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e sete
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
 - Rust: 110 testes automatizados aprovados (96 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Eles já haviam sido
@@ -26,6 +26,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Histórico MCP não guarda argumentos digitados, é limitado a 50 itens, é limpo na
   troca de dispositivo e descarta respostas atrasadas. Cliente e API usam
   `Cache-Control: no-store` para dados autenticados.
+- Dependências de produção passaram em `pnpm audit`: zero vulnerabilidades
+  conhecidas. JWT aceita somente HS256, não reutiliza cache de claims e exige segredo
+  de produção com pelo menos 32 caracteres.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

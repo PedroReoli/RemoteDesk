@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { createHmac } from 'node:crypto'
 import { buildServer, listenPort, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
@@ -14,6 +15,38 @@ it('rejects malformed or out-of-range API and relay ports instead of using defau
   expect(listenPort('SIGNALING_PORT', ' 3002 ', 1)).toBe(3002)
   for (const value of ['0', '65536', '-1', '1.5', 'abc']) {
     expect(() => listenPort('SIGNALING_PORT', value, 3002)).toThrow('between 1 and 65535')
+  }
+})
+
+it('pins JWT verification to uncached HS256 and rejects weak production secrets', async () => {
+  const previousEnvironment = process.env.NODE_ENV
+  const previousSecret = process.env.JWT_SECRET
+  try {
+    process.env.NODE_ENV = 'production'
+    process.env.JWT_SECRET = 'too-short'
+    expect(() => buildServer({ prisma: createMockPrisma(), logger: false })).toThrow('at least 32 characters')
+
+    process.env.JWT_SECRET = 'production-test-secret-with-32-characters'
+    const app = buildServer({ prisma: createMockPrisma(), logger: false })
+    try {
+      await app.ready()
+      expect(app.jwt.options.sign.algorithm).toBe('HS256')
+      expect(app.jwt.options.verify.algorithms).toEqual(['HS256'])
+      expect(app.jwt.options.verify.cache).toBe(false)
+      const header = Buffer.from(JSON.stringify({ alg: 'HS384', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ sub: 'test', exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url')
+      const unsigned = `${header}.${payload}`
+      const signature = createHmac('sha384', process.env.JWT_SECRET!).update(unsigned).digest('base64url')
+      const wrongAlgorithm = `${unsigned}.${signature}`
+      expect(() => app.jwt.verify(wrongAlgorithm)).toThrow()
+    } finally {
+      await app.close()
+    }
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = previousEnvironment
+    if (previousSecret === undefined) delete process.env.JWT_SECRET
+    else process.env.JWT_SECRET = previousSecret
   }
 })
 

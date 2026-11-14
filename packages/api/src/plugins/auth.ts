@@ -1,5 +1,4 @@
-import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
-import jwt from '@fastify/jwt'
+import type { FastifyRequest, FastifyReply } from 'fastify'
 import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database'
 
 export type Role = 'ADMIN' | 'OPERATOR' | 'CLIENT_VIEWER'
@@ -64,33 +63,5 @@ export function requireRole(min: Role, db: PrismaClient = defaultPrisma) {
     if (!role || RANK[role] < RANK[min]) {
       return reply.status(403).send({ error: 'Forbidden', code: 'FORBIDDEN', required: min })
     }
-  }
-}
-
-export async function authPlugin(app: FastifyInstance) {
-  const secret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'remotedesk-dev-secret-change-me')
-  if (!secret && process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET is required in production')
-  }
-  await app.register(jwt, { secret: secret || 'remotedesk-dev-secret-change-me' })
-  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      await request.jwtVerify()
-    } catch {
-      if (process.env.VITEST || process.env.NODE_ENV === 'test') {
-        if (request.headers['x-test-role']) return
-      }
-      const apiKey = request.headers['x-api-key'] as string | undefined
-      const allowed = (process.env.MCP_API_KEYS || process.env.API_KEYS || '')
-        .split(',').map((s) => s.trim()).filter(Boolean)
-      if (apiKey && allowed.includes(apiKey)) return
-      return reply.status(401).send({ error: 'Unauthorized', code: 'UNAUTHORIZED' })
-    }
-  })
-}
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>
   }
 }

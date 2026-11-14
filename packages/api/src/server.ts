@@ -62,8 +62,14 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   })
   const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'remotedesk-dev-secret-change-me')
-  if (!jwtSecret) throw new Error('JWT_SECRET is required in production')
-  server.register(jwt, { secret: jwtSecret })
+  if (process.env.NODE_ENV === 'production' && (jwtSecret.length < 32 || !jwtSecret.trim())) {
+    throw new Error('JWT_SECRET with at least 32 characters is required in production')
+  }
+  server.register(jwt, {
+    secret: jwtSecret,
+    sign: { algorithm: 'HS256' },
+    verify: { algorithms: ['HS256'], cache: false },
+  })
   registerIdempotencyHooks(server, prisma)
 
   server.register(swagger, {

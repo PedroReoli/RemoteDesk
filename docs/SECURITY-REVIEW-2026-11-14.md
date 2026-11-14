@@ -16,13 +16,17 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
 - **Eventos/cache:** históricos MCP mantêm apenas metadados, no máximo 50 ações, e
   são limpos na troca de dispositivo. Respostas atrasadas do host anterior são
   descartadas. Requisições do desktop e respostas `/api/v1/*` usam `no-store`.
+- **Dependências/JWT:** `@fastify/jwt` foi atualizado para a linha 10.2.x
+  (`fast-jwt` 6.3.6), Zod não utilizado foi removido, verificação ficou limitada a
+  HS256 sem cache de claims e produção exige segredo com pelo menos 32 caracteres.
+  `pnpm audit --prod --audit-level high` terminou sem vulnerabilidades conhecidas.
 
 Commits principais: `f68ceae` e `d41a328`.
 
 ## Evidência automatizada
 
 - Desktop: 99 testes aprovados.
-- API: 54 aprovados; sete PostgreSQL ignorados sem ambiente isolado.
+- API: 56 aprovados; sete PostgreSQL ignorados sem ambiente isolado.
 - Rust: 96 unitários e 14 adversariais aprovados; cinco testes físicos ignorados.
 
 ## Riscos que exigem validação externa
