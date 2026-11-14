@@ -8,7 +8,7 @@ verdade; este resumo não substitui a execução dos comandos.
 - Desktop React: 99 testes aprovados e typecheck aprovado.
 - API: 56 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
-- Rust: 96 testes unitários e 14 adversariais aprovados. Cinco testes físicos são
+- Rust: 100 testes unitários e 14 adversariais aprovados. Cinco testes físicos são
   `ignored` por padrão e não devem ser executados em um computador em uso.
 - A CI `database.yml` aplica migrations em PostgreSQL descartável e cobre seed,
   integrações, backup/restauração e drift do schema.

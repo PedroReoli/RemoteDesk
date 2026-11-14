@@ -17,7 +17,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   `Design System` existe em desenvolvimento e é eliminada do build público.
 - Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
-- Rust: 110 testes automatizados aprovados (96 unitários e 14 adversariais); cinco
+- Rust: 114 testes automatizados aprovados (100 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
   também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
   executados individualmente neste Windows e passado antes destas mudanças.
