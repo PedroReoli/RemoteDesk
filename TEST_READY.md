@@ -20,6 +20,9 @@ verdade; este resumo não substitui a execução dos comandos.
   compilada por `SIGTERM`.
 - A CI `windows.yml` cobre frontend, testes Rust unitários/adversariais, build NSIS,
   hashes e o estado Authenticode esperado.
+- O NSIS do checkout atual foi construído localmente com dois jobs, e executável e
+  instalador passaram na verificação `NotSigned`. O hash do instalador está em
+  `docs/AI-CONTINUITY.md`; instalação e abertura não foram repetidas nesta rodada.
 - A CI `security.yml` audita dependências de produção Node e o `Cargo.lock` com
   RustSec.
 - `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos

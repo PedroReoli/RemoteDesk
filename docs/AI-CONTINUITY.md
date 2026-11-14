@@ -8,6 +8,11 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   downgrade. O instalador local continua sem Authenticode; o workflow possui caminho
   manual fail-closed para assinar e verificar publicador/timestamp quando o
   certificado real for configurado.
+- O checkout atual gerou novamente o NSIS após o hardening de capability/CSP. O
+  instalador `Domus RemoteDesk_0.1.1_x64-setup.exe` tem SHA-256
+  `C6E674DA8D59A8663566364707B39BB26F5F7CADE88AB2779C4E966DCB0E77B5`; executável
+  e instalador foram confirmados como `NotSigned`, conforme esperado. Este artefato
+  novo não foi instalado nem aberto para não interromper o computador em uso.
 - Upgrade local autorizado de `0.1.0` para `0.1.1` passou com código zero. Registro e
   binário instalado mostraram `0.1.1`; 197 arquivos locais mantiveram o mesmo digest.
 - Interface reconstruída no padrão shadcn/ui com Radix, CVA, Tailwind e Lucide. O
@@ -81,6 +86,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - O CLI operacional agora mantém código de saída não zero quando um build, teste,
   backup ou migration falha. Três testes cobrem sucesso, dry-run e falha; a CI de
   banco executa `pnpm test:ops`.
+- Hooks Tauri selecionam explicitamente o workspace desktop, e a opção NSIS do CLI
+  usa a invocação direta/travada também adotada pela CI. O gate de segurança vigia
+  esses comandos depois que uma invocação antiga falhou antes do empacotamento.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
