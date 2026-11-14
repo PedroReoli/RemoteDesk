@@ -36,7 +36,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @remotedesk/desktop typecheck
+      - name: Build frontend assets for the Tauri test binary
+        run: pnpm build:desktop
       - run: pnpm --filter @remotedesk/desktop exec vitest run --maxWorkers=2
       - name: Install Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
