@@ -7,8 +7,14 @@
  * - Guacamole history-recording-storage: histórico com usuário, início/fim, duração, replay.
  */
 import { useMemo, useState } from 'react'
+import { Circle, Monitor } from 'lucide-react'
 import type { DeviceItem } from './helpdeskTypes'
 import { HelpdeskEmptyState } from './helpdeskTypes'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
+import { Label } from '../ui/label'
 
 export function DeviceGrid({
   devices,
@@ -34,16 +40,16 @@ export function DeviceGrid({
     <section aria-label="Dispositivos" data-testid="device-grid" className="bg-domus-surface border border-domus-border rounded-2xl p-4">
       <header className="flex flex-wrap items-center gap-3 mb-4">
         <h2 className="font-bold text-sm text-domus-ink">Dispositivos</h2>
-        <span role="status" className="text-[11px] px-2 py-0.5 rounded-full bg-domus-success/15 text-domus-success border border-domus-success/30 font-semibold">
+        <Badge role="status" variant="success">
           {online}/{devices.length} online
-        </span>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+        </Badge>
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar por nome, grupo ou ID…" aria-label="Buscar dispositivos"
-          className="ml-auto flex-1 min-w-[180px] max-w-xs bg-domus-paper border border-domus-border focus:border-domus-accent focus:outline-none rounded-xl px-3 py-2 text-xs text-domus-ink placeholder:text-domus-muted/40" />
-        <label className="flex items-center gap-1.5 text-xs text-domus-muted cursor-pointer">
-          <input type="checkbox" checked={onlyOnline} onChange={(e) => setOnlyOnline(e.target.checked)} className="accent-domus-accent" />
+          className="ml-auto min-w-[180px] max-w-xs flex-1 text-xs" />
+        <Label className="flex cursor-pointer items-center gap-1.5 text-xs text-domus-muted">
+          <Checkbox checked={onlyOnline} onChange={(e) => setOnlyOnline(e.target.checked)} />
           Só online
-        </label>
+        </Label>
       </header>
       {filtered.length === 0 ? (
         <HelpdeskEmptyState title="Nenhum dispositivo" hint="Ajuste a busca ou desmarque o filtro 'só online'." />
@@ -62,10 +68,9 @@ export function DeviceGrid({
                 </div>
                 <div className="flex items-center justify-between mt-3 text-[11px] text-domus-muted">
                   <span>{d.online ? `${d.latencyMs ?? '—'} ms` : `visto ${d.lastSeen}`}</span>
-                  <button onClick={() => onConnect?.(d)} disabled={!d.online}
-                    className="px-3 py-1.5 rounded-lg bg-domus-accent text-domus-on-accent font-semibold text-xs disabled:opacity-40 disabled:cursor-not-allowed hover:bg-domus-accent/90 transition">
+                  <Button size="sm" onClick={() => onConnect?.(d)} disabled={!d.online}>
                     Conectar
-                  </button>
+                  </Button>
                 </div>
               </article>
             </li>
@@ -99,10 +104,13 @@ export function SessionHistory({ sessions }: { sessions: SessionRecord[] }) {
       <ul role="list" className="divide-y divide-domus-border/60 max-h-[300px] overflow-y-auto">
         {sessions.map((s) => (
           <li key={s.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-domus-paper/60 transition">
-            <span className="w-8 h-8 rounded-lg bg-domus-paper border border-domus-border flex items-center justify-center text-sm shrink-0" aria-hidden="true">🖥️</span>
+            <span className="w-8 h-8 rounded-lg bg-domus-paper border border-domus-border flex items-center justify-center text-sm shrink-0" aria-hidden="true"><Monitor className="size-4" /></span>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-domus-ink truncate">{s.deviceName} <span className="font-normal text-domus-muted">• {s.user}</span></p>
-              <p className="text-[11px] text-domus-muted">{s.startedAt} • {s.durationMin} min {s.hasRecording && '• ⏺ gravada'}</p>
+              <p className="flex items-center gap-1 text-[11px] text-domus-muted">
+                <span>{s.startedAt} • {s.durationMin} min</span>
+                {s.hasRecording && <><span aria-hidden="true">•</span><Circle className="size-2 fill-current" aria-hidden="true" /><span>gravada</span></>}
+              </p>
             </div>
           </li>
         ))}

@@ -4,6 +4,9 @@ import { getApiUrl } from '../services/apiClient'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
 
 export function AgentPairing() {
   const [apiUrl, setApiUrl] = useState(getApiUrl)
@@ -49,10 +52,10 @@ export function AgentPairing() {
     <CardContent className="space-y-4">
     {!native && <Alert role="status" variant="warning">Use o aplicativo Windows instalado. O navegador não cria nem simula uma identidade.</Alert>}
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-      <label htmlFor="pair-url">Origem da API<input id="pair-url" type="url" required value={apiUrl} disabled={busy}
-        onChange={(e) => { setApiUrl(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></label>
-      <label htmlFor="pair-device">ID do dispositivo do convite<input id="pair-device" required maxLength={128} value={deviceId} disabled={busy}
-        onChange={(e) => { setDeviceId(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></label>
+      <Label htmlFor="pair-url">Origem da API<Input id="pair-url" type="url" required value={apiUrl} disabled={busy}
+        onChange={(e) => { setApiUrl(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></Label>
+      <Label htmlFor="pair-device">ID do dispositivo do convite<Input id="pair-device" required maxLength={128} value={deviceId} disabled={busy}
+        onChange={(e) => { setDeviceId(e.target.value); setResult(''); setConsent(false); setLocalIdentity(null) }} /></Label>
       <Button type="button" variant="secondary" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => {
         setBusy(true); setError(''); setConsent(false); setLocalIdentity(null)
         void prepareAgentIdentity(apiUrl.trim(), deviceId.trim()).then(setLocalIdentity)
@@ -66,11 +69,11 @@ export function AgentPairing() {
         <p>Chave pública Ed25519 para conferir na outra ponta:</p><code className="block break-all">{localIdentity.publicKey}</code>
         <p>Compare este valor com o administrador por canal autenticado. A janela nativa do Windows repetirá os dados antes de enviar o convite.</p>
       </div>}
-      <label htmlFor="pair-invitation">ID do convite<input id="pair-invitation" required maxLength={36} value={invitationId} disabled={busy}
-        onChange={(e) => setInvitationId(e.target.value)} /></label>
-      <label htmlFor="pair-token">Token do convite<input ref={tokenRef} id="pair-token" type="password" autoComplete="off" required maxLength={43} disabled={busy} /></label>
-      <label className="flex items-center gap-2 md:col-span-2"><input type="checkbox" checked={consent} disabled={busy || !localIdentity}
-        onChange={(e) => setConsent(e.target.checked)} />Comparei o fingerprint, a API e o dispositivo com o administrador por canal autenticado.</label>
+      <Label htmlFor="pair-invitation">ID do convite<Input id="pair-invitation" required maxLength={36} value={invitationId} disabled={busy}
+        onChange={(e) => setInvitationId(e.target.value)} /></Label>
+      <Label htmlFor="pair-token">Token do convite<Input ref={tokenRef} id="pair-token" type="password" autoComplete="off" required maxLength={43} disabled={busy} /></Label>
+      <Label className="flex items-center gap-2 md:col-span-2"><Checkbox checked={consent} disabled={busy || !localIdentity}
+        onChange={(e) => setConsent(e.target.checked)} />Comparei o fingerprint, a API e o dispositivo com o administrador por canal autenticado.</Label>
       <Button disabled={!native || busy || !consent || !localIdentity}>Aceitar convite e verificar identidade</Button>
       <Button type="button" variant="secondary" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => void run(false)}>Verificar identidade existente</Button>
       <Button type="button" variant="outline" disabled={!native || busy} onClick={() => {

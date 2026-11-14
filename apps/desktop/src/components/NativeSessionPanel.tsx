@@ -3,6 +3,11 @@ import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
 import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
 import type { RelayStatus } from '../services/relay'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; onUpdate: (s: RelayStatus) => void }) {
   const [monitors, setMonitors] = useState<DisplayInfo[]>([])
@@ -70,22 +75,22 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
     <h3 id="native-session-title" className="text-lg font-bold">Tela e entrada experimental</h3>
     <p>Uma falha encerra o acesso; não há retomada automática. O monitor só é autorizado no diálogo Windows depois da identidade e das chaves confirmadas.</p>
     {status.role === 'agent' ? <>
-      <button disabled={!status.live || !status.cipherReady || status.nativeActive || busy} onClick={() => {
+      <Button variant="secondary" disabled={!status.live || !status.cipherReady || status.nativeActive || busy} onClick={() => {
         setBusy(true); setError(''); void listMonitors().then(values => { setMonitors(values); setDisplay(values[0]?.id ?? null) }).catch(fail).finally(() => setBusy(false))
-      }}>Listar monitores locais</button>
-      <label htmlFor="session-monitor">Monitor a compartilhar<select id="session-monitor" value={display ?? ''} disabled={busy || status.nativeActive} onChange={e => setDisplay(Number(e.target.value))}>
+      }}>Listar monitores locais</Button>
+      <Label htmlFor="session-monitor">Monitor a compartilhar<Select id="session-monitor" value={display ?? ''} disabled={busy || status.nativeActive} onChange={e => setDisplay(Number(e.target.value))}>
         <option value="" disabled>Selecione um monitor</option>{monitors.map(m => <option key={m.id} value={m.id}>{m.name} · {m.width}×{m.height} · ID {m.id}</option>)}
-      </select></label>
-      <button disabled={!status.live || !status.cipherReady || display === null || status.nativeActive || busy} onClick={() => void run(() => startNativeSession(status.requestId, generation, display!))}>Autorizar no Windows e iniciar compartilhamento</button>
+      </Select></Label>
+      <Button disabled={!status.live || !status.cipherReady || display === null || status.nativeActive || busy} onClick={() => void run(() => startNativeSession(status.requestId, generation, display!))}>Autorizar no Windows e iniciar compartilhamento</Button>
       {status.nativeActive && <p role="status">Monitor autorizado em compartilhamento · {status.scope === 'CONTROL' ? 'Controle remoto permitido' : 'Somente visualização'}</p>}
     </> : <>
-      <button disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</button>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />Enviar entrada à máquina remota</label>
+      <Button disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
+      <Label className="flex items-center gap-2"><Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />Enviar entrada à máquina remota</Label>
       <p>Tab mantém a navegação local. Sair do canvas libera a entrada; feche o canal para encerrar a sessão.</p>
       <div className="aspect-video min-h-48"><RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} /></div>
     </>}
-    <button onClick={() => { setControl(false); setFrame(null); void closeNativeSession(status.requestId, generation).catch(fail) }}>Encerrar esta sessão agora</button>
-    {error && <p role="alert">{error}</p>}
-    {status.nativeError && <p role="alert">IO encerrado: {status.nativeError}</p>}
+    <Button variant="danger" onClick={() => { setControl(false); setFrame(null); void closeNativeSession(status.requestId, generation).catch(fail) }}>Encerrar esta sessão agora</Button>
+    {error && <Alert role="alert" variant="danger">{error}</Alert>}
+    {status.nativeError && <Alert role="alert" variant="danger">IO encerrado: {status.nativeError}</Alert>}
   </section>
 }

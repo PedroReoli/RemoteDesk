@@ -5,6 +5,9 @@ import { operatorIdentityStatus, registerOperatorIdentity, revokeOperatorIdentit
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
 
 export function OperatorIdentity() {
   const [apiUrl, setApiUrl] = useState(getApiUrl)
@@ -41,13 +44,13 @@ export function OperatorIdentity() {
     <CardContent className="space-y-4">
     {!hasNativeAgent() && <Alert role="status" variant="warning">Use o aplicativo Windows instalado para gerenciar a identidade.</Alert>}
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-      <label htmlFor="operator-url">Origem HTTPS da API<input id="operator-url" type="url" required value={apiUrl} disabled={busy} onChange={e => { setApiUrl(e.target.value); reset() }} /></label>
-      <label htmlFor="operator-email">E-mail da conta<input id="operator-email" type="email" required autoComplete="username" value={email} disabled={busy} onChange={e => { setEmail(e.target.value); reset() }} /></label>
-      <label htmlFor="operator-password">Senha da conta<input ref={password} id="operator-password" type="password" required autoComplete="off" maxLength={256} disabled={busy} /></label>
-      <label htmlFor="operator-version">Versão esperada no servidor<input id="operator-version" type="number" min={0} max={2147483646} required value={version} disabled={busy} onChange={e => { setVersion(Number(e.target.value)); reset() }} /></label>
+      <Label htmlFor="operator-url">Origem HTTPS da API<Input id="operator-url" type="url" required value={apiUrl} disabled={busy} onChange={e => { setApiUrl(e.target.value); reset() }} /></Label>
+      <Label htmlFor="operator-email">E-mail da conta<Input id="operator-email" type="email" required autoComplete="username" value={email} disabled={busy} onChange={e => { setEmail(e.target.value); reset() }} /></Label>
+      <Label htmlFor="operator-password">Senha da conta<Input ref={password} id="operator-password" type="password" required autoComplete="off" maxLength={256} disabled={busy} /></Label>
+      <Label htmlFor="operator-version">Versão esperada no servidor<Input id="operator-version" type="number" min={0} max={2147483646} required value={version} disabled={busy} onChange={e => { setVersion(Number(e.target.value)); reset() }} /></Label>
       <p className="text-sm md:col-span-2">Primeiro cadastro: versão 0. Para rotação, use a versão confirmada pelo servidor. Se uma resposta se perder, a chave ficará pendente; não adivinhe a versão. Consulte o administrador.</p>
-      <label htmlFor="operator-account">ID da conta para consulta ou revogação<input id="operator-account" maxLength={128} value={userId} disabled={busy} onChange={e => { setUserId(e.target.value); reset() }} /></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Confirmo a origem, conta e alteração da identidade.</label>
+      <Label htmlFor="operator-account">ID da conta para consulta ou revogação<Input id="operator-account" maxLength={128} value={userId} disabled={busy} onChange={e => { setUserId(e.target.value); reset() }} /></Label>
+      <Label className="flex items-center gap-2"><Checkbox checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Confirmo a origem, conta e alteração da identidade.</Label>
       <Button disabled={!hasNativeAgent() || busy || !confirmed}>Cadastrar ou rotacionar chave</Button>
       <Button type="button" variant="danger" disabled={!hasNativeAgent() || busy || !confirmed || !userId.trim() || !email.trim()} onClick={() => void run(true)}>Bloquear localmente e revogar na API</Button>
       <Button type="button" variant="secondary" disabled={!hasNativeAgent() || busy || !userId.trim()} onClick={() => {

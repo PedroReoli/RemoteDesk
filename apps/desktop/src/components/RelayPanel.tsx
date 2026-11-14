@@ -4,7 +4,11 @@ import { getApiUrl, getBearerToken, revokeSessionRequest } from '../services/api
 import { NativeSessionPanel } from './NativeSessionPanel'
 import { connectAgentMutualRelay, connectOperatorMutualRelay, relayStatus, closeRelay, sendRelaySignal, type RelayStatus } from '../services/relay'
 import { Alert } from './ui/alert'
+import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: string }) {
   const [role, setRole] = useState<'agent' | 'operator'>('agent')
@@ -71,16 +75,16 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
     <Alert variant="info">Agente: exige pedido aprovado nesta execução e identidade válida. Operador: exige JWT e pedido próprio aprovado. O relay usa somente o hostname da API e a porta informada.</Alert>
     {!native && <Alert role="status" variant="warning">Abra o aplicativo Windows para conectar o relay nativo.</Alert>}
     <form onSubmit={connect} className="grid gap-3 md:grid-cols-2">
-      <label>Papel local<select aria-label="Papel local" value={role} disabled={!!active || busy} onChange={(e) => { setRole(e.target.value as typeof role); setKind('ice') }}><option value="agent">Agente / host</option><option value="operator">Operador</option></select></label>
-      <label>ID do pedido aprovado<input aria-label="ID do pedido aprovado" required maxLength={128} value={requestId} disabled={!!active || busy} onChange={(e) => setRequestId(e.target.value)} /></label>
-      <label>Porta TCP/TLS<input aria-label="Porta TCP/TLS" type="number" min={1} max={65535} required value={port} disabled={!!active || busy} onChange={(e) => setPort(Number(e.target.value))} /></label>
+      <Label>Papel local<Select aria-label="Papel local" value={role} disabled={!!active || busy} onChange={(e) => { setRole(e.target.value as typeof role); setKind('ice') }}><option value="agent">Agente / host</option><option value="operator">Operador</option></Select></Label>
+      <Label>ID do pedido aprovado<Input aria-label="ID do pedido aprovado" required maxLength={128} value={requestId} disabled={!!active || busy} onChange={(e) => setRequestId(e.target.value)} /></Label>
+      <Label>Porta TCP/TLS<Input aria-label="Porta TCP/TLS" type="number" min={1} max={65535} required value={port} disabled={!!active || busy} onChange={(e) => setPort(Number(e.target.value))} /></Label>
       {role === 'operator' && <p className="md:col-span-2">Usará a credencial em memória da API {getApiUrl()}. O JWT não é exibido nem solicitado novamente.</p>}
       <p className="md:col-span-2">Handshake mútuo obrigatório: a identidade remota deve ser conferida por canal independente.</p>
-      <label className="md:col-span-2">Chave Ed25519 pública remota SPKI DER base64url<input aria-label="Chave pública remota" value={peerPublicKey} required maxLength={59} minLength={59} disabled={!!active || busy} onChange={e => setPeerPublicKey(e.target.value)} /></label><p className="md:col-span-2">Obtenha esta chave da outra ponta por canal autenticado independente. Confira seu fingerprint na janela Windows. Ambas as pontas precisam de identidade cadastrada. A confirmação do relay sozinha não autoriza compartilhamento: o host ainda precisa autorizar o monitor no diálogo Windows.</p>
-      <button disabled={!native || !!active || busy || statusUnavailable}>Conectar sinalização</button>
+      <Label className="md:col-span-2">Chave Ed25519 pública remota SPKI DER base64url<Input aria-label="Chave pública remota" value={peerPublicKey} required maxLength={59} minLength={59} disabled={!!active || busy} onChange={e => setPeerPublicKey(e.target.value)} /></Label><p className="md:col-span-2">Obtenha esta chave da outra ponta por canal autenticado independente. Confira seu fingerprint na janela Windows. Ambas as pontas precisam de identidade cadastrada. A confirmação do relay sozinha não autoriza compartilhamento: o host ainda precisa autorizar o monitor no diálogo Windows.</p>
+      <Button disabled={!native || !!active || busy || statusUnavailable}>Conectar sinalização</Button>
     </form>
-    <button disabled={!native || (!active && !statusUnavailable)} onClick={() => { void closeRelay().then((value) => { setStatus(value); setStatusUnavailable(false) }).catch(() => setError('Falha ao solicitar fechamento nativo.')) }}>Fechar canal local</button>
-    {role === 'operator' && <button disabled={busy || !requestId.trim()} onClick={() => void revokeOperatorRequest()}>Revogar pedido na API</button>}
+    <Button variant="secondary" disabled={!native || (!active && !statusUnavailable)} onClick={() => { void closeRelay().then((value) => { setStatus(value); setStatusUnavailable(false) }).catch(() => setError('Falha ao solicitar fechamento nativo.')) }}>Fechar canal local</Button>
+    {role === 'operator' && <Button variant="danger" disabled={busy || !requestId.trim()} onClick={() => void revokeOperatorRequest()}>Revogar pedido na API</Button>}
     {statusUnavailable && <Alert role="alert" variant="danger">Estado nativo de sinalização indisponível. Envio e reconexão bloqueados até nova confirmação. Você pode solicitar o fechamento local.</Alert>}
     {status && <div role="status" className="rounded-xl border border-domus-border p-4">
       {statusUnavailable && <p>Último estado conhecido, sem confirmação atual:</p>}
@@ -94,9 +98,9 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
       if (!native || statusUnavailable || status?.state !== 'ready' || !status.cipherReady) return
       void sendRelaySignal(kind, payload).then(() => setPayload('')).catch((e: unknown) => setError(typeof e === 'string' ? e : 'Sinal não enviado.'))
     }}>
-      <label>Tipo de sinal<select aria-label="Tipo de sinal" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ice">ice</option><option value={role === 'agent' ? 'answer' : 'offer'}>{role === 'agent' ? 'answer' : 'offer'}</option></select></label>
-      <label>Texto diagnóstico de sinalização, até 8 KiB<input aria-label="Texto diagnóstico de sinalização" value={payload} maxLength={8192} onChange={(e) => setPayload(e.target.value)} /></label>
-      <button disabled={!native || statusUnavailable || status?.state !== 'ready' || !status.cipherReady || !payload || new TextEncoder().encode(payload).length > 8192}>Enviar sinal diagnóstico</button>
+      <Label>Tipo de sinal<Select aria-label="Tipo de sinal" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ice">ice</option><option value={role === 'agent' ? 'answer' : 'offer'}>{role === 'agent' ? 'answer' : 'offer'}</option></Select></Label>
+      <Label>Texto diagnóstico de sinalização, até 8 KiB<Input aria-label="Texto diagnóstico de sinalização" value={payload} maxLength={8192} onChange={(e) => setPayload(e.target.value)} /></Label>
+      <Button disabled={!native || statusUnavailable || status?.state !== 'ready' || !status.cipherReady || !payload || new TextEncoder().encode(payload).length > 8192}>Enviar sinal diagnóstico</Button>
     </form>
     {status && !statusUnavailable && status.state === 'ready' && <NativeSessionPanel status={status} onUpdate={setStatus} />}
     {notice && <p role="status">{notice}</p>}

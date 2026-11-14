@@ -4,6 +4,8 @@ import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 export function OperatorSessionRequest({ device, onContinue }: {
   device: CatalogDevice
@@ -62,9 +64,9 @@ export function OperatorSessionRequest({ device, onContinue }: {
     <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{device.hostname}</CardTitle><Badge variant="info">Nova sessão</Badge></div><CardDescription className="font-mono text-xs">{device.id}</CardDescription></CardHeader>
     <CardContent className="space-y-4"><p className="text-sm text-domus-muted">O pedido dura até dois minutos e não inicia tela ou controle sem handshake e autorização local do monitor.</p>
     <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <label>Ação solicitada<select aria-label="Ação solicitada" value={scope} disabled={busy} onChange={event => { setScope(event.target.value as typeof scope); setRequest(null); setError('') }}>
+      <Label>Ação solicitada<Select aria-label="Ação solicitada" value={scope} disabled={busy} onChange={event => { setScope(event.target.value as typeof scope); setRequest(null); setError('') }}>
         <option value="VIEW">Somente visualização</option><option value="CONTROL">Visualização e controle</option>
-      </select></label>
+      </Select></Label>
       <Button disabled={busy}>{busy ? 'Solicitando…' : 'Solicitar consentimento'}</Button>
     </form>
     {error && <Alert role="alert" variant="danger">{error} {request ? 'Confirme o estado antes de prosseguir.' : 'Uma repetição usa a mesma chave idempotente enquanto dispositivo e ação não mudarem.'}</Alert>}

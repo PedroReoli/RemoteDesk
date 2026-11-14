@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Activity, Cable, CircleDot, ClipboardCheck, KeyRound, Laptop, LayoutDashboard, LockKeyhole, LogOut, MonitorUp, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react'
+import { Activity, Cable, CircleDot, ClipboardCheck, KeyRound, Laptop, LayoutDashboard, LockKeyhole, LogOut, MonitorUp, Palette, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react'
 import { configureApi, getApiUrl, getSessionRequestAudit, listDevices, login, type CatalogDevice, type SessionRequestAuditEvent } from './services/apiClient'
 import { closeRelayIfNative } from './services/relay'
 import { AgentPairing } from './components/AgentPairing'
+import { DesignSystem } from './components/DesignSystem'
 import { HostConsent, HostConsentIndicator, useHostConsentStatus } from './components/HostConsent'
 import { LocalPreview } from './components/LocalPreview'
 import { NativeSessionIndicator } from './components/NativeSessionIndicator'
@@ -13,11 +14,13 @@ import { Alert } from './components/ui/alert'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card'
+import { Input } from './components/ui/input'
+import { Label } from './components/ui/label'
 import { cn } from './lib/utils'
 
-type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'
+type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator' | 'design-system'
 
-const pages = [
+const productPages = [
   { id: 'catalog', label: 'Dispositivos', description: 'Acesse computadores autorizados', icon: LayoutDashboard },
   { id: 'audit', label: 'Auditoria', description: 'Revise o histórico do pedido', icon: ScrollText },
   { id: 'preview', label: 'Captura local', description: 'Diagnóstico deste computador', icon: MonitorUp },
@@ -26,6 +29,9 @@ const pages = [
   { id: 'relay', label: 'Relay TLS', description: 'Abra o canal protegido', icon: Activity },
   { id: 'operator', label: 'Identidade do operador', description: 'Gerencie a chave do operador', icon: KeyRound },
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; description: string; icon: typeof Activity }>
+const pages: ReadonlyArray<{ id: Page; label: string; description: string; icon: typeof Activity }> = import.meta.env.DEV
+  ? [...productPages, { id: 'design-system', label: 'Design System', description: 'Inspecione componentes reais', icon: Palette }]
+  : productPages
 
 const pageMetadata = Object.fromEntries(pages.map((item) => [item.id, item])) as Record<Page, (typeof pages)[number]>
 const closeReasonLabels: Record<NonNullable<SessionRequestAuditEvent['reason']>, string> = {
@@ -159,9 +165,9 @@ export default function App() {
         {(page === 'catalog' || page === 'audit') && !configured && <Card>
           <CardHeader><div className="flex items-center gap-2"><ShieldCheck aria-hidden="true" className="size-5 text-domus-accent" /><CardTitle>Acesso do operador</CardTitle></div><CardDescription>Entre para consultar somente os dispositivos e pedidos permitidos para sua conta.</CardDescription></CardHeader>
           <CardContent><form onSubmit={connect} className="grid gap-4 md:grid-cols-2">
-            <label htmlFor="api-url">URL da API<input id="api-url" type="url" required value={url} disabled={busy} onChange={(event) => setUrl(event.target.value)} /></label>
-            <label htmlFor="api-email">E-mail do operador<input id="api-email" type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onChange={(event) => setEmail(event.target.value)} /></label>
-            <label htmlFor="api-password">Senha<input ref={password} id="api-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></label>
+            <Label htmlFor="api-url">URL da API<Input id="api-url" type="url" required value={url} disabled={busy} onChange={(event) => setUrl(event.target.value)} /></Label>
+            <Label htmlFor="api-email">E-mail do operador<Input id="api-email" type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onChange={(event) => setEmail(event.target.value)} /></Label>
+            <Label htmlFor="api-password">Senha<Input ref={password} id="api-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></Label>
             <div className="flex items-end"><Button className="w-full md:w-auto" disabled={busy}>{busy ? 'Autenticando…' : 'Entrar e consultar'}</Button></div>
             <p className="text-sm leading-6 text-domus-muted md:col-span-2">A senha é removida antes da chamada. O JWT permanece somente em memória e não é salvo pelo desktop.</p>
           </form></CardContent>
@@ -186,7 +192,7 @@ export default function App() {
         </section>}
 
         {page === 'audit' && <Card><CardHeader><CardTitle id="audit-title">Auditoria do pedido e transporte</CardTitle><CardDescription>Eventos do servidor não comprovam, sozinhos, início de mídia ou entrada no host.</CardDescription></CardHeader><CardContent className="space-y-5">
-          <form onSubmit={loadAudit} className="flex flex-col gap-3 sm:flex-row sm:items-end"><label htmlFor="request-id" className="flex-1">ID do pedido<input id="request-id" value={requestId} required onChange={(event) => setRequestId(event.target.value)} /></label><Button disabled={!configured || busy || !requestId.trim()}>Consultar pedido</Button></form>
+          <form onSubmit={loadAudit} className="flex flex-col gap-3 sm:flex-row sm:items-end"><Label htmlFor="request-id" className="flex-1">ID do pedido<Input id="request-id" value={requestId} required onChange={(event) => setRequestId(event.target.value)} /></Label><Button disabled={!configured || busy || !requestId.trim()}>Consultar pedido</Button></form>
           {audit?.length === 0 && <p className="text-sm text-domus-muted">Nenhum evento registrado.</p>}
           {!!audit?.length && <ol className="divide-y divide-domus-border rounded-xl border border-domus-border">{audit.map((event) => <li key={event.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[170px_1fr]"><time className="font-mono text-xs text-domus-muted">{event.createdAt}</time><span>{event.action} ({event.actor}){event.reason ? ` — motivo: ${closeReasonLabels[event.reason]}` : ''}</span></li>)}</ol>}
         </CardContent></Card>}
@@ -196,6 +202,7 @@ export default function App() {
         {page === 'host' && <HostConsent entries={consent.entries} onUpdate={consent.setEntries} />}
         {relayMounted && <div hidden={page !== 'relay'}><RelayPanel operatorRequestId={requestId} /></div>}
         {page === 'operator' && <OperatorIdentity />}
+        {page === 'design-system' && <DesignSystem />}
       </main>
     </div>
   </div>

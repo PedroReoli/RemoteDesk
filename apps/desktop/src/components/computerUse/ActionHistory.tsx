@@ -1,4 +1,5 @@
 import type { McpActionRecord } from '../../hooks/useMcpBridge'
+import { Button } from '../ui/button'
 
 export function ActionHistory({ history }: { history: McpActionRecord[] }) {
   return (
@@ -76,14 +77,15 @@ export function SessionReplay({
           {sessions.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg bg-domus-paper px-2.5 py-1.5 text-[11px]">
               <span className="text-domus-ink">{s.label}</span>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid={`replay-${s.id}`}
                 onClick={() => onReplay?.(s.id)}
-                className="rounded-md border border-domus-border px-2 py-1 text-[11px] font-semibold text-domus-accent hover:border-domus-accent/60"
               >
                 Reproduzir
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

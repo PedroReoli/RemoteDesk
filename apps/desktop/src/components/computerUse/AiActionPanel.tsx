@@ -1,4 +1,7 @@
 import React, { useState } from 'react'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Label } from '../ui/label'
 
 export interface AiActionPanelProps {
   deviceId: string
@@ -50,40 +53,41 @@ export function AiActionPanel({ deviceId, onDispatch, status }: AiActionPanelPro
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Ações rápidas">
         {PRESET_ACTIONS.map((a) => (
-          <button
+          <Button
             key={a.id}
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid={`ai-action-${a.id}`}
             disabled={busy || !deviceId.trim()}
             onClick={() => void run(a.command, a.args)}
-            className="rounded-lg border border-domus-border bg-domus-paper px-2.5 py-2 text-xs font-semibold text-domus-ink transition hover:border-domus-accent/60 disabled:opacity-50"
           >
             {a.label}
-          </button>
+          </Button>
         ))}
       </div>
 
       <form onSubmit={handleType} className="flex gap-2">
-        <label htmlFor="ai-type-input" className="sr-only">
+        <Label htmlFor="ai-type-input" className="sr-only">
           Texto para digitar no remoto
-        </label>
-        <input
+        </Label>
+        <Input
           id="ai-type-input"
           data-testid="ai-type-input"
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Digitar no remoto…"
-          className="min-w-0 flex-1 rounded-lg border border-domus-border bg-domus-paper px-3 py-2 text-xs text-domus-ink placeholder:text-domus-muted/40 focus:border-domus-accent focus:outline-none"
+          className="min-w-0 flex-1 text-xs"
         />
-        <button
+        <Button
           type="submit"
+          size="sm"
           data-testid="ai-type-send"
           disabled={busy || !text.trim() || !deviceId.trim()}
-          className="rounded-lg bg-domus-accent px-3 py-2 text-xs font-bold text-domus-on-accent disabled:opacity-50"
         >
           Enviar
-        </button>
+        </Button>
       </form>
 
       <div role="status" aria-live="polite" data-testid="ai-last-result" className="min-h-4 text-[11px] text-domus-muted">
