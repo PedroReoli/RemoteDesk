@@ -30,3 +30,22 @@ it('correlates unexpected failures without exposing internal details', async () 
     await server.close()
   }
 })
+
+it('preserves only bounded safe client request IDs', async () => {
+  const server = buildServer({ logger: false })
+  server.get('/test/request-id', async request => ({ requestId: request.id }))
+  try {
+    const supplied = 'client-request_123'
+    const accepted = await server.inject({ url: '/test/request-id', headers: { 'x-request-id': supplied } })
+    expect(accepted.headers['x-request-id']).toBe(supplied)
+    expect(accepted.json().requestId).toBe(supplied)
+    for (const invalid of ['short', 'bad id with spaces', 'x'.repeat(129)]) {
+      const response = await server.inject({ url: '/test/request-id', headers: { 'x-request-id': invalid } })
+      expect(response.headers['x-request-id']).not.toBe(invalid)
+      expect(response.json().requestId).toBe(response.headers['x-request-id'])
+      expect(response.json().requestId).toMatch(/^[0-9a-f-]{36}$/)
+    }
+  } finally {
+    await server.close()
+  }
+})

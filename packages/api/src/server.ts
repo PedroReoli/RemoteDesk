@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { apiListenHost, corsOrigin, logLevel } from './services/runtime-config.js'
 import { createGracefulShutdown } from './services/graceful-shutdown.js'
+import { requestIdFromHeader } from './services/request-id.js'
 
 export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
@@ -48,13 +49,12 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const { prisma, ...fastifyOptions } = options
   const server = Fastify({
     logger: { level: logLevel(process.env.LOG_LEVEL) },
+    genReqId: request => requestIdFromHeader(request.headers['x-request-id']),
     ...fastifyOptions,
   })
 
   server.addHook('onRequest', async (request, reply) => {
-    const id = (request.headers['x-request-id'] as string) || request.id
-    request.headers['x-request-id'] = id
-    reply.header('x-request-id', id)
+    reply.header('x-request-id', request.id)
     if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
   })
 
