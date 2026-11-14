@@ -9,7 +9,9 @@ avaliação jurídica/LGPD.
   CNPJ e nomes), dispositivos (hostname, sistema e chave pública), concessões,
   identidades públicas, convites/challenges com hashes, pedidos de sessão e eventos
   de auditoria. `AiAction` pode conter ator, ação, alvo, payload, IP, user-agent e ID
-  de correlação.
+  de correlação. Depois da migration `20261114000000_append_only_audit`, a tabela
+  ativa `ai_actions` rejeita alterações e exclusões; novos registros continuam
+  permitidos.
 - O desktop guarda no perfil do usuário Windows, protegido por DPAPI, identidades
   privadas, intenções de revogação e a fila/arquivo de auditoria nativa. Provas
   confirmadas ficam em `native-audit-outbox/confirmed`.
@@ -28,6 +30,9 @@ avaliação jurídica/LGPD.
   exclusão física.
 - Não há job aprovado de expurgo/anonymização para tabelas de auditoria, pedidos,
   desafios expirados ou arquivo DPAPI confirmado.
+- Uma política futura que exija expurgo de `ai_actions` precisará de uma migration
+  administrativa revisada; o processo normal da aplicação não pode contornar a
+  proteção append-only.
 - Backups podem preservar dados além do banco ativo e precisam entrar na mesma
   política.
 

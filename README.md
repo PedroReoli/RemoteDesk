@@ -8,7 +8,7 @@ Plataforma proprietária de controle e assistência remota a estações de traba
 
 * **Desktop:** Tauri 2.0 (Rust) + React 19 + TypeScript + TailwindCSS + Lucide Icons
 * **API de Retaguarda:** Fastify + TypeScript + Zod + JWT
-* **Banco de Dados & ORM:** PostgreSQL + Prisma (pedidos e eventos de auditoria; imutabilidade no banco ainda não é garantida)
+* **Banco de Dados & ORM:** PostgreSQL + Prisma (pedidos e eventos de auditoria; a migration atual protege a trilha ativa contra `UPDATE` e `DELETE`)
 * **Infraestrutura de piloto:** PostgreSQL 16, API Fastify atrás de HTTPS e relay TCP/TLS da própria API. O Compose com `hbbs`/`hbbr` é legado e não representa o transporte usado pelo desktop atual.
 
 ---

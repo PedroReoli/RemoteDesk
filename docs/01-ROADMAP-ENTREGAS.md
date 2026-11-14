@@ -11,7 +11,7 @@ Este documento governa as 5 fases do **Domus RemoteDesk**, estabelecendo entreg�
 | **Fase 1** | **Fundação, Monorepo & CLI Ops** | ✅ **CONCLUÍDA** |
 | **Fase 2** | **Infraestrutura & Sinalização** | 🧪 Relay próprio implementado; ambiente de piloto pendente |
 | **Fase 3** | **Core Desktop, Captura & Streaming** | 🧪 Implementação experimental; validação física pendente |
-| **Fase 4** | **Retaguarda, Banco de Dados & Auditoria** | 🧪 API/banco integrados; auditoria de conexão incompleta |
+| **Fase 4** | **Retaguarda, Banco de Dados & Auditoria** | 🧪 Trilha ativa append-only implementada; piloto e política LGPD pendentes |
 | **Fase 5** | **Empacotamento, Assinatura & Release** | 🧪 NSIS na CI; assinatura e instalação real pendentes |
 
 ---
@@ -60,11 +60,14 @@ Este documento governa as 5 fases do **Domus RemoteDesk**, estabelecendo entreg�
 * **Objetivo:** Conectar o aplicativo à base de dados relacional e ao histórico de chamados da Domus.
 * **Entregáveis:**
   * API Fastify com rotas de autenticação e consulta de máquinas autorizadas.
-  * Pedidos e eventos de auditoria persistidos; início/fim da conexão e garantia de imutabilidade no banco ainda precisam ser concluídos.
+  * Pedidos e eventos de pedido, transporte, mídia e controle persistidos na trilha
+    ativa `ai_actions`; a migration append-only rejeita `UPDATE` e `DELETE`.
   * Script `backup.js` disparado pelo CLI `ops` gravando dumps compactados em diretório externo seguro.
 * **Critérios de Aceite (DoD):**
   * Isolamento multi-tenant garantido: técnico da empresa A não enxerga estações da empresa B.
-  * Cada conexão real gera eventos de início, encerramento e motivo da queda vinculados ao pedido, com política de retenção e proteção contra alteração definidas.
+  * Cada conexão real deve comprovar eventos de início, encerramento e motivo da
+    queda vinculados ao pedido no piloto entre duas máquinas. A política aprovada de
+    retenção/exclusão continua obrigatória antes da produção.
 
 ---
 

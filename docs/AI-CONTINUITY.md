@@ -15,7 +15,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   binário release e no aplicativo instalado.
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
-- Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e sete
+- Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
 - Rust: 110 testes automatizados aprovados (96 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
@@ -30,6 +30,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Dependências de produção passaram em `pnpm audit`: zero vulnerabilidades
   conhecidas. JWT aceita somente HS256, não reutiliza cache de claims e exige segredo
   de produção com pelo menos 32 caracteres.
+- A migration `20261114000000_append_only_audit` rejeita `UPDATE` e `DELETE` em
+  `ai_actions`. O teste PostgreSQL correspondente está escrito, mas ainda precisa
+  ser executado no ambiente isolado/CI após a migration.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
