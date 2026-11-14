@@ -106,8 +106,10 @@ export function createSignalingRelay(options: {
     socket.on('close', () => { closed = true; clearTimeout(joinDeadline); releaseAdmission(); sockets.delete(socket); observe('connection_closed'); if (peer) closeRoom(peer.requestId, 'peer_disconnected') })
 
     const handle = async (line: Buffer) => {
-      let message: any
-      try { message = JSON.parse(line.toString('utf8')) } catch { fail(); return }
+      let parsed: unknown
+      try { parsed = JSON.parse(line.toString('utf8')) } catch { fail(); return }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { fail(); return }
+      const message = parsed as Record<string, unknown>
       if (!peer) {
         if (!message || message.type !== 'join' || (message.role !== 'operator' && message.role !== 'agent') || typeof message.token !== 'string' || message.token.length > 8192 || typeof message.requestId !== 'string' || message.requestId.length > 128 || !message.requestId || (message.scope !== 'VIEW' && message.scope !== 'CONTROL')) { fail(); return }
         let claims: Claims
@@ -200,7 +202,7 @@ export function createSignalingRelay(options: {
       }
       let forwarded: Record<string, unknown> | null = null
       if (message.type === 'signal') {
-        if (!['offer', 'answer', 'ice'].includes(message.kind) || typeof message.payload !== 'string' || (message.kind === 'offer' && peer.role !== 'operator') || (message.kind === 'answer' && peer.role !== 'agent')) { fail(); return }
+        if (typeof message.kind !== 'string' || !['offer', 'answer', 'ice'].includes(message.kind) || typeof message.payload !== 'string' || (message.kind === 'offer' && peer.role !== 'operator') || (message.kind === 'answer' && peer.role !== 'agent')) { fail(); return }
         let reserved: unknown
         try { reserved = JSON.parse(message.payload) } catch { reserved = null }
         const cipherEnvelope = message.kind === 'ice' && reserved && typeof reserved === 'object' && (reserved as { type?: unknown }).type === 'remotedesk-cipher:v1'

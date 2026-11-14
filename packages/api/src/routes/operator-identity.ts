@@ -1,5 +1,5 @@
 import { createPublicKey, verify } from 'node:crypto'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database'
 import { requireRole } from '../plugins/auth.js'
 import { verifyPassword } from '../plugins/password.js'
@@ -9,6 +9,12 @@ import { allowOperatorPasswordAttempt } from '../services/operator-password-limi
 const responses = { 400: errorSchema, 401: errorSchema, 403: errorSchema, 409: errorSchema, 429: errorSchema } as const
 const failure = { error: 'Invalid identity request or credentials', code: 'INVALID_IDENTITY' }
 type Identity = { publicKey: string; version: number; revokedAt: Date | null }
+const accountId = (request: FastifyRequest): string | null => {
+  const user = request.user as unknown
+  if (!user || typeof user !== 'object' || Array.isArray(user)) return null
+  const sub = (user as Record<string, unknown>).sub
+  return typeof sub === 'string' && sub ? sub : null
+}
 export const operatorIdentityRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = async (app, opts) => {
   const db = opts.prisma ?? defaultPrisma
   app.post('/', { preHandler: [requireRole('OPERATOR', db)], schema: {
@@ -18,7 +24,7 @@ export const operatorIdentityRoutes: FastifyPluginAsync<{ prisma?: PrismaClient 
       password: { type: 'string', minLength: 1, maxLength: 256 }, publicKey: { type: 'string', minLength: 59, maxLength: 59 }, signature: { type: 'string', minLength: 86, maxLength: 86 }, expectedVersion: { type: 'integer', minimum: 0, maximum: 2147483646 },
     } }, response: { 200: { type: 'object', properties: { version: { type: 'integer' } } }, ...responses },
   } }, async (request, reply) => {
-    const actor = (request as any).user?.sub as string | undefined
+    const actor = accountId(request)
     if (!actor) return reply.code(401).send({ error: 'Account JWT required', code: 'UNAUTHORIZED' })
     const { password, publicKey, signature, expectedVersion } = request.body as { password: string; publicKey: string; signature: string; expectedVersion: number }
     try {
@@ -50,7 +56,7 @@ export const operatorIdentityRoutes: FastifyPluginAsync<{ prisma?: PrismaClient 
     body: { type: 'object', required: ['password'], additionalProperties: false, properties: { password: { type: 'string', minLength: 1, maxLength: 256 } } },
     response: { 200: { type: 'object', properties: { status: { type: 'string' } } }, ...responses },
   } }, async (request, reply) => {
-    const actor = (request as any).user?.sub as string | undefined
+    const actor = accountId(request)
     if (!actor) return reply.code(401).send({ error: 'Account JWT required', code: 'UNAUTHORIZED' })
     const { password } = request.body as { password: string }
     const ok = await db.$transaction(async tx => {
