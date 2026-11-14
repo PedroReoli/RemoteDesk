@@ -34,7 +34,8 @@ it('reuses the idempotency key while retrying the same device and scope', async 
     await submit()
     const firstKey = fetchMock.mock.calls[0][1].headers['Idempotency-Key']
     expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe(firstKey)
-    expect(element.textContent).toContain('Pedido r1')
+    expect(element.textContent).toContain('r1')
+    expect(element.textContent).toContain('Aguardando decisão')
   } finally {
     await act(async () => root.unmount())
   }
@@ -62,14 +63,14 @@ it('blocks relay until approval and lets the operator revoke an active request',
       onContinue={onContinue}
     />))
     await act(async () => element.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    expect(element.textContent).toContain('PENDING')
+    expect(element.textContent).toContain('Aguardando decisão')
     expect(element.textContent).not.toContain('Continuar para Relay TLS')
     await click('Atualizar decisão')
-    expect(element.textContent).toContain('APPROVED')
+    expect(element.textContent).toContain('Aprovado')
     await click('Continuar para Relay TLS')
     expect(onContinue).toHaveBeenCalledWith('r1')
     await click('Revogar pedido')
-    expect(element.textContent).toContain('REVOKED')
+    expect(element.textContent).toContain('Revogado')
     expect(element.textContent).not.toContain('Continuar para Relay TLS')
     expect(fetchMock.mock.calls[2][0]).toBe('https://api.example.test/api/v1/session-requests/mine/r1/revoke')
   } finally {
@@ -94,10 +95,10 @@ it('blocks an approved request when its API deadline passes locally', async () =
       onContinue={onContinue}
     />))
     await act(async () => element.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    expect(element.textContent).toContain('APPROVED')
+    expect(element.textContent).toContain('Aprovado')
     expect(element.textContent).toContain('Continuar para Relay TLS')
     await act(async () => { await vi.advanceTimersByTimeAsync(1001) })
-    expect(element.textContent).toContain('EXPIRED')
+    expect(element.textContent).toContain('Expirado')
     expect(element.textContent).toContain('prazo informado pela API venceu')
     expect(element.textContent).not.toContain('Continuar para Relay TLS')
     expect(onContinue).not.toHaveBeenCalled()

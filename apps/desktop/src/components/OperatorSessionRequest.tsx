@@ -7,6 +7,26 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
+const scopeLabels: Record<SessionRequest['scope'], string> = {
+  VIEW: 'Somente visualização',
+  CONTROL: 'Visualização e controle',
+}
+const statusPresentation: Record<SessionRequest['status'], {
+  label: string
+  variant: 'neutral' | 'success' | 'warning' | 'danger'
+}> = {
+  PENDING: { label: 'Aguardando decisão', variant: 'warning' },
+  APPROVED: { label: 'Aprovado', variant: 'success' },
+  DENIED: { label: 'Recusado', variant: 'danger' },
+  REVOKED: { label: 'Revogado', variant: 'danger' },
+  EXPIRED: { label: 'Expirado', variant: 'neutral' },
+}
+
+function formatExpiration(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
 export function OperatorSessionRequest({ device, onContinue }: {
   device: CatalogDevice
   onContinue: (requestId: string) => void
@@ -61,7 +81,7 @@ export function OperatorSessionRequest({ device, onContinue }: {
   }
 
   return <Card as="section" aria-label="Solicitação de sessão" className="border-domus-accent/30">
-    <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{device.hostname}</CardTitle><Badge variant="info">Nova sessão</Badge></div><CardDescription className="font-mono text-xs">{device.id}</CardDescription></CardHeader>
+    <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle as="h3">{device.hostname}</CardTitle><Badge variant="info">Nova sessão</Badge></div><CardDescription className="font-mono text-xs">{device.id}</CardDescription></CardHeader>
     <CardContent className="space-y-4"><p className="text-sm text-domus-muted">O pedido dura até dois minutos e não inicia tela ou controle sem handshake e autorização local do monitor.</p>
     <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
       <Label>Ação solicitada<Select aria-label="Ação solicitada" value={scope} disabled={busy} onChange={event => { setScope(event.target.value as typeof scope); setRequest(null); setError('') }}>
@@ -70,8 +90,12 @@ export function OperatorSessionRequest({ device, onContinue }: {
       <Button disabled={busy}>{busy ? 'Solicitando…' : 'Solicitar consentimento'}</Button>
     </form>
     {error && <Alert role="alert" variant="danger">{error} {request ? 'Confirme o estado antes de prosseguir.' : 'Uma repetição usa a mesma chave idempotente enquanto dispositivo e ação não mudarem.'}</Alert>}
-    {request && <div role="status" className="space-y-2">
-      <p>Pedido {request.id} · {request.scope} · {status} · expira em {request.expiresAt}</p>
+    {request && status && <div role="status" className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-domus-border bg-domus-paper p-3">
+        <div className="min-w-0"><p className="text-xs text-domus-muted">Pedido</p><p className="break-all font-mono text-xs">{request.id}</p></div>
+        <div className="flex flex-wrap gap-2"><Badge variant="info">{scopeLabels[request.scope]}</Badge><Badge variant={statusPresentation[status].variant}>{statusPresentation[status].label}</Badge></div>
+      </div>
+      <p className="text-sm text-domus-muted">Válido até <time dateTime={request.expiresAt} title={request.expiresAt}>{formatExpiration(request.expiresAt)}</time>.</p>
       {status === 'PENDING' && <p>Aguarde a decisão explícita no computador atendido. O relay permanece bloqueado até a API confirmar a aprovação.</p>}
       {status === 'APPROVED' && <p>A API registrou a decisão do agente. O host ainda exigirá consentimento local separado para compartilhar um monitor.</p>}
       {status === 'EXPIRED' && expiredByClock && <p>O prazo informado pela API venceu neste computador. O relay foi bloqueado sem depender de uma nova chamada.</p>}
