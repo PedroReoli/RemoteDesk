@@ -110,6 +110,12 @@ impl Default for FrameEncoder {
         Self::new(75)
     }
 }
+impl Drop for FrameEncoder {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.buffer);
+        zeroize::Zeroize::zeroize(&mut self.rgb_scratch);
+    }
+}
 
 #[cfg(test)]
 mod tests {

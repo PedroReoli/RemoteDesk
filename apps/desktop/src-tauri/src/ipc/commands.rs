@@ -1,9 +1,9 @@
-use crate::capture::display::{get_monitor_geometry, list_all_monitors, DisplayInfo};
-use crate::capture::engine::{CaptureConfig, CaptureManager};
+use crate::capture::display::{list_all_monitors, DisplayInfo};
+use crate::capture::engine::CaptureManager;
 use crate::input::keyboard::KeyboardInputPayload;
 use crate::input::mouse::MouseInputPayload;
 use crate::input::InputManager;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
@@ -39,21 +39,13 @@ pub fn list_monitors() -> Result<Vec<DisplayInfo>, String> {
 /// Inicia o pipeline de captura de tela em tempo real no monitor especificado.
 #[tauri::command]
 pub fn start_capture(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    display_id: u32,
-    fps: u32,
-    quality: u8,
+    _app: AppHandle,
+    _state: State<'_, AppState>,
+    _display_id: u32,
+    _fps: u32,
+    _quality: u8,
 ) -> Result<(), String> {
-    state.active_display_id.store(display_id, Ordering::SeqCst);
-
-    let config = CaptureConfig {
-        display_id,
-        fps,
-        quality,
-    };
-
-    state.capture.start(config, app)
+    deny_remote_execution()
 }
 
 /// Interrompe o fluxo de captura de tela ativo e libera teclas modificadoras para evitar travamento.
@@ -65,21 +57,31 @@ pub fn stop_capture(state: State<'_, AppState>) -> Result<(), String> {
 
 /// Injeta eventos de movimentação, cliques ou rolagem de mouse.
 #[tauri::command]
-pub fn inject_mouse(state: State<'_, AppState>, event: MouseInputPayload) -> Result<(), String> {
-    let display_id = state.active_display_id.load(Ordering::SeqCst);
-    let geometry = get_monitor_geometry(display_id).unwrap_or((0, 0, 1920, 1080));
-    state.input.inject_mouse(&event, geometry)
+pub fn inject_mouse(_state: State<'_, AppState>, _event: MouseInputPayload) -> Result<(), String> {
+    deny_remote_execution()
 }
 
 /// Injeta eventos de digitação ou teclas de teclado.
 #[tauri::command]
-pub fn inject_keyboard(state: State<'_, AppState>, event: KeyboardInputPayload) -> Result<(), String> {
-    state.input.inject_keyboard(&event)
+pub fn inject_keyboard(
+    _state: State<'_, AppState>,
+    _event: KeyboardInputPayload,
+) -> Result<(), String> {
+    deny_remote_execution()
+}
+
+fn deny_remote_execution() -> Result<(), String> {
+    crate::session_pipeline::require_available()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::Ordering;
+    #[test]
+    fn native_capture_and_input_remain_fail_closed() {
+        assert!(deny_remote_execution().is_err());
+    }
 
     #[test]
     fn test_system_status_command() {

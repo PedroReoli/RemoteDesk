@@ -1,24 +1,105 @@
+mod agent_confirmation;
+mod agent_identity;
+mod agent_pairing;
 pub mod capture;
+mod host_consent;
 pub mod input;
 pub mod ipc;
+mod relay_client;
+mod relay_wire;
+mod revocation_store;
+mod revocation_sync;
+// Codecs validate authenticated data; native capture/input remain separately gated.
+mod encrypted_session;
+mod mutual_handshake;
+mod mutual_pin;
+mod native_commands;
+mod native_device;
+mod native_lease;
+mod native_monitor;
+mod native_pointer;
+mod native_session;
+mod operator_identity;
+mod operator_store;
+mod session_cipher;
+#[allow(dead_code)]
+mod session_frames;
+#[allow(dead_code)]
+mod session_input;
+mod session_pipeline;
 
 use ipc::commands;
 use tauri::Manager;
 
 pub fn run() {
-    let state = commands::AppState::new().expect("Falha ao inicializar estado global do Domus RemoteDesk");
+    let state =
+        commands::AppState::new().expect("Falha ao inicializar estado global do Domus RemoteDesk");
 
     tauri::Builder::default()
         .manage(state)
+        .manage(agent_pairing::PairingState::default())
+        .manage(host_consent::ConsentState::default())
+        .manage(relay_client::RelayState::default())
+        .on_window_event(|window, event| {
+            let relay = window.app_handle().state::<relay_client::RelayState>();
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                relay.stop_for_request(None);
+                api.prevent_close();
+                let window = window.clone();
+                let relay = relay.inner().clone();
+                // Give the serialized worker time to release its pressed keys/buttons.
+                // A stuck native driver must not silently disappear with the UI.
+                tauri::async_runtime::spawn(async move {
+                    for _ in 0..100 {
+                        if relay.io_idle() {
+                            let _ = window.destroy();
+                            return;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                    relay.shutdown_timeout();
+                });
+            } else if matches!(event, tauri::WindowEvent::Destroyed) {
+                relay.stop_for_request(None);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_system_status,
             commands::list_monitors,
-            commands::start_capture,
             commands::stop_capture,
-            commands::inject_mouse,
-            commands::inject_keyboard,
+            agent_pairing::accept_agent_invitation,
+            agent_pairing::prepare_agent_identity,
+            agent_pairing::authenticate_agent,
+            agent_pairing::clear_agent_auth,
+            operator_identity::register_operator_identity,
+            operator_identity::revoke_operator_identity,
+            operator_identity::operator_identity_status,
+            host_consent::list_host_requests,
+            host_consent::review_host_request,
+            host_consent::revoke_host_request,
+            host_consent::host_consent_status,
+            host_consent::reconcile_host_revocations,
+            relay_client::connect_agent_relay,
+            relay_client::connect_operator_relay,
+            relay_client::connect_agent_mutual_relay,
+            relay_client::connect_operator_mutual_relay,
+            relay_client::relay_status,
+            relay_client::close_relay,
+            relay_client::send_relay_signal,
+            native_commands::start_native_session,
+            native_commands::open_session_view,
+            native_commands::close_native_session,
+            native_commands::send_session_input,
+            native_commands::release_session_input,
         ])
         .setup(|app| {
+            let root = app.path().app_local_data_dir()?.join("host-revocations");
+            // Initialization failures remain latched in the store: UI can report the error,
+            // but approval/reconnection cannot silently continue without durable storage.
+            let _ = tauri::async_runtime::block_on(
+                app.state::<host_consent::ConsentState>()
+                    .initialize_storage(root),
+            );
             #[cfg(debug_assertions)]
             {
                 let _window = app.get_webview_window("main");

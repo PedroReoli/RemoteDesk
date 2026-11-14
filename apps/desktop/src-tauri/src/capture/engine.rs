@@ -43,6 +43,7 @@ impl CaptureManager {
 
     /// Inicia o loop de captura em thread dedicada com pacing de FPS e reconexão DXGI resiliente.
     pub fn start(&self, config: CaptureConfig, app: AppHandle) -> Result<(), String> {
+        crate::session_pipeline::require_available()?;
         if self.is_running.load(Ordering::SeqCst) {
             // Se já estava em execução, interrompe a anterior antes de reiniciar
             self.stop()?;

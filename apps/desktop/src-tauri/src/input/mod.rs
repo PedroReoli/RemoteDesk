@@ -27,6 +27,7 @@ impl InputManager {
         payload: &MouseInputPayload,
         geometry: (i32, i32, u32, u32),
     ) -> Result<(), String> {
+        crate::session_pipeline::require_available()?;
         let mut enigo = self
             .enigo
             .lock()
@@ -36,6 +37,7 @@ impl InputManager {
 
     /// Processa a injeção de eventos de teclado.
     pub fn inject_keyboard(&self, payload: &KeyboardInputPayload) -> Result<(), String> {
+        crate::session_pipeline::require_available()?;
         let mut enigo = self
             .enigo
             .lock()
