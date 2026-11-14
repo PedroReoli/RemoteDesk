@@ -20,7 +20,6 @@ export default function App() {
   const [page, setPage] = useState<'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'>('catalog')
   const [url, setUrl] = useState(getApiUrl)
   const [secret, setSecret] = useState('')
-  const [method, setMethod] = useState<'bearer' | 'apiKey'>('bearer')
   const [configured, setConfigured] = useState(false)
   const [devices, setDevices] = useState<CatalogDevice[] | null>(null)
   const [selected, setSelected] = useState<CatalogDevice | null>(null)
@@ -38,7 +37,7 @@ export default function App() {
   async function connect(e: FormEvent) {
     e.preventDefault()
     try {
-      configureApi(url, secret, method)
+      configureApi(url, secret, 'bearer')
       setSecret(''); setConfigured(true); setAudit(null)
       await loadCatalog()
     } catch (e) { setError(e instanceof Error ? e.message : 'Configuração inválida.') }
@@ -69,10 +68,7 @@ export default function App() {
       </nav>
       {(page === 'catalog' || page === 'audit') && <form onSubmit={connect} className="grid gap-3 rounded-xl border border-domus-border bg-domus-surface p-4 md:grid-cols-2">
         <label htmlFor="api-url">URL da API<input id="api-url" type="url" required value={url} disabled={busy} onChange={(e) => setUrl(e.target.value)} /></label>
-        <label htmlFor="auth-method">Autenticação<select id="auth-method" value={method} disabled={busy} onChange={(e) => setMethod(e.target.value as typeof method)}>
-          <option value="bearer">Token Bearer</option><option value="apiKey">Chave de API</option>
-        </select></label>
-        <label htmlFor="api-secret">Credencial<input id="api-secret" type="password" autoComplete="off" required value={secret} disabled={busy} onChange={(e) => setSecret(e.target.value)} /></label>
+        <label htmlFor="api-secret">Token Bearer<input id="api-secret" type="password" autoComplete="off" required value={secret} disabled={busy} onChange={(e) => setSecret(e.target.value)} /></label>
         <div className="flex items-end gap-3"><button disabled={busy}>Aplicar e consultar</button>
           {configured && <button type="button" disabled={busy} onClick={disconnect}>Limpar acesso</button>}</div>
         <p className="text-sm text-domus-muted md:col-span-2">Credencial mantida apenas na memória até limpar o acesso ou fechar o app. Use uma credencial emitida pela sua API.</p>

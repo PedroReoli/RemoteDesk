@@ -6,7 +6,7 @@ para o frontend web. Para o aplicativo nativo, use
 
 Copie `.env.example` desta pasta para `.env.local` para configurar a URL pública
 da API. Não coloque tokens ou chaves em `VITE_*`: essas variáveis entram no bundle.
-Credenciais Bearer ou chaves emitidas pela operação são informadas na interface,
+Credenciais Bearer de contas ativas são informadas na interface,
 mantidas apenas em memória e descartadas por “Limpar acesso” ou ao fechar o app.
 A API deve permitir a origem web `http://localhost:1420` ou a origem do WebView
 nativo em sua configuração CORS. Use HTTPS fora de localhost.
