@@ -19,6 +19,24 @@ function backup() {
   }
   // schema is a Prisma option, not a libpq connection parameter.
   connection.searchParams.delete('schema')
+  const optionVariables = new Map([
+    ['sslmode', 'PGSSLMODE'],
+    ['sslrootcert', 'PGSSLROOTCERT'],
+    ['sslcert', 'PGSSLCERT'],
+    ['sslkey', 'PGSSLKEY'],
+    ['connect_timeout', 'PGCONNECT_TIMEOUT'],
+  ])
+  const options = {}
+  for (const [name, value] of connection.searchParams) {
+    const variable = optionVariables.get(name)
+    if (!variable) throw new Error('DATABASE_URL contém opção não suportada pelo backup.')
+    options[variable] = value
+  }
+  const host = connection.hostname.replace(/^\[|\]$/g, '')
+  const database = decodeURIComponent(connection.pathname.slice(1))
+  if (database.includes('=') || database.includes('/') || host.includes(',')) {
+    throw new Error('Informe um único host e nome de banco na URL PostgreSQL.')
+  }
 
   const backupRoot = join(homedir(), '.domus_backups', 'remotedesk')
   mkdirSync(backupRoot, { recursive: true, mode: 0o700 })
@@ -26,7 +44,17 @@ function backup() {
   const partial = dump + '.partial'
   const { DATABASE_URL: _databaseUrl, ...childEnv } = process.env
   const result = spawnSync('pg_dump', ['--no-password', '--format=custom', '--file', partial], {
-    env: { ...childEnv, PGDATABASE: connection.href },
+    env: {
+      ...childEnv,
+      PGHOSTADDR: '',
+      PGSERVICE: '',
+      PGHOST: host,
+      PGPORT: connection.port || '5432',
+      PGDATABASE: database,
+      PGUSER: decodeURIComponent(connection.username),
+      PGPASSWORD: decodeURIComponent(connection.password),
+      ...options,
+    },
     stdio: 'ignore',
     windowsHide: true,
   })
