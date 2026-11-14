@@ -16,6 +16,8 @@ verdade; este resumo não substitui a execução dos comandos.
   hashes e o estado Authenticode esperado.
 - A CI `security.yml` audita dependências de produção Node e o `Cargo.lock` com
   RustSec.
+- `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos
+  workflows estão fixadas em SHA Git completo.
 
 ## Gates locais sem interface gráfica
 

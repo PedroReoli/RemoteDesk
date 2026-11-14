@@ -51,6 +51,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   desktop autentica por header explícito, sem cookies.
 - JSON do relay e claims da identidade do operador entram como `unknown` e são
   estreitados na fronteira; não há `any` explícito no TypeScript de produção.
+- O SHA truncado de `actions/setup-node` em `database.yml` foi corrigido.
+  `pnpm check:versions` também exige SHA Git completo nas 13 actions remotas.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

@@ -20,6 +20,8 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
   (`fast-jwt` 6.3.6), Zod não utilizado foi removido, verificação ficou limitada a
   HS256 sem cache de claims e produção exige segredo com pelo menos 32 caracteres.
   `pnpm audit --prod --audit-level high` terminou sem vulnerabilidades conhecidas.
+- **Supply chain da CI:** o pin truncado de `actions/setup-node` no workflow de
+  banco foi corrigido; o gate de versões rejeita actions remotas sem SHA completo.
 - **Imutabilidade da auditoria ativa:** a migration
   `20261114000000_append_only_audit` adiciona um trigger que rejeita `UPDATE` e
   `DELETE` em `ai_actions`; a CI PostgreSQL verifica mutação, exclusão e preservação
