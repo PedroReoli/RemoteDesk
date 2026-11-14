@@ -25,4 +25,4 @@ Antes de ativar acesso remoto, implementar e testar em conjunto:
 5. Completar a auditoria da conexão ativa e de seu encerramento. Hoje existem eventos de pedido, concessão e handshake. O handshake não comprova que o host iniciou o compartilhamento.
 6. Testes adversariais, integração com PostgreSQL e validação com duas máquinas e redes distintas, incluindo revogação durante controle, falhas de rede e reinício do servidor.
 
-LGPD: vínculo do titular aos registros, exportação, exclusão, retenção, bases legais e tratamento de gravações e backups ainda exigem decisão de produto e jurídica; não há política implementada ou exclusão autorizada por este documento. Não reutilizar código de projetos externos sem revisar as licenças dos componentes e suas obrigações.
+O [inventário de dados e privacidade](../../docs/DADOS-E-PRIVACIDADE.md) descreve os dados tratados e as decisões pendentes para uso com dados reais. Não reutilizar código de projetos externos sem revisar as licenças dos componentes e suas obrigações.

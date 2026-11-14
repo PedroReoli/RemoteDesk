@@ -1,5 +1,7 @@
 # Relatório de Segurança — RemoteDesk (packages/api + packages/shared)
 
+> Auditoria histórica do estado inicial, registrada no commit `dd293d1`. Consulte os [limites atuais da sessão](../packages/api/REMOTE_SESSION_LIMITATIONS.md) e o [inventário de dados e privacidade](DADOS-E-PRIVACIDADE.md) para o estado do fluxo atual.
+
 Escopo: análise estática read-only de `packages/api` e `packages/shared`, com base nas skills `auth-seguranca` e `security`.
 
 ## Sumário de bloqueadores
