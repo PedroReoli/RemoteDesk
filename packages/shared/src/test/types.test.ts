@@ -7,8 +7,6 @@ import {
   isValidDeviceInfo,
   isValidSessionAuditPayload,
   type ConnectionState,
-  type AppMode,
-  type AccessPermission,
   type StreamConfig,
   type DeviceInfo,
   type SessionAuditPayload,

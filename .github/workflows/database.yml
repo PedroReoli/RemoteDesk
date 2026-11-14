@@ -43,6 +43,8 @@ jobs:
       - run: pnpm --filter @remotedesk/database prisma:generate
       - name: Typecheck all workspaces
         run: pnpm typecheck
+      - name: Lint authored JavaScript and TypeScript
+        run: pnpm lint
       - name: Enforce source file size limits
         run: pnpm check:lines
       - run: pnpm --filter @remotedesk/database prisma:migrate:deploy

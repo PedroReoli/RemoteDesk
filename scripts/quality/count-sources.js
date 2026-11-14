@@ -26,7 +26,6 @@ let testFiles = 0
 let vitestTests = 0
 let rustTests = 0
 walk(rootDir, (fullPath) => {
-  const rel = path.relative(rootDir, fullPath)
   const ext = path.extname(fullPath)
   const name = path.basename(fullPath)
   if (SOURCE_EXT.has(ext) && !name.endsWith('.d.ts')) {

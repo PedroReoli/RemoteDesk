@@ -15,7 +15,7 @@
     "dev:api": "pnpm --filter @remotedesk/api dev",
     "build:desktop": "pnpm --filter @remotedesk/desktop build",
     "build:api": "pnpm --filter @remotedesk/api build",
-    "lint": "pnpm -r run lint",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "check:versions": "node scripts/quality/check-versions.js",
@@ -23,7 +23,12 @@
     "count:sources": "node scripts/quality/count-sources.js"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
-    "typescript": "^5.8.0"
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.72.2"
   }
 }

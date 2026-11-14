@@ -89,7 +89,7 @@ it.skipIf(!safe)('PostgreSQL serializes grant revocation against pairing in both
       const id = randomUUID()
       const user = await prisma.user.create({ data: { email: id + '@example.invalid', name: 'test', passwordHash: 'unusable-test-only', role: 'OPERATOR' } })
       const company = await prisma.clientCompany.create({ data: { cnpj: id, corporateName: 'test', tradeName: 'test' } })
-      const device = await prisma.device.create({ data: { id, clientCompanyId: company.id, hostname: 'test', osName: 'test', osVersion: 'test', publicKeyEd25519: id } })
+      await prisma.device.create({ data: { id, clientCompanyId: company.id, hostname: 'test', osName: 'test', osVersion: 'test', publicKeyEd25519: id } })
       const grant = { deviceId: id, userId: user.id, scope: 'VIEW' }
       expect((await app.inject({ method: 'POST', url: '/api/v1/device-access/grant', headers, payload: grant })).statusCode).toBe(200)
       const invitation = await app.inject({ method: 'POST', url: '/api/v1/agent-pairing/invitations', headers, payload: { deviceId: id, operatorId: user.id } })

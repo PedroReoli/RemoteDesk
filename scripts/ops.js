@@ -40,7 +40,7 @@ function runCommand(command, label, { dryRun = false } = {}) {
     })
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
     console.log(`\n  ${c.green}✔${c.reset} ${c.bold}Concluído com sucesso${c.reset} em ${c.white}${elapsed}s${c.reset}\n`)
-  } catch (error) {
+  } catch {
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
     console.log(`\n  ${c.red}✖${c.reset} ${c.bold}${label}${c.reset} falhou após ${c.white}${elapsed}s${c.reset}\n`)
   }

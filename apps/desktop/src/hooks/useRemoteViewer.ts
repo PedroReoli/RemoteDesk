@@ -265,6 +265,8 @@ export function useRemoteViewer(
 
     return () => {
       isMounted = false
+      // Monotonic cancellation token: cleanup must invalidate the latest async start.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       ++captureGeneration.current
       if (captureActive.current) {
         captureActive.current = false

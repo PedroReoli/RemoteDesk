@@ -15,11 +15,11 @@ export function OperatorSessionRequest({ device, onContinue }: {
   const [request, setRequest] = useState<SessionRequest | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [clockNow, setClockNow] = useState(Date.now())
+  const [clockNow, setClockNow] = useState(() => Date.now())
   const attempt = useRef<{ deviceId: string; scope: 'VIEW' | 'CONTROL'; key: string } | null>(null)
   const deadline = request ? Date.parse(request.expiresAt) : Number.NaN
   const activeStatus = request?.status === 'PENDING' || request?.status === 'APPROVED'
-  const expiredByClock = !!request && activeStatus && (!Number.isFinite(deadline) || deadline <= Math.max(clockNow, Date.now()))
+  const expiredByClock = !!request && activeStatus && (!Number.isFinite(deadline) || deadline <= clockNow)
   const status: SessionRequest['status'] | undefined = expiredByClock ? 'EXPIRED' : request?.status
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function OperatorSessionRequest({ device, onContinue }: {
     if (remaining <= 0) return
     const timer = window.setTimeout(() => setClockNow(Date.now()), Math.min(remaining + 1, 2_147_483_647))
     return () => window.clearTimeout(timer)
-  }, [request?.id, request?.status, request?.expiresAt, activeStatus, deadline])
+  }, [request, activeStatus, deadline])
 
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy) return

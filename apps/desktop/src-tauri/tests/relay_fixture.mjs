@@ -78,7 +78,7 @@ relay.on('secureConnection', socket => {
     observation+=chunk.toString('utf8')
     while(observation.includes('\n')){
       const end=observation.indexOf('\n');const line=observation.slice(0,end);observation=observation.slice(end+1)
-      try{const signal=JSON.parse(line);if(signal.type==='signal'&&signal.kind==='ice'){const wrapped=JSON.parse(signal.payload);if(wrapped.type==='remotedesk-cipher:v1'){observedCipher=signal;appendFileSync(join(root,'cipher-observed'),line+'\n')}}}catch{}
+      try{const signal=JSON.parse(line);if(signal.type==='signal'&&signal.kind==='ice'){const wrapped=JSON.parse(signal.payload);if(wrapped.type==='remotedesk-cipher:v1'){observedCipher=signal;appendFileSync(join(root,'cipher-observed'),line+'\n')}}}catch{ /* observation is best-effort */ }
     }
   })
   let joinBuffer = ''
@@ -106,7 +106,7 @@ peer?.on('data', (chunk) => {
     const end = buffer.indexOf('\n'); const line = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1)
     if(line.type==='ready' && mutual) peer.write(JSON.stringify({type:'handshake-key',key:encode(ephemeral.publicKey)})+'\n')
     if(line.type==='handshake-challenge' && mutual) {
-      const {type,...challenge}=line
+      const {type,...challenge}=line; void type
       const signature=sign(null,transcript(peerRole,challenge),remoteKey.privateKey).toString('base64url')
       peer.write(JSON.stringify({type:'handshake-proof',signature})+'\n')
       const payload={type:'remotedesk-peer-proof:v1',role:peerRole,challenge,signature}
@@ -121,7 +121,7 @@ peer?.on('data', (chunk) => {
         try {
           const proof=JSON.parse(line.payload)
           if(proof.type==='remotedesk-peer-proof:v1' && verify(null,transcript(nativeRole,proof.challenge),createPublicKey(nativeKey),Buffer.from(proof.signature,'base64url'))) writeFileSync(join(root,'peer-proof-verified'),'yes')
-        }catch{}
+        }catch{ /* invalid peer proof is handled by the native client */ }
         continue
       }
       writeFileSync(join(root, 'received'), JSON.stringify(line))

@@ -16,7 +16,7 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate:dev": "prisma migrate dev",
     "typecheck": "tsc --noEmit",
-    "lint": "echo '@remotedesk/database: lint ok'",
+    "lint": "eslint src scripts prisma/seed --max-warnings=0",
     "test": "node --test scripts/*.test.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate:deploy": "prisma migrate deploy",
