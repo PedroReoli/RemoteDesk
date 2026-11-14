@@ -18,7 +18,8 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Frontend: 99 testes e typecheck aprovados. API: 56 testes aprovados e sete
   integrações PostgreSQL ignoradas por ausência do ambiente isolado.
 - Rust: 110 testes automatizados aprovados (96 unitários e 14 adversariais); cinco
-  testes físicos opt-in permaneceram ignorados nesta rodada. Eles já haviam sido
+  testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
+  também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
   executados individualmente neste Windows e passado antes destas mudanças.
 - Revisão de segurança concluída: início de IO agora aguarda `MEDIA_STARTED`, troca
   de identidade é bloqueada por auditoria pendente e confirmações são arquivadas

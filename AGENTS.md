@@ -34,6 +34,7 @@ pnpm --filter @remotedesk/desktop typecheck
 pnpm --filter @remotedesk/desktop test
 pnpm --filter @remotedesk/desktop build
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
+cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test adversarial_verification -- --test-threads=1
 git diff --check
 ```
 
