@@ -73,6 +73,11 @@ jobs:
           PGUSER: remotedesk
           PGPASSWORD: ci-only-password
         run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_dump --version
+          psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_validation -c 'SELECT 1'
           dump="$(node packages/database/scripts/backup.js)"
           test -s "$dump"
           createdb --template=template0 remotedesk_restore_validation
