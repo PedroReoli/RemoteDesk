@@ -30,6 +30,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   Ambos usam badges semânticos e listas descritivas responsivas; IDs, destino e tipo
   de sinal permanecem visíveis somente como diagnóstico. Os contratos nativos não
   foram alterados.
+- Pedidos no host exibem estado local em badge, permissão e identificadores em lista
+  descritiva, e validade localizada com o timestamp original preservado. Decisão,
+  revogação e bloqueio nativos não mudaram.
 - Frontend: 87 testes e typecheck aprovados. API: 61 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
   nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.

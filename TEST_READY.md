@@ -16,6 +16,9 @@ verdade; este resumo não substitui a execução dos comandos.
   estados internos `REGISTERED`, `REVOKE_PENDING` e `Estado: ready` no conteúdo
   apresentado. Os 87 testes, typecheck, lint, build e `check:bundle` passaram depois
   dessa mudança.
+- O teste de consentimento do host também exige o rótulo localizado e rejeita
+  `PENDING` no conteúdo visível. A suíte permaneceu em 87 testes verdes após a
+  organização responsiva dos detalhes e da validade do pedido.
 - API: 61 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
 - Database: nove testes de backup/restauração; shared: 14 testes de contratos.
