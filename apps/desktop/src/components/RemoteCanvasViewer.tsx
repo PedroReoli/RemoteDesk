@@ -405,7 +405,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
           className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 rounded bg-domus-paper border border-domus-border text-domus-accent text-xs font-medium"
         >
           <TriangleAlert className="size-3.5" aria-hidden="true" />
-          <span>Qualidade reduzida</span>
+          <span>Qualidade Reduzida</span>
         </div>
       )}
 
