@@ -28,6 +28,8 @@ verdade; este resumo não substitui a execução dos comandos.
   atualizados; `pnpm audit` termina sem vulnerabilidades conhecidas.
 - `pnpm build:api` limpa saídas antigas, não publica testes/mocks e falha se esses
   arquivos reaparecerem em `dist`.
+- `pnpm check:bundle` comprova que a galeria `Design System`, exclusiva de
+  desenvolvimento, não aparece no bundle público e roda na CI Windows.
 
 ## Gates locais sem interface gráfica
 
@@ -38,6 +40,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build:desktop
+pnpm check:bundle
 pnpm build:api
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test adversarial_verification -- --test-threads=1

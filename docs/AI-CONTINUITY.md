@@ -15,6 +15,7 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   binário release e no aplicativo instalado.
 - Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
   `Design System` existe em desenvolvimento e é eliminada do build público.
+  `pnpm check:bundle` verifica o artefato compilado e é gate da CI Windows.
 - Frontend: 99 testes e typecheck aprovados. API: 61 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
   nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.
