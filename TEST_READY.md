@@ -34,6 +34,8 @@ verdade; este resumo não substitui a execução dos comandos.
   desenvolvimento, não aparece no bundle público e roda na CI Windows.
 - `pnpm test:ops` comprova que o CLI não executa comandos no dry-run e não transforma
   falhas operacionais em saída verde.
+- `pnpm check:tauri-security` exige capability mínima do WebView e as diretivas CSP
+  fail-closed; roda na CI Windows.
 
 ## Gates locais sem interface gráfica
 
@@ -45,6 +47,7 @@ pnpm typecheck
 pnpm test
 pnpm build:desktop
 pnpm check:bundle
+pnpm check:tauri-security
 pnpm build:api
 pnpm test:ops
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1

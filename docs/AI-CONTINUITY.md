@@ -63,6 +63,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   vira UUID, e header, corpo de erro e log compartilham a mesma correlação.
 - CORS mantém uma única origem exata e não anuncia credenciais de navegador; o
   desktop autentica por header explícito, sem cookies.
+- A capability do WebView concede somente escuta e cancelamento de eventos
+  (`listen/unlisten`). APIs core de path, janela, imagem, menu, tray e emissão não
+  são expostas; `pnpm check:tauri-security` também vigia a CSP na CI Windows.
 - JSON do relay e claims da identidade do operador entram como `unknown` e são
   estreitados na fronteira; não há `any` explícito no TypeScript de produção.
 - O SHA truncado de `actions/setup-node` em `database.yml` foi corrigido.
