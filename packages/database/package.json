@@ -16,7 +16,10 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate:dev": "prisma migrate dev",
     "typecheck": "tsc --noEmit",
-    "lint": "echo '@remotedesk/database: lint ok'"
+    "lint": "echo '@remotedesk/database: lint ok'",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:seed": "node prisma/seed/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "6.4.0"

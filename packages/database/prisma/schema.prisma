@@ -92,6 +92,12 @@ model User {
   ticketsAssigned Ticket[]    @relation("TicketAssignee")
   userRoles    UserRoleAssignment[]
   groupMembers GroupMember[]
+  deviceGrants DeviceGrant[]
+  agentPairings AgentPairing[] @relation("PairingOperator")
+  createdPairings AgentPairing[] @relation("PairingCreator")
+  sessionRequests SessionRequest[]
+  operatorIdentity OperatorIdentity?
+  operatorPasswordLimit OperatorPasswordLimit?
   @@index([role, isActive])
   @@map("users")
 }
@@ -120,7 +126,7 @@ model Device {
   hostname        String
   osName          String
   osVersion       String
-  publicKeyEd25519 String
+  publicKeyEd25519 String @unique
   targetFps       Int            @default(30)
   codec           DeviceCodec    @default(H264)
   scaleFilter     String         @default("bilinear")
@@ -131,9 +137,117 @@ model Device {
   updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
   sessions        AccessSession[]
   tickets         Ticket[]
+  grants          DeviceGrant[]
+  agentIdentity   AgentIdentity?
+  agentPairings   AgentPairing[]
+  sessionRequests SessionRequest[]
   @@index([clientCompanyId])
   @@index([isOnline, lastSeenAt])
   @@map("devices")
+}
+
+// A grant records administrative authorization, not host consent.
+model DeviceGrant {
+  deviceId  String
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  scope     String
+  grantedAt DateTime @default(now()) @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  @@id([deviceId, userId, scope])
+  @@index([userId, revokedAt])
+  @@map("device_grants")
+}
+
+model AgentIdentity {
+  deviceId  String   @id
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  publicKey String
+  pairedAt  DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  challenges AgentChallenge[]
+  @@map("agent_identities")
+}
+
+model AgentChallenge {
+  id         String   @id
+  deviceId   String
+  identity   AgentIdentity @relation(fields: [deviceId], references: [deviceId], onDelete: Restrict)
+  nonceHash  String
+  proofHash  String?  @unique
+  keyHash    String
+  pairedAt   DateTime @db.Timestamptz(6)
+  expiresAt  DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  @@index([deviceId, expiresAt])
+  @@index([expiresAt])
+  @@map("agent_challenges")
+}
+
+// Reserved for one-use handshake challenges; no transport is enabled by this model.
+model TransportNonce {
+  nonceHash String @id
+  requestId String
+  expiresAt DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([expiresAt])
+  @@map("transport_nonces")
+}
+
+model OperatorIdentity {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  publicKey String
+  version Int @default(1)
+  revokedAt DateTime? @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  @@map("operator_identities")
+}
+
+model OperatorPasswordLimit {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  attempts Int
+  windowStart DateTime @db.Timestamptz(6)
+  @@map("operator_password_limits")
+}
+
+model AgentPairing {
+  id         String   @id
+  deviceId   String
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  operatorId String
+  operator   User     @relation("PairingOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  tokenHash  String   @unique
+  createdBy  String
+  creator    User     @relation("PairingCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  expiresAt  DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  @@index([deviceId, expiresAt])
+  @@map("agent_pairings")
+}
+
+// A request and host decision do not enable a transport or remote control.
+model SessionRequest {
+  id          String   @id
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  operatorId  String
+  operator    User     @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  scope       String
+  status      String   @default("PENDING")
+  expiresAt   DateTime @db.Timestamptz(6)
+  decidedAt   DateTime? @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  @@index([deviceId, status, expiresAt])
+  @@index([operatorId, createdAt])
+  @@map("session_requests")
 }
 
 model AccessSession {
@@ -229,6 +343,7 @@ model TicketComment {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   @@index([ticketId, createdAt])
+  @@index([authorId])
   @@map("ticket_comments")
 }
 
@@ -241,7 +356,7 @@ model Attachment {
   filename   String
   mimeType   String
   sizeBytes  BigInt
-  storageKey String
+  storageKey String   @unique
   checksum   String?
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   @@index([ticketId])
@@ -357,6 +472,8 @@ model ConsentRecord {
   scope      String
   revokedAt  DateTime?     @db.Timestamptz(6)
   @@index([sessionId])
+  @@index([grantedBy])
+  @@index([revokedAt])
   @@map("consent_records")
 }
 
@@ -374,5 +491,20 @@ model AiAction {
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   @@index([actor, createdAt])
   @@index([action])
+  @@index([createdAt])
+  @@index([status, createdAt])
   @@map("ai_actions")
+}
+
+// ---- Idempotencia (durable, TTL 24h; usada pelo plugin da API) ----
+model IdempotencyKey {
+  key       String   @id
+  status    Int
+  body      Json?
+  headers   Json?
+  bodyHash  String   @map("body_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestId String?  @map("request_id")
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }

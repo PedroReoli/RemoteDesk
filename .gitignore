@@ -35,3 +35,7 @@ Thumbs.db
 
 # Helpdesk open-source clones (nao versionado)
 .temp/
+
+# Migrations Prisma
+!packages/database/prisma/migrations/
+!packages/database/prisma/migrations/**/*.sql

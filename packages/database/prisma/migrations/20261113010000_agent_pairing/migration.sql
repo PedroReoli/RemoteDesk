@@ -1,0 +1,19 @@
+CREATE TABLE "agent_identities" (
+  "deviceId" TEXT NOT NULL PRIMARY KEY REFERENCES "devices"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "publicKey" TEXT NOT NULL,
+  "pairedAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "expiresAt" TIMESTAMPTZ(6) NOT NULL,
+  "revokedAt" TIMESTAMPTZ(6)
+);
+CREATE TABLE "agent_pairings" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "deviceId" TEXT NOT NULL REFERENCES "devices"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "operatorId" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "tokenHash" TEXT NOT NULL UNIQUE,
+  "createdBy" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "expiresAt" TIMESTAMPTZ(6) NOT NULL,
+  "consumedAt" TIMESTAMPTZ(6),
+  "revokedAt" TIMESTAMPTZ(6),
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "agent_pairings_deviceId_expiresAt_idx" ON "agent_pairings"("deviceId", "expiresAt");
