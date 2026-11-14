@@ -128,6 +128,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   iniciar o runtime endurecido contra o PostgreSQL descartável, aguardar `/readyz`,
   encerrar por `SIGTERM` e exigir código zero. `HOME=/tmp` evita escrita na raiz; a
   prova continua pendente até os commits chegarem ao remoto.
+- O workflow Linux agora limita `GITHUB_TOKEN` a `contents: read` e o job a 45
+  minutos. `check:versions` exige em todos os workflows timeout por job, checkout
+  com `persist-credentials: false`, permissão de conteúdo somente leitura e Actions
+  fixadas por SHA completo.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

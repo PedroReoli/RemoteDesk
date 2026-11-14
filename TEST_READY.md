@@ -34,7 +34,9 @@ verdade; este resumo não substitui a execução dos comandos.
   RustSec.
 - `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos
   workflows estão fixadas em SHA Git completo, que API, desktop e CLI anunciam a
-  mesma versão e que cinco ecossistemas permanecem cobertos pelo Dependabot.
+  mesma versão e que cinco ecossistemas permanecem cobertos pelo Dependabot. Também
+  exige `contents: read`, timeout em todos os jobs e checkout sem credenciais
+  persistidas nos três workflows.
 - `pnpm lint` executa ESLint real com zero warnings; também é gate de
   `database.yml`. Vitest, Happy DOM e a dependência transitiva `minimatch` foram
   atualizados; `pnpm audit` termina sem vulnerabilidades conhecidas.
