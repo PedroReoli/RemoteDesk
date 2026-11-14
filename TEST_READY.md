@@ -12,6 +12,10 @@ verdade; este resumo não substitui a execução dos comandos.
   o build Vite e o gate que exclui a galeria de desenvolvimento continuaram verdes.
   Os testes focados também cobrem pedidos pendentes, aprovados, revogados e expirados
   após a tradução dos estados visíveis.
+- Os testes de identidade e relay exigem agora os rótulos em português e rejeitam os
+  estados internos `REGISTERED`, `REVOKE_PENDING` e `Estado: ready` no conteúdo
+  apresentado. Os 87 testes, typecheck, lint, build e `check:bundle` passaram depois
+  dessa mudança.
 - API: 61 testes aprovados; oito integrações PostgreSQL são ignoradas quando
   `REMOTEDESK_TEST_DATABASE_URL` não aponta para o banco isolado autorizado.
 - Database: nove testes de backup/restauração; shared: 14 testes de contratos.
