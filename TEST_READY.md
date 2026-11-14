@@ -56,6 +56,8 @@ verdade; este resumo não substitui a execução dos comandos.
   cria um deploy somente de produção e o importa isoladamente. O gate também rejeita
   fontes, testes, TypeScript, Vitest ou Prisma CLI no alvo de runtime e confere os
   estágios `runtime`/`migrate` selecionados pelo Compose e construídos pela CI.
+  O mesmo gate exige allowlist do contexto Docker e exclusões explícitas para
+  ambientes, chaves, certificados, backups e dados locais.
 
 ## Gates locais sem interface gráfica
 

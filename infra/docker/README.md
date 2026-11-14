@@ -52,6 +52,10 @@ montados somente para leitura. Não adicione diretórios graváveis sem document
 necessidade, o conteúdo, a retenção e o limite. `HOME` aponta para `/tmp` para que
 ferramentas não tentem gravar no perfil imutável do usuário `node`.
 
+O contexto de build usa allowlist no `.dockerignore`: somente manifests raiz e os
+pacotes `api`, `database` e `shared` são enviados ao daemon. Ambientes, certificados,
+chaves, bancos locais, backups, logs e artefatos gerados permanecem excluídos.
+
 Antes do aceite, gere o dump e faça a restauração em um banco novo com prefixo
 `remotedesk_restore_` usando os scripts descritos no README raiz. O verificador
 recusa banco existente e não remove automaticamente uma tentativa falha. Fazer

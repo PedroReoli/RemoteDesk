@@ -132,6 +132,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   minutos. `check:versions` exige em todos os workflows timeout por job, checkout
   com `persist-credentials: false`, permissão de conteúdo somente leitura e Actions
   fixadas por SHA completo.
+- `.dockerignore` passou de blacklist para allowlist: apenas manifests raiz e os
+  pacotes necessários entram no contexto. O gate exige exclusões de ambientes,
+  credenciais, certificados, bancos, backups, dados, logs e artefatos gerados.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
