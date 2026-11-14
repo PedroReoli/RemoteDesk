@@ -11,12 +11,19 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Interface reconstruída no padrão shadcn/ui com Radix, CVA, Tailwind e Lucide. O
   shell, linha de confiança e todas as áreas principais foram inspecionados no
   binário release e no aplicativo instalado.
-- Frontend: 98 testes, typecheck e build aprovados após o redesign.
-- Rust: suíte normal mais recente com 94 aprovados e cinco testes físicos opt-in
-  ignorados. Os cinco foram executados individualmente neste Windows e passaram.
-- API/banco/desktop integrados tiveram 175 testes JS/TS aprovados na rodada anterior;
-  sete testes PostgreSQL dependem de ambiente isolado e precisam ser repetidos após
-  mudanças relevantes.
+- Primitivas compartilhadas têm entrada canônica em `components/ui`; a galeria
+  `Design System` existe em desenvolvimento e é eliminada do build público.
+- Frontend: 99 testes e typecheck aprovados. API: 54 testes aprovados e sete
+  integrações PostgreSQL ignoradas por ausência do ambiente isolado.
+- Rust: 110 testes automatizados aprovados (96 unitários e 14 adversariais); cinco
+  testes físicos opt-in permaneceram ignorados nesta rodada. Eles já haviam sido
+  executados individualmente neste Windows e passado antes destas mudanças.
+- Revisão de segurança concluída: início de IO agora aguarda `MEDIA_STARTED`, troca
+  de identidade é bloqueada por auditoria pendente e confirmações são arquivadas
+  com DPAPI fora da fila ativa. Veja `docs/SECURITY-REVIEW-2026-11-14.md`.
+- Histórico MCP não guarda argumentos digitados, é limitado a 50 itens, é limpo na
+  troca de dispositivo e descarta respostas atrasadas. Cliente e API usam
+  `Cache-Control: no-store` para dados autenticados.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
@@ -34,9 +41,11 @@ e `docs/DESEMPENHO-WINDOWS.md`.
    migrations, backup/restauração, preflight e testes condicionais.
 3. Validar VIEW e CONTROL instalados: consentimento, recusa, expiração, revogação,
    perda de rede, reconexão e ausência de entrada posterior à parada.
-4. Fazer revisão final de segurança sem falha crítica aberta.
+4. Repetir a revisão de segurança sobre o candidato final e tratar qualquer novo
+   achado; os três achados desta rodada foram corrigidos.
 5. Assinar binário e instalador com Authenticode e definir o processo de release.
-6. Fechar decisões de LGPD sobre controlador, finalidade, retenção e exclusão.
+6. Fechar decisões de LGPD sobre controlador, finalidade, retenção e exclusão,
+   inclusive para o arquivo local de provas confirmadas.
 7. Medir latência, fluidez, CPU e memória durante uma sessão remota real.
 
 ## Próxima ação recomendada
