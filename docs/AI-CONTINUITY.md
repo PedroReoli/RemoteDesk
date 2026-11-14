@@ -89,6 +89,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Hooks Tauri selecionam explicitamente o workspace desktop, e a opção NSIS do CLI
   usa a invocação direta/travada também adotada pela CI. O gate de segurança vigia
   esses comandos depois que uma invocação antiga falhou antes do empacotamento.
+- `THIRD-PARTY-NOTICES.md` cobre as 15 dependências Node e 23 dependências Rust
+  diretas identificadas nos manifests. O gate `pnpm check:notices` roda na CI e
+  também impede que os containers AGPL legados sejam descritos como implantação atual.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
