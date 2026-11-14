@@ -4,9 +4,28 @@ Reserve dois computadores Windows autorizados e um ambiente isolado com PostgreS
 
 ## Preparação
 
-1. Gere o instalador a partir do commit escolhido com `pnpm --filter @remotedesk/desktop tauri build --bundles nsis`. Registre seu SHA-256 e instale o mesmo artefato nos dois computadores.
+1. Baixe o instalador do workflow **Windows desktop** referente ao commit escolhido ou gere o instalador com `pnpm --filter @remotedesk/desktop tauri build --bundles nsis`. Confira o SHA-256 e use o mesmo arquivo nos dois computadores.
 2. Prepare um banco vazio usando o [README](../README.md). Confirme `/readyz` com PostgreSQL ativo. Configure o [relay TLS](../packages/api/SIGNALING_RELAY.md) com certificado confiável e origem compatível com a API.
 3. Crie um administrador inicial e uma conta de teste `OPERATOR` pelo [procedimento de autenticação](../packages/api/AUTH_BOOTSTRAP.md). Cadastre o host, conceda somente `VIEW` e emita um convite de uso único. Compare os fingerprints por canal autenticado independente.
+
+### Verificar o instalador da CI
+
+Na execução concluída com sucesso para o commit escolhido, baixe o artefato `remotedesk-windows-x64-test` e extraia os arquivos. No diretório extraído, confira o instalador no PowerShell.
+
+```powershell
+$installers = @(Get-ChildItem -Filter '*-setup.exe' -File)
+if ($installers.Count -ne 1) { throw 'Esperado um único instalador NSIS' }
+$installer = $installers[0]
+$manifest = (Get-Content -LiteralPath SHA256SUMS.txt -Raw).Trim() -split '  ', 2
+$hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+if ($manifest.Count -ne 2 -or $manifest[1] -cne $installer.Name -or $manifest[0] -ine $hash) {
+    throw 'Instalador diverge do manifesto'
+}
+Get-AuthenticodeSignature -LiteralPath $installer.FullName | Select-Object Status
+```
+
+Registre o commit, a execução da CI, o SHA-256 e o estado da assinatura. O manifesto conferido junto ao artefato ajuda a detectar divergências de arquivo. A identidade do publicador exige uma assinatura Authenticode válida. A CI atual produz um instalador de teste sem assinatura, para uso no ambiente Windows autorizado do piloto.
+
 
 ## Conectar as duas pontas
 
