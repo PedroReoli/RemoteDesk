@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient } from '../generated/client/index.js'
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 
@@ -16,6 +16,6 @@ export type {
   AccessSession,
   SessionEvent,
   Prisma,
-} from '@prisma/client'
+} from '../generated/client/index.js'
 
 export default prisma

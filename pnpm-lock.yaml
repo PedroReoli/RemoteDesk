@@ -117,9 +117,6 @@ importers:
       '@remotedesk/database':
         specifier: workspace:*
         version: link:../database
-      '@remotedesk/shared':
-        specifier: workspace:*
-        version: link:../shared
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
