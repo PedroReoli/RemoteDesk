@@ -20,6 +20,7 @@ services:
     build:
       context: ../..
       dockerfile: packages/api/Dockerfile
+      target: runtime
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
@@ -58,7 +59,7 @@ services:
     build:
       context: ../..
       dockerfile: packages/api/Dockerfile
-    command: ["pnpm", "--filter", "@remotedesk/database", "prisma:migrate:deploy"]
+      target: migrate
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
