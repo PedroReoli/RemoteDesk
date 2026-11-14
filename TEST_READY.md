@@ -35,7 +35,7 @@ verdade; este resumo não substitui a execução dos comandos.
 - `pnpm test:ops` comprova que o CLI não executa comandos no dry-run e não transforma
   falhas operacionais em saída verde.
 - `pnpm check:tauri-security` exige capability mínima do WebView e as diretivas CSP
-  fail-closed; roda na CI Windows.
+  fail-closed, separando exceções de desenvolvimento; roda na CI Windows.
 
 ## Gates locais sem interface gráfica
 

@@ -32,6 +32,9 @@ Mapa curto para continuidade. Confirme o código e os testes no checkout atual.
 - **Privilégios do WebView:** `core:default` e emissão de eventos foram removidos da
   capability. O frontend recebe somente `core:event:allow-listen` e
   `core:event:allow-unlisten`; um gate valida essa lista e a CSP na CI Windows.
+- **CSP de produção:** estilos inline, avaliação dinâmica e WebSocket são proibidos.
+  A exceção de estilo e o WebSocket do Vite existem apenas em `devCsp`. A dependência
+  Radix Dialog sem consumidor e seus 23 pacotes transitivos foram removidos.
 - **Imutabilidade da auditoria ativa:** a migration
   `20261114000000_append_only_audit` adiciona um trigger que rejeita `UPDATE` e
   `DELETE` em `ai_actions`; a CI PostgreSQL verifica mutação, exclusão e preservação

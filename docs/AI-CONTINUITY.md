@@ -66,6 +66,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - A capability do WebView concede somente escuta e cancelamento de eventos
   (`listen/unlisten`). APIs core de path, janela, imagem, menu, tray e emissão não
   são expostas; `pnpm check:tauri-security` também vigia a CSP na CI Windows.
+- A CSP pública não permite `unsafe-inline`, `unsafe-eval` nem WebSocket; as exceções
+  de estilo e HMR local ficam somente em `devCsp`. O Radix Dialog não utilizado foi
+  removido junto com 23 pacotes transitivos.
 - JSON do relay e claims da identidade do operador entram como `unknown` e são
   estreitados na fronteira; não há `any` explícito no TypeScript de produção.
 - O SHA truncado de `actions/setup-node` em `database.yml` foi corrigido.
