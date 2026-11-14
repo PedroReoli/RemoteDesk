@@ -201,8 +201,9 @@ if (isDirectRun) {
         await server.ready()
         await new Promise<void>((resolve, reject) => { relay.once('error', reject); relay.listen(Number(process.env.SIGNALING_PORT) || 3002, '0.0.0.0', () => { relay.off('error', reject); resolve() }) })
       }
-      await server.listen({ port, host: '0.0.0.0' })
-      console.log(`🚀 Domus RemoteDesk API rodando na porta ${port}`)
+      const host = process.env.API_HOST || '127.0.0.1'
+      await server.listen({ port, host })
+      console.log(`🚀 Domus RemoteDesk API rodando em ${host}:${port}`)
     } catch (err) {
       server.log.error(err)
       process.exit(1)

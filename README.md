@@ -55,7 +55,10 @@ pnpm --filter @remotedesk/database prisma:generate
 pnpm --filter @remotedesk/database prisma:migrate:deploy
 pnpm --filter @remotedesk/database prisma:seed
 pnpm build:api
-node packages/api/dist/server.js
+pnpm --filter @remotedesk/api start
 ```
+
+`pnpm dev:api` compila e inicia o mesmo servidor. Reinicie após editar o código.
+A API HTTP escuta em `127.0.0.1:3001` por padrão. Para o piloto, configure o proxy HTTPS e o relay TLS conforme [Sinalização e relay](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` é um esboço legado com RustDesk e referencia um Dockerfile ausente. O cliente nativo usa o relay do Fastify.
 
 A seed cria somente papeis, sem contas nem dados de demonstracao. A API oferece login e bootstrap inicial; veja packages/api/AUTH_BOOTSTRAP.md para criar o primeiro administrador por entrada privada. Para novas migrations em desenvolvimento use prisma:migrate:dev; nao use em producao. A migration inicial pressupoe banco vazio; para banco existente avalie baseline antes de aplicar. A CI cria PostgreSQL descartavel e verifica migration, segunda execucao da seed e diferenca de schema. Ela ainda precisa ser executada no GitHub. API: /docs e /openapi.json.
