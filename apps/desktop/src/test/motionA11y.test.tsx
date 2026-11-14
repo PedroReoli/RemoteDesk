@@ -35,6 +35,27 @@ describe('aria-live cobre os 6 ViewerStates', () => {
   }
 })
 
+describe('viewer keyboard navigation', () => {
+  it('keeps Tab and Shift+Tab local instead of trapping or forwarding them', () => {
+    const { container, root } = renderViewer('connected', { enableIpcDispatch: false, onMouseEvent: vi.fn() })
+    const canvas = container.querySelector('canvas')!
+    for (const shiftKey of [false, true]) {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+      act(() => { canvas.dispatchEvent(event) })
+      expect(event.defaultPrevented).toBe(false)
+    }
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('keeps a passive local preview out of the tab order', () => {
+    const { container, root } = renderViewer('connected', { enableIpcDispatch: false })
+    expect(container.querySelector('canvas')!.tabIndex).toBe(-1)
+    act(() => root.unmount())
+    container.remove()
+  })
+})
+
 describe('wheel: normalização de deltaMode', () => {
   it('pixel (mode 0) passa direto', () => {
     expect(normalizeWheelDelta({ deltaX: 10, deltaY: -20, deltaMode: 0 })).toEqual({

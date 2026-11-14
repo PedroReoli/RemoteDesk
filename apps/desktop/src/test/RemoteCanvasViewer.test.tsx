@@ -51,7 +51,7 @@ describe('RemoteCanvasViewer Component (Tier 1: Feature Coverage)', () => {
       width: 1920,
       height: 1080,
       format: 'jpeg',
-      data: 'base64-frame-payload',
+      data: 'AAAA', // Structurally valid placeholder; no decoded image in this test.
       timestamp: Date.now(),
     }
 
@@ -62,7 +62,7 @@ describe('RemoteCanvasViewer Component (Tier 1: Feature Coverage)', () => {
     const canvas = container.querySelector('canvas') as HTMLCanvasElement
     expect(canvas.width).toBe(1920)
     expect(canvas.height).toBe(1080)
-    expect(canvas.getAttribute('data-rendered-frames')).toBe('1')
+    expect(canvas.getAttribute('data-rendered-frames')).toBe('0')
   })
 })
 

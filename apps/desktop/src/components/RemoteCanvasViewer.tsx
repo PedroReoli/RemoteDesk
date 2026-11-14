@@ -13,7 +13,9 @@ import {
   injectMouse,
   injectKeyboard,
   type KeyboardInputPayload,
+  type MouseInputPayload,
 } from '../services/tauriIpc'
+import type { SessionInput } from '../services/nativeSession'
 
 // Domus Dark Petroleum institutional background color for 2D Canvas fallback
 const DOMUS_BG_COLOR = (typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim() : '') || '#0F273F'
@@ -42,6 +44,8 @@ export interface RemoteCanvasViewerProps {
   errorMessage?: string
   onMouseEvent?: (event: { kind: string; xNorm: number; yNorm: number }) => void
   onKeyboardEvent?: (event: KeyboardInputPayload) => void
+  onSessionInput?: (event: SessionInput) => void
+  onSessionBlur?: () => void
   enableIpcDispatch?: boolean
   className?: string
 }
@@ -53,6 +57,8 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
   errorMessage,
   onMouseEvent,
   onKeyboardEvent,
+  onSessionInput,
+  onSessionBlur,
   enableIpcDispatch = true,
   className = '',
 }) => {
@@ -63,14 +69,23 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
   const wheelAccRef = useRef<WheelAccumulator | null>(null)
   const fpsRef = useRef<FpsHarness | null>(null)
   if (!fpsRef.current) fpsRef.current = createFpsHarness()
+  useEffect(() => { wheelAccRef.current = null }, [onSessionInput])
+  const sessionMouse = (event: MouseInputPayload) => { if (status === 'connected') onSessionInput?.({ device: 'mouse', ...event }) }
 
   // Renderizar o frame atual no canvas
   useEffect(() => {
-    if (!currentFrame || !canvasRef.current) return
-
+    if (!canvasRef.current) return
     const canvas = canvasRef.current
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+    const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (status !== 'connected' || !currentFrame) { clear(); return }
+    const { width, height, data, format } = currentFrame
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+      width > 8192 || height > 8192 || width * height > 4096 * 2160 || format !== 'jpeg' ||
+      !data || data.length > 2_097_152 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) { clear(); return }
+    let cancelled = false
+    let img: HTMLImageElement | undefined
 
     // Atualiza dimensões do buffer interno se necessário
     if (canvas.width !== currentFrame.width || canvas.height !== currentFrame.height) {
@@ -86,13 +101,18 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       currentFrame.data.length > 50
     ) {
       try {
-        const img = new Image()
+        img = new Image()
+        const image = img
         img.onload = () => {
-          if (canvasRef.current) {
-            const currentCtx = canvasRef.current.getContext('2d')
-            currentCtx?.drawImage(img, 0, 0, canvas.width, canvas.height)
-          }
+          if (cancelled) return
+          if (image.naturalWidth !== width || image.naturalHeight !== height) { clear(); return }
+          ctx.drawImage(image, 0, 0, width, height)
+          startTransition(() => setRenderedFrameCount((prev) => prev + 1))
+          fpsRef.current?.record(performance.now())
+          const snapshot = fpsRef.current?.snapshot()
+          if (snapshot && (snapshot.frames % 30 === 0 || snapshot.frames < 5)) setFpsSample(snapshot)
         }
+        img.onerror = () => { if (!cancelled) clear() }
         img.src = `data:image/jpeg;base64,${currentFrame.data}`
       } catch {
         ctx.fillStyle = DOMUS_BG_COLOR
@@ -104,19 +124,11 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       ctx.fillRect(0, 0, canvas.width, canvas.height)
     }
 
-    startTransition(() => {
-      setRenderedFrameCount((prev) => prev + 1)
-    })
-    // Registra timestamp real do frame para o harness de FPS (avg/p95/jank).
-    fpsRef.current?.record(
-      typeof performance !== 'undefined' ? performance.now() : Date.now()
-    )
-    const snapshot = fpsRef.current?.snapshot() ?? null
-    // Atualiza o monitor a cada 30 frames para não re-renderizar por frame.
-    if (snapshot && (snapshot.frames % 30 === 0 || snapshot.frames < 5)) {
-      setFpsSample(snapshot)
+    return () => {
+      cancelled = true
+      if (img) { img.onload = null; img.onerror = null; img.src = '' }
     }
-  }, [currentFrame])
+  }, [currentFrame, status])
 
   // Helper para obter mapeamento de coordenadas do canvas
   const getMappingForEvent = (
@@ -168,6 +180,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
     if (!mapping.insideViewport) return
 
     onMouseEvent?.({ kind: 'move', xNorm: mapping.xNorm, yNorm: mapping.yNorm })
+    sessionMouse({ kind: 'move', x_norm: mapping.xNorm, y_norm: mapping.yNorm })
 
     if (enableIpcDispatch) {
       injectMouse({
@@ -187,6 +200,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
 
     const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
     onMouseEvent?.({ kind: 'down', xNorm: mapping.xNorm, yNorm: mapping.yNorm })
+    sessionMouse({ kind: 'down', x_norm: mapping.xNorm, y_norm: mapping.yNorm, button })
 
     if (enableIpcDispatch) {
       injectMouse({
@@ -207,6 +221,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
 
     const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
     onMouseEvent?.({ kind: 'up', xNorm: mapping.xNorm, yNorm: mapping.yNorm })
+    sessionMouse({ kind: 'up', x_norm: mapping.xNorm, y_norm: mapping.yNorm, button })
 
     if (enableIpcDispatch) {
       injectMouse({
@@ -226,6 +241,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
     acc: { deltaX: number; deltaY: number; events: number }
   ) => {
     onMouseEvent?.({ kind: 'scroll', xNorm, yNorm })
+    sessionMouse({ kind: 'scroll', x_norm: xNorm, y_norm: yNorm, delta_x: Math.max(-100, Math.min(100, acc.deltaX)), delta_y: Math.max(-100, Math.min(100, acc.deltaY)) })
     if (enableIpcDispatch) {
       injectMouse({
         kind: 'scroll',
@@ -276,9 +292,9 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
 
   // Entrada de Teclado
   const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
-    if (e.key === 'Tab') {
-      e.preventDefault()
-    }
+    // Tab stays local so keyboard users can always leave the viewer.
+    if (e.key === 'Tab' || status !== 'connected') return
+    if (onSessionInput) e.preventDefault()
     const payload: KeyboardInputPayload = {
       kind: 'down',
       key: e.key,
@@ -290,12 +306,14 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       meta: e.metaKey,
     }
     onKeyboardEvent?.(payload)
+    onSessionInput?.({ device: 'keyboard', ...payload })
     if (enableIpcDispatch) {
       injectKeyboard(payload).catch(() => {})
     }
   }
 
   const handleKeyUp = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.key === 'Tab' || status !== 'connected') return
     const payload: KeyboardInputPayload = {
       kind: 'up',
       key: e.key,
@@ -306,6 +324,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
       meta: e.metaKey,
     }
     onKeyboardEvent?.(payload)
+    onSessionInput?.({ device: 'keyboard', ...payload })
     if (enableIpcDispatch) {
       injectKeyboard(payload).catch(() => {})
     }
@@ -338,7 +357,8 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
         ref={canvasRef}
         data-testid="remote-canvas"
         data-rendered-frames={renderedFrameCount}
-        tabIndex={0}
+        tabIndex={status === 'connected' && (enableIpcDispatch || onKeyboardEvent || onMouseEvent || onSessionInput) ? 0 : -1}
+        aria-label="Tela remota; use Tab para sair"
         onClick={handleCanvasClick}
         onMouseMove={handleMouseMove}
         onMouseDown={handleMouseDown}
@@ -346,8 +366,10 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
         onWheel={handleWheel}
         onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
+        onBlur={onSessionBlur}
+        onMouseLeave={onSessionBlur}
         onKeyUp={handleKeyUp}
-        className="max-w-full max-h-full object-contain cursor-crosshair shadow-2xl focus:outline-none"
+        className="max-w-full max-h-full object-contain cursor-crosshair shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent"
       />
 
       {/* FPS monitor — médias reais de frames recebidos, sem medição inventada */}

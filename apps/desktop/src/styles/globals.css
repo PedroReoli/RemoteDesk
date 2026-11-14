@@ -15,8 +15,24 @@
   --color-danger: #EF4444;
   --color-info: #3B82F6;
 }
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none !important; }
+}
 body {
   font-family: 'Sora', sans-serif;
   background-color: var(--color-bg);
   color: var(--color-ink);
+}
+@layer base {
+  button {
+    @apply rounded-lg border border-domus-border bg-domus-paper px-3 py-2 text-sm font-semibold transition-colors;
+  }
+  button:hover:not(:disabled) { @apply border-domus-accent; }
+  button:disabled { @apply cursor-not-allowed opacity-50; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-domus-accent;
+  }
+  input:not([type='checkbox']), select {
+    @apply mt-1 block w-full rounded-lg border border-domus-border bg-domus-paper px-3 py-2 text-domus-ink;
+  }
 }

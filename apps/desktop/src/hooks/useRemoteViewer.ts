@@ -75,14 +75,18 @@ export function useRemoteViewer(
   const animFrameIdRef = useRef<number | null>(null)
   const isDecodingRef = useRef<boolean>(false)
   const frameTimestampsRef = useRef<number[]>([])
+  const captureActive = useRef(false)
+  const captureGeneration = useRef(0)
+  const statusCallback = useRef(onStatusChange)
+  statusCallback.current = onStatusChange
 
   const updateStatus = useCallback(
     (newStatus: ViewerState, err?: string) => {
       setStatus(newStatus)
       if (err) setErrorMessage(err)
-      onStatusChange?.(newStatus)
+      statusCallback.current?.(newStatus)
     },
-    [onStatusChange]
+    []
   )
 
   // Iniciar stream de captura
@@ -92,13 +96,21 @@ export function useRemoteViewer(
       overrideFps = targetFps,
       overrideQuality = quality
     ) => {
+      const generation = ++captureGeneration.current
+      captureActive.current = true
       updateStatus('connecting')
       setErrorMessage(undefined)
       try {
         await startCapture(overrideDisplayId, overrideFps, overrideQuality)
+        if (generation !== captureGeneration.current) {
+          await stopCapture()
+          return
+        }
         updateStatus('connected')
       } catch (err) {
-        const msg = typeof err === 'string' ? err : 'Falha ao iniciar captura de tela'
+        if (generation !== captureGeneration.current) return
+        captureActive.current = false
+        const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : 'Falha ao iniciar captura de tela'
         updateStatus('error', msg)
       }
     },
@@ -107,11 +119,17 @@ export function useRemoteViewer(
 
   // Parar stream
   const stop = useCallback(async () => {
+    ++captureGeneration.current
     try {
       await stopCapture()
-    } finally {
+      captureActive.current = false
       updateStatus('ended')
       pendingFrameRef.current = null
+      setCurrentFrame(null)
+      setFps(0)
+    } catch (err) {
+      updateStatus('error', 'Falha ao parar captura. Feche o aplicativo.')
+      throw err
     }
   }, [updateStatus])
 
@@ -200,7 +218,7 @@ export function useRemoteViewer(
 
     async function setupListeners() {
       unlistenFrame = await onFrame((frame: FramePayload) => {
-        if (!isMounted) return
+        if (!isMounted || !captureActive.current) return
         pendingFrameRef.current = frame
         setCurrentFrame(frame)
 
@@ -212,9 +230,10 @@ export function useRemoteViewer(
           setIsReducedQuality(false)
         }
       })
+      if (!isMounted) { unlistenFrame(); return }
 
       unlistenStatus = await onStatus((statusPayload: StreamStatusPayload) => {
-        if (!isMounted) return
+        if (!isMounted || !captureActive.current) return
         if (
           statusPayload.state === 'connected' ||
           statusPayload.state === 'reconnecting' ||
@@ -224,22 +243,33 @@ export function useRemoteViewer(
           updateStatus(statusPayload.state, statusPayload.message)
         }
       })
+      if (!isMounted) { unlistenStatus(); return }
 
       unlistenError = await onError((errPayload: StreamErrorPayload) => {
         if (!isMounted) return
         updateStatus('error', `${errPayload.code}: ${errPayload.message}`)
       })
+      if (!isMounted) { unlistenError(); return }
 
       if (autoStart) {
         start()
       }
     }
 
-    setupListeners()
-    animFrameIdRef.current = requestAnimationFrame(renderFrame)
+    void setupListeners().catch(() => {
+      if (isMounted) updateStatus('error', 'Falha ao registrar eventos da captura.')
+    })
+    // LocalPreview renders currentFrame in RemoteCanvasViewer, without this ref.
+    // Only run the optional canvas renderer when a consumer actually attaches it.
+    if (canvasRef.current) animFrameIdRef.current = requestAnimationFrame(renderFrame)
 
     return () => {
       isMounted = false
+      ++captureGeneration.current
+      if (captureActive.current) {
+        captureActive.current = false
+        void stopCapture().catch(() => { /* Native process shutdown remains the fallback. */ })
+      }
       if (animFrameIdRef.current) {
         cancelAnimationFrame(animFrameIdRef.current)
       }

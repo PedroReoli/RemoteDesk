@@ -110,7 +110,7 @@ export async function startCapture(
   quality: number = 75
 ): Promise<void> {
   if (!isTauriEnvironment()) {
-    return
+    throw new Error('A captura local exige o aplicativo Tauri.')
   }
   return invoke('start_capture', {
     displayId,

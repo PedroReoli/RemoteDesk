@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react'
+import { RemoteCanvasViewer } from './RemoteCanvasViewer'
+import { useRemoteViewer } from '../hooks/useRemoteViewer'
+import { listMonitors, type DisplayInfo } from '../services/tauriIpc'
+
+export function LocalPreview() {
+  const native = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  const [monitors, setMonitors] = useState<DisplayInfo[]>([])
+  const [display, setDisplay] = useState(0)
+  const [consent, setConsent] = useState(false)
+  const [error, setError] = useState('')
+  const viewer = useRemoteViewer()
+  useEffect(() => {
+    if (!native) return
+    let active = true
+    void listMonitors().then((items) => {
+      if (!active) return
+      setMonitors(items)
+      if (items[0]) setDisplay(items.find((m) => m.is_primary)?.id ?? items[0].id)
+    }).catch(() => { if (active) setError('Não foi possível enumerar os monitores.') })
+    return () => { active = false }
+  }, [native])
+  const capturing = ['connecting', 'connected', 'reconnecting'].includes(viewer.status)
+  return <section className="space-y-4" aria-labelledby="preview-title">
+    <h2 id="preview-title" className="text-xl font-bold">Diagnóstico de captura local</h2>
+    <p>Exibe este computador. Nenhuma conexão com outra máquina é iniciada.</p>
+    <p role="status">Captura bloqueada até a autorização nativa e o consentimento verificável estarem integrados.</p>
+    {!native && <p role="status">Abra o aplicativo Tauri para usar a captura nativa. O navegador não simula uma conexão.</p>}
+    <label className="block">Monitor
+      <select aria-label="Monitor" value={display} disabled={!native || capturing} onChange={(e) => setDisplay(Number(e.target.value))}>
+        {monitors.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.width} × {m.height}</option>)}
+      </select>
+    </label>
+    <label className="flex items-center gap-2"><input type="checkbox" checked={consent} disabled={capturing}
+      onChange={(e) => setConsent(e.target.checked)} />Autorizo capturar minha tela nesta prévia local.</label>
+    <div className="flex gap-3">
+      <button disabled onClick={() => void viewer.start(display)}>Iniciar captura local</button>
+      <button disabled={!native || ['idle', 'ended'].includes(viewer.status)} onClick={() => void viewer.stop().then(() => setError('')).catch(() => setError('Falha ao parar captura. Feche o aplicativo.'))}>Parar captura</button>
+    </div>
+    {(error || viewer.errorMessage) && <p role="alert">{error || viewer.errorMessage}</p>}
+    <div className="h-80"><RemoteCanvasViewer currentFrame={viewer.currentFrame} status={viewer.status}
+      errorMessage={viewer.errorMessage} enableIpcDispatch={false} /></div>
+  </section>
+}
