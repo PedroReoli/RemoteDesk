@@ -74,7 +74,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     sign: { algorithm: 'HS256' },
     verify: { algorithms: ['HS256'], cache: false },
   })
-  registerIdempotencyHooks(server, prisma)
+  registerIdempotencyHooks(server)
 
   server.register(swagger, {
     openapi: {

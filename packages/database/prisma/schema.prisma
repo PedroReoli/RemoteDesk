@@ -497,7 +497,7 @@ model AiAction {
   @@map("ai_actions")
 }
 
-// ---- Idempotencia (durable, TTL 24h; usada pelo plugin da API) ----
+// ---- Idempotencia transacional de pedidos de sessão (TTL 24h) ----
 model IdempotencyKey {
   key       String   @id
   status    Int
