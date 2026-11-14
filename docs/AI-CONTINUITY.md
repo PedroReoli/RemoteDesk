@@ -72,6 +72,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - OpenAPI, health, shell desktop e CLI operacional anunciam o candidato `0.1.1`;
   `pnpm check:versions` também vigia essas superfícies. O build da API limpa `dist`,
   exclui testes/mocks e falha se um arquivo de teste reaparecer no artefato.
+- O CLI operacional agora mantém código de saída não zero quando um build, teste,
+  backup ou migration falha. Três testes cobrem sucesso, dry-run e falha; a CI de
+  banco executa `pnpm test:ops`.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local

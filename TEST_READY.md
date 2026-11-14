@@ -32,6 +32,8 @@ verdade; este resumo não substitui a execução dos comandos.
   arquivos reaparecerem em `dist`.
 - `pnpm check:bundle` comprova que a galeria `Design System`, exclusiva de
   desenvolvimento, não aparece no bundle público e roda na CI Windows.
+- `pnpm test:ops` comprova que o CLI não executa comandos no dry-run e não transforma
+  falhas operacionais em saída verde.
 
 ## Gates locais sem interface gráfica
 
@@ -44,6 +46,7 @@ pnpm test
 pnpm build:desktop
 pnpm check:bundle
 pnpm build:api
+pnpm test:ops
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 cargo +1.99.1 test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test adversarial_verification -- --test-threads=1
 cargo +1.99.1 fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check
