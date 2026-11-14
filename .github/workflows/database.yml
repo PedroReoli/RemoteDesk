@@ -35,6 +35,23 @@ jobs:
           BOOTSTRAP_EMAIL: initial@example.invalid
           BOOTSTRAP_NAME: Validation Admin
         run: printf '%s' 'temporary-test-password-for-db' | pnpm --filter @remotedesk/database exec node scripts/bootstrap-admin.mjs
+      - name: Start compiled API and check database readiness
+        env:
+          NODE_ENV: production
+          JWT_SECRET: ci-only-api-secret-for-runtime-validation
+        run: |
+          pnpm build:api
+          node packages/api/dist/server.js &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:3001/readyz; then
+              exit 0
+            fi
+            kill -0 "$api_pid" || exit 1
+            sleep 1
+          done
+          exit 1
       - name: PostgreSQL integration tests
         env:
           REMOTEDESK_TEST_DATABASE_URL: postgresql://remotedesk:ci-only-password@127.0.0.1:5432/remotedesk_validation?schema=public
