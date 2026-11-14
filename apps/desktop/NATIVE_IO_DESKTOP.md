@@ -92,10 +92,10 @@ O novo `start_native_session` só inicia o worker após a confirmação acima.
 - `native_lease.rs` mantém a autorização na memória do processo, com prazo e
   bloqueio irreversível para esta geração. A parada não espera um driver preso.
 - `native_session.rs` serializa captura e entrada e mantém filas limitadas.
-  Captura tenta 2 frames/s. Para caber no relay experimental, reduz a imagem a
-  no máximo 320 pixels na borda maior (160/80 se necessário), JPEG qualidade 40,
-  até quatro fragmentos de 2048 bytes. Descarta frames inteiros quando há fila;
-  não promete vídeo fluido ou legibilidade de texto nesta resolução.
+  Captura tenta 4 frames/s. Para caber no relay experimental, reduz a imagem a
+  no máximo 640 pixels na borda maior (320/160/80 se necessário), JPEG qualidade
+  40, até quatro fragmentos de 16 KiB. Descarta frames inteiros quando há fila;
+  os contadores do host permitem medir esse backpressure no piloto.
 - `native_device.rs` usa xcap no monitor autorizado e Win32/Enigo para entrada.
   Mouse usa coordenadas físicas dentro desse monitor. Teclado exige janela em
   foco integralmente contida nele. Entrada no próprio processo RemoteDesk é

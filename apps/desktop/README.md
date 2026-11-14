@@ -234,8 +234,9 @@ pelo processo nativo, não pelo renderer. TLS termina no relay, mas o conteúdo 
 ponte dedicada recebe uma camada cifrada entre clientes; isso continua experimental
 e não substitui a conferência independente das identidades.
 
-O cliente limita payload a 8 KiB, linha a 16 KiB, fila a oito sinais e taxa a 20
-mensagens por segundo por direção. Excesso, protocolo inválido ou papel incorreto
+O cliente limita sinais comuns a 8 KiB e envelopes cifrados reconhecidos a 32 KiB,
+com linha TLS de 40 KiB, fila de oito sinais e taxa de 20 mensagens por segundo por
+direção. Excesso, protocolo inválido ou papel incorreto
 encerra o canal. Há timeout de conexão TLS de cinco segundos, de escrita/checagem
 de dois segundos, 15 segundos para aguardar o outro peer e 30 segundos sem receber
 mensagens. Não há retry nem reconexão automática. Pedido/credencial vencidos fecham

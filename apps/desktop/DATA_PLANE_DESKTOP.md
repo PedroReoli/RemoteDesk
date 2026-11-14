@@ -26,11 +26,11 @@ adicionou esses contratos depois. A seção histórica abaixo registra o estado 
 
 - `session_frames.rs` adapta pixels RGBA fornecidos pelo chamador ao encoder JPEG
   existente e ao contrato de fragmentos de `packages/api/SESSION_DATA_PLANE.md`.
-  Não lê monitor. Cada fragmento tem até 6144 bytes, até 256 partes e sequência
+  Não lê monitor. Na ponte cifrada nativa, cada fragmento tem até 16 KiB, até 256 partes e sequência
   consecutiva. O receptor mantém um único frame, rejeita mistura de metadados,
   repetição, lacunas e JPEG inválido, e só produz `FramePayload` após decodificação
-  completa com dimensões conferidas. Esse payload corresponde ao viewer existente,
-  mas não é emitido por IPC nem recebido pelo relay atualmente.
+  completa com dimensões conferidas. O cliente operador emite esse payload ao viewer
+  somente depois da autenticação e da montagem completa.
 - Limites locais, deliberadamente mais restritos: 4096×2160 pixels no total,
   8192 em cada dimensão, 1,5 MiB comprimido, 64 MiB de alocação do decoder e dois
   segundos para concluir um frame. Erro fecha o receptor e descarta seu buffer.

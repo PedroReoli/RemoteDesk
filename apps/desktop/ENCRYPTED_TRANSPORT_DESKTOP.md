@@ -64,9 +64,10 @@ Depois, `message` contém o fragmento `frame` ou o objeto `input` documentado em
 e entrada exige `CONTROL` nas duas pontas. O receiver monta/decodifica JPEG limitado
 antes de produzir FramePayload; entrada vira NativeInput tipado sem chamar Enigo.
 
-Limites: envelope ICE ≤8192 bytes, plaintext ≤4096 bytes, mensagens internas
-≤3600 bytes. O encoder aceita fragmentação em 2048 bytes para caber após Base64,
-metadados e cifra. Mantidos limites de imagem/memória/partes/tempo anteriores.
+Limites: envelope ICE cifrado ≤32 KiB, plaintext ≤24 KiB, mensagens internas
+≤22 KiB. O encoder aceita fragmentação em 16 KiB para caber após Base64,
+metadados e cifra. Sinais diagnósticos não cifrados continuam limitados a 8 KiB;
+os limites de imagem, memória, partes e tempo permanecem independentes.
 Filas de 8 mensagens, limite do relay de 20 mensagens/s e prazo de credenciais
 continuam valendo. Não há promessa de vídeo fluido ou backpressure de produção.
 
