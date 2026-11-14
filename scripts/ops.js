@@ -49,18 +49,21 @@ function runCommand(command, label, { dryRun = false } = {}) {
 async function handleBuildSubmenu() {
   console.log(`\n  ${c.bold}${c.magenta}SUBMENU: BUILDS DO PROJETO${c.reset}`)
   console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`)
-  console.log(`  ${c.bold}[1]${c.reset} Build App Desktop (Tauri executável / instalador)`)
-  console.log(`  ${c.bold}[2]${c.reset} Build Backend API (TypeScript compilation)`)
-  console.log(`  ${c.bold}[3]${c.reset} Build Completo de todos os workspaces`)
+  console.log(`  ${c.bold}[1]${c.reset} Gerar instalador NSIS com Tauri (somente Windows)`)
+  console.log(`  ${c.bold}[2]${c.reset} Build dos assets frontend`)
+  console.log(`  ${c.bold}[3]${c.reset} Build Backend API (TypeScript compilation)`)
+  console.log(`  ${c.bold}[4]${c.reset} Build Completo de todos os workspaces`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
 
   const sub = await prompt(`  ${c.cyan}▸${c.reset} Escolha [1]: `) || '1'
   if (sub === '1') {
-    runCommand('pnpm --filter @remotedesk/desktop build', 'Build Desktop Tauri')
+    runCommand('pnpm --filter @remotedesk/desktop tauri build --bundles nsis -- --locked', 'Instalador NSIS Tauri')
   } else if (sub === '2') {
-    runCommand('pnpm --filter @remotedesk/api build', 'Build Backend API')
+    runCommand('pnpm --filter @remotedesk/desktop build', 'Build dos assets frontend')
   } else if (sub === '3') {
+    runCommand('pnpm --filter @remotedesk/api build', 'Build Backend API')
+  } else if (sub === '4') {
     runCommand('pnpm -r run build', 'Build Geral do Monorepo')
   }
 }
@@ -68,9 +71,10 @@ async function handleBuildSubmenu() {
 async function handleDatabaseSubmenu() {
   console.log(`\n  ${c.bold}${c.yellow}SUBMENU: BANCO DE DADOS & BACKUPS${c.reset}`)
   console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`)
-  console.log(`  ${c.bold}[1]${c.reset} Gerar Backup (.sql.gz) fora do repositório`)
-  console.log(`  ${c.bold}[2]${c.reset} Executar Migrations do Prisma`)
-  console.log(`  ${c.bold}[3]${c.reset} Abrir Prisma Studio`)
+  console.log(`  ${c.bold}[1]${c.reset} Gerar backup PostgreSQL custom-format fora do repositório`)
+  console.log(`  ${c.bold}[2]${c.reset} Restaurar e verificar em banco novo remotedesk_restore_*`)
+  console.log(`  ${c.bold}[3]${c.reset} Executar Migrations do Prisma`)
+  console.log(`  ${c.bold}[4]${c.reset} Abrir Prisma Studio`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
 
@@ -78,8 +82,10 @@ async function handleDatabaseSubmenu() {
   if (sub === '1') {
     runCommand('node packages/database/scripts/backup.js', 'Backup Banco de Dados (PostgreSQL)')
   } else if (sub === '2') {
-    runCommand('pnpm --filter @remotedesk/database prisma migrate deploy', 'Prisma Migrate Deploy')
+    runCommand('node packages/database/scripts/verify-restore.js', 'Restauração isolada e verificação do dump')
   } else if (sub === '3') {
+    runCommand('pnpm --filter @remotedesk/database prisma migrate deploy', 'Prisma Migrate Deploy')
+  } else if (sub === '4') {
     runCommand('pnpm --filter @remotedesk/database prisma studio', 'Prisma Studio')
   }
 }
@@ -89,7 +95,7 @@ async function handleDiagnosticsSubmenu() {
   console.log(`  ${c.dim}────────────────────────────────────────────${c.reset}`)
   console.log(`  ${c.bold}[1]${c.reset} Validar tipagem e linting de todo o monorepo`)
   console.log(`  ${c.bold}[2]${c.reset} Auditar teto de 750 linhas por arquivo`)
-  console.log(`  ${c.bold}[3]${c.reset} Testar portas e latência da VPS Hostinger`)
+  console.log(`  ${c.bold}[3]${c.reset} Preflight somente leitura do piloto`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
 
@@ -99,7 +105,7 @@ async function handleDiagnosticsSubmenu() {
   } else if (sub === '2') {
     runCommand('node scripts/quality/check-lines.js', 'Auditoria de Linhas de Código')
   } else if (sub === '3') {
-    runCommand('node scripts/ops/diagnostics-vps.js', 'Diagnóstico VPS & Portas')
+    runCommand('node scripts/ops/pilot-preflight.js', 'Preflight do piloto')
   }
 }
 
@@ -107,15 +113,14 @@ async function main() {
   const isDryRun = process.argv.includes('--dry-run')
   renderOpsBanner()
 
-  console.log(`  ${c.bold}${c.cyan}[1]${c.reset}  ${c.white}DEV AMBIENTE${c.reset}         ${c.dim}→${c.reset} Subir Desktop + API ${c.green}${c.bold}[PADRÃO SEGURO / ENTER]${c.reset}`)
+  console.log(`  ${c.bold}${c.cyan}[1]${c.reset}  ${c.white}DEV FRONTEND${c.reset}         ${c.dim}→${c.reset} Subir o frontend desktop ${c.green}${c.bold}[PADRÃO SEGURO / ENTER]${c.reset}`)
   console.log(`  ${c.bold}${c.magenta}[2]${c.reset}  ${c.white}BUILDS DO PROJETO${c.reset}    ${c.dim}→${c.reset} Compilar App Desktop ou API`)
   console.log(`  ${c.bold}${c.yellow}[3]${c.reset}  ${c.white}BANCO & BACKUPS${c.reset}      ${c.dim}→${c.reset} Backups seguros e migrations`)
-  console.log(`  ${c.bold}${c.blue}[4]${c.reset}  ${c.white}TESTES AUTOMATIZADOS${c.reset} ${c.dim}→${c.reset} Executar Vitest e Cargo test`)
-  console.log(`  ${c.bold}${c.gray}[5]${c.reset}  ${c.white}DIAGNÓSTICOS & SAÚDE${c.reset} ${c.dim}→${c.reset} Tipos, linhas, VPS e portas`)
-  console.log(`  ${c.bold}${c.red}[6]${c.reset}  ${c.white}DEPLOY NA VPS${c.reset}        ${c.dim}→${c.reset} Deploy atômico na Hostinger (Exige confirmação)`)
-  console.log(`  ${c.bold}${c.white}[7]${c.reset}  ${c.white}LIMPAR CACHES${c.reset}        ${c.dim}→${c.reset} Limpar build de Rust, Vite e node_modules`)
+  console.log(`  ${c.bold}${c.blue}[4]${c.reset}  ${c.white}TESTES TYPESCRIPT${c.reset}     ${c.dim}→${c.reset} Executar as suítes dos workspaces pnpm`)
+  console.log(`  ${c.bold}${c.gray}[5]${c.reset}  ${c.white}DIAGNÓSTICOS & SAÚDE${c.reset} ${c.dim}→${c.reset} Tipos, linhas e preflight`)
+  console.log(`  ${c.bold}${c.yellow}[6]${c.reset}  ${c.white}PREFLIGHT DO PILOTO${c.reset}   ${c.dim}→${c.reset} Verificação somente leitura; não inicia serviços`)
   console.log('')
-  console.log(`  ${c.dim}[Enter] Seleciona [1] Dev Ambiente (Seguro)${c.reset}`)
+  console.log(`  ${c.dim}[Enter] Seleciona [1] Dev Frontend (Seguro)${c.reset}`)
   console.log(`  ${c.dim}[0]     Sair${c.reset}`)
   console.log(`  ${c.dim}────────────────────────────────────────────────────────────${c.reset}`)
   console.log('')
@@ -135,7 +140,7 @@ async function main() {
 
   switch (choice) {
     case '1':
-      runCommand('pnpm dev:desktop', 'Iniciar Ambiente de Desenvolvimento')
+      runCommand('pnpm dev:desktop', 'Iniciar frontend desktop')
       break
     case '2':
       await handleBuildSubmenu()
@@ -144,22 +149,13 @@ async function main() {
       await handleDatabaseSubmenu()
       break
     case '4':
-      runCommand('pnpm test', 'Execução de Testes Automatizados')
+      runCommand('pnpm test', 'Testes TypeScript dos workspaces')
       break
     case '5':
       await handleDiagnosticsSubmenu()
       break
     case '6':
-      console.log(`\n  ${c.red}${c.bold}ATENÇÃO: Ação de Deploy na VPS em Produção!${c.reset}`)
-      const confirm = await prompt(`  Digite 'DEPLOY' para confirmar a execução: `)
-      if (confirm === 'DEPLOY') {
-        runCommand('node scripts/ops/deploy-vps.js', 'Deploy na VPS Hostinger')
-      } else {
-        console.log(`  ${c.dim}Deploy cancelado pelo usuário.${c.reset}\n`)
-      }
-      break
-    case '7':
-      runCommand('git clean -fdX -e !.env*', 'Limpar Caches Locais')
+      runCommand('node scripts/ops/pilot-preflight.js', 'Preflight do piloto')
       break
     default:
       console.log(`\n  ${c.red}✖ Opção inválida.${c.reset}\n`)

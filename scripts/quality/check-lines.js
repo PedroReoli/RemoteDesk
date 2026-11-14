@@ -16,6 +16,7 @@ const IGNORE_DIRS = new Set([
   'target',
   'release',
   '.git',
+  '.temp',
   'backups',
 ])
 

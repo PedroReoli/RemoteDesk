@@ -1,62 +1,70 @@
-version: '3.8'
+name: domus-remotedesk-pilot
 
 services:
-  # Servidor de Sinalização (Rendezvous) - Portas 21115 (TCP/NAT), 21116 (TCP/UDP)
-  hbbs:
-    image: rustdesk/rustdesk-server:latest
-    container_name: domus-remotedesk-hbbs
-    command: hbbs -r hbbr.domus.digital:21117 -k _
-    volumes:
-      - /opt/domus/remotedesk/data:/root
-    network_mode: "host"
-    restart: unless-stopped
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # Servidor de Relay - Portas 21117 (TCP), 21119 (TCP)
-  hbbr:
-    image: rustdesk/rustdesk-server:latest
-    container_name: domus-remotedesk-hbbr
-    command: hbbr -k _
-    volumes:
-      - /opt/domus/remotedesk/data:/root
-    network_mode: "host"
-    restart: unless-stopped
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # Banco de Dados de Retaguarda & Auditoria Domus
   postgres:
     image: postgres:16-alpine
-    container_name: domus-remotedesk-postgres
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-domus_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMeSecurely123!}
-      POSTGRES_DB: ${POSTGRES_DB:-domus_remotedesk}
+      POSTGRES_USER: ${POSTGRES_USER:-remotedesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}
+      POSTGRES_DB: ${POSTGRES_DB:-remotedesk}
     volumes:
-      - /opt/domus/remotedesk/postgres_data:/var/lib/postgresql/data
-    ports:
-      - "127.0.0.1:5432:5432"
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
 
-  # API Fastify de Retaguarda Domus
   api:
     build:
-      context: ../../
+      context: ../..
       dockerfile: packages/api/Dockerfile
-    container_name: domus-remotedesk-api
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-domus_admin}:${POSTGRES_PASSWORD:-ChangeMeSecurely123!}@localhost:5432/${POSTGRES_DB:-domus_remotedesk}?schema=public
-      PORT: 3001
       NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in the environment}
+      CORS_ORIGIN: ${CORS_ORIGIN:?set CORS_ORIGIN in the environment}
+      API_HOST: 0.0.0.0
+      PORT: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SIGNALING_RELAY_ENABLED: "true"
+      SIGNALING_PORT: 3002
+      # Inside the container the service must accept the published port. The host-side
+      # publication below remains restricted to SIGNALING_BIND_ADDRESS.
+      SIGNALING_LISTEN_HOST: 0.0.0.0
+      SIGNALING_TLS_CERT_PATH: /run/remotedesk/tls/certificate.pem
+      SIGNALING_TLS_KEY_PATH: /run/remotedesk/tls/private-key.pem
+    volumes:
+      - type: bind
+        source: ${SIGNALING_TLS_CERT_FILE:?set SIGNALING_TLS_CERT_FILE to a trusted certificate PEM}
+        target: /run/remotedesk/tls/certificate.pem
+        read_only: true
+      - type: bind
+        source: ${SIGNALING_TLS_KEY_FILE:?set SIGNALING_TLS_KEY_FILE to the matching private key PEM}
+        target: /run/remotedesk/tls/private-key.pem
+        read_only: true
     ports:
-      - "127.0.0.1:3001:3001"
+      - 127.0.0.1:${API_PORT:-3001}:3001
+      - "${SIGNALING_BIND_ADDRESS:?set SIGNALING_BIND_ADDRESS to the protected interface IPv4}:${SIGNALING_PORT:-3002}:3002"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
+
+  migrate:
+    profiles: ["maintenance"]
+    build:
+      context: ../..
+      dockerfile: packages/api/Dockerfile
+    command: ["pnpm", "--filter", "@remotedesk/database", "prisma:migrate:deploy"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the environment}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres_data:

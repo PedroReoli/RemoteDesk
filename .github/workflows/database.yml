@@ -17,15 +17,34 @@ jobs:
     env:
       DATABASE_URL: postgresql://remotedesk:ci-only-password@127.0.0.1:5432/remotedesk_validation?schema=public
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Validate pilot Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-only-compose-password
+          JWT_SECRET: ci-only-compose-secret-not-for-production
+          CORS_ORIGIN: http://tauri.localhost
+          SIGNALING_BIND_ADDRESS: 127.0.0.1
+          SIGNALING_TLS_CERT_FILE: /tmp/remotedesk-ci-certificate.pem
+          SIGNALING_TLS_KEY_FILE: /tmp/remotedesk-ci-private-key.pem
+        run: docker compose -f infra/docker/docker-compose.vps.yml config --quiet
+      - name: Test backup/restore failure and secret-handling contracts
+        run: pnpm --filter @remotedesk/database test
+      - name: Test shared API and desktop contracts
+        run: pnpm --filter @remotedesk/shared test
       - run: pnpm --filter @remotedesk/database prisma:validate
       - run: pnpm --filter @remotedesk/database prisma:generate
+      - name: Typecheck all workspaces
+        run: pnpm typecheck
+      - name: Enforce source file size limits
+        run: pnpm check:lines
       - run: pnpm --filter @remotedesk/database prisma:migrate:deploy
       - run: pnpm --filter @remotedesk/database prisma:seed
       - run: pnpm --filter @remotedesk/database exec node scripts/verify-seed.mjs
@@ -35,10 +54,10 @@ jobs:
           BOOTSTRAP_EMAIL: initial@example.invalid
           BOOTSTRAP_NAME: Validation Admin
         run: printf '%s' 'temporary-test-password-for-db' | pnpm --filter @remotedesk/database exec node scripts/bootstrap-admin.mjs
-      - name: PostgreSQL integration tests
+      - name: Complete API suite with PostgreSQL integration
         env:
           REMOTEDESK_TEST_DATABASE_URL: postgresql://remotedesk:ci-only-password@127.0.0.1:5432/remotedesk_validation?schema=public
-        run: pnpm --filter @remotedesk/api exec vitest run src/test/postgres-
+        run: pnpm --filter @remotedesk/api test
       - name: Provision least-privileged test operator
         env:
           OPERATOR_EMAIL: operator@example.invalid
@@ -102,7 +121,8 @@ jobs:
           pg_dump --no-password --schema-only --dbname=remotedesk_validation --file=/dev/null
           dump="$(node packages/database/scripts/backup.js)"
           test -s "$dump"
-          createdb --template=template0 remotedesk_restore_validation
-          pg_restore --exit-on-error --single-transaction --no-owner --dbname=remotedesk_restore_validation "$dump"
+          export RESTORE_DUMP_FILE="$dump"
+          export RESTORE_DATABASE_NAME=remotedesk_restore_validation
+          node packages/database/scripts/verify-restore.js
           test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c "SELECT role FROM users WHERE email = 'operator@example.invalid'")" = "OPERATOR"
           test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')" -gt 0

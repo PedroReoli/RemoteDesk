@@ -1,6 +1,6 @@
 {
   "name": "@remotedesk/database",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -17,6 +17,7 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "typecheck": "tsc --noEmit",
     "lint": "echo '@remotedesk/database: lint ok'",
+    "test": "node --test scripts/*.test.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "node prisma/seed/seed.ts"

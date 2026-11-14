@@ -8,8 +8,8 @@ Plataforma proprietária de controle e assistência remota a estações de traba
 
 * **Desktop:** Tauri 2.0 (Rust) + React 19 + TypeScript + TailwindCSS + Lucide Icons
 * **API de Retaguarda:** Fastify + TypeScript + Zod + JWT
-* **Banco de Dados & ORM:** PostgreSQL + Prisma (Modelagem com histórico de sessões append-only)
-* **Infraestrutura VPS (Hostinger São Paulo):** Docker Compose (`hbbs` sinalização + `hbbr` relay + PostgreSQL)
+* **Banco de Dados & ORM:** PostgreSQL + Prisma (pedidos e eventos de auditoria; imutabilidade no banco ainda não é garantida)
+* **Infraestrutura de piloto:** PostgreSQL 16, API Fastify atrás de HTTPS e relay TCP/TLS da própria API. O Compose com `hbbs`/`hbbr` é legado e não representa o transporte usado pelo desktop atual.
 
 ---
 
@@ -28,13 +28,15 @@ npm run ops
 ```
 
 ### Opções do Menu `pnpm ops`:
-* `[1] DEV AMBIENTE`: Inicia o aplicativo desktop localmente.
-* `[2] BUILDS DO PROJETO`: Gera instalador desktop ou compila a API.
+* `[1] DEV FRONTEND`: Inicia somente o frontend Vite do desktop; não inicia API nem aplicativo Tauri.
+* `[2] BUILDS DO PROJETO`: Gera o instalador NSIS, assets frontend ou compila a API.
 * `[3] BANCO & BACKUPS`: Dispara backup seguro compactado fora da árvore git.
-* `[4] TESTES AUTOMATIZADOS`: Executa a suíte de testes unitários.
-* `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint e limite máximo de 750 linhas por arquivo.
-* `[6] DEPLOY NA VPS`: Script de atualização atômica na Hostinger com trava de segurança.
-* `[7] LIMPAR CACHES LOCAIS`: Limpa caches e artefatos de build locais (`git clean -fdX`).
+* `[4] TESTES TYPESCRIPT`: Executa as suítes pnpm; os testes Rust continuam explícitos no workflow Windows e no comando `cargo test` do desktop.
+* `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint, limite de linhas e o preflight do piloto.
+* `[6] PREFLIGHT DO PILOTO`: Confere ferramentas, configuração, Compose e artefato sem iniciar serviços ou alterar arquivos.
+
+Deploy e limpeza destrutiva não fazem parte do menu. Siga os procedimentos
+revisados do ambiente e obtenha autorização específica antes dessas operações.
 
 ---
 
@@ -46,7 +48,7 @@ npm run ops
 
 ## Banco e inicializacao local
 
-Requer Node.js 24, pnpm 10 e PostgreSQL 16. Crie um banco vazio e configure DATABASE_URL, JWT_SECRET e CORS_ORIGIN no ambiente do processo usando .env.example como referencia. Gere segredos proprios. O Prisma tambem le .env em packages/database; a API requer variaveis no ambiente.
+Requer Node.js 24, pnpm 10 e PostgreSQL 16. Crie um banco vazio e configure DATABASE_URL, JWT_SECRET e CORS_ORIGIN no ambiente do processo usando .env.example como referencia. Em desenvolvimento a origem é `http://localhost:1420`; no instalador Windows atual é `http://tauri.localhost`. A URL de destino da API continua sendo HTTPS. Gere segredos proprios. O Prisma tambem le .env em packages/database; a API requer variaveis no ambiente.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -59,19 +61,24 @@ pnpm --filter @remotedesk/api start
 ```
 
 `pnpm dev:api` compila e inicia o mesmo servidor. Reinicie após editar o código.
-Por padrão, a API HTTP escuta em `127.0.0.1:3001`. Para o piloto, configure o proxy HTTPS e o relay TLS conforme a [documentação de sinalização](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` é um esboço legado com RustDesk e referencia um Dockerfile ausente. O cliente nativo usa o relay do Fastify.
+Por padrão, a API HTTP escuta em `127.0.0.1:3001`. Para o piloto, configure o proxy HTTPS e o relay TLS conforme a [documentação de sinalização](./packages/api/SIGNALING_RELAY.md). O Compose em `infra/docker` executa PostgreSQL e a API/relay Fastify; não inclui proxy, firewall ou monitoramento. Revise suas limitações antes de usar. O cliente nativo usa o relay do Fastify.
 
 A seed cria somente papéis. Crie o primeiro administrador seguindo o [procedimento de bootstrap](./packages/api/AUTH_BOOTSTRAP.md). A migration inicial pressupõe um banco vazio. Para bancos existentes, revise o baseline antes de aplicar migrations. A CI valida as migrations e a seed em PostgreSQL descartável. A especificação HTTP está em `/openapi.json`.
 
 ## Backup e restauração
 
-Com `DATABASE_URL` configurada e o cliente PostgreSQL compatível no PATH, execute
+Com `DATABASE_URL` contendo host, banco, usuário e senha explícitos e o cliente PostgreSQL compatível no PATH, execute
 `node packages/database/scripts/backup.js`. O comando grava um dump compactado
 fora do Git, em `~/.domus_backups/remotedesk`, e imprime o caminho somente após
 sucesso. Arquivos com extensão `.partial` indicam um dump incompleto.
 
-Restaure apenas dumps de origem confiável. Crie um banco isolado vazio, configure
-a conexão de destino com as variáveis do cliente PostgreSQL e execute
-`pg_restore --exit-on-error --single-transaction --no-owner --dbname=NOME_DO_BANCO_VAZIO CAMINHO_DO_DUMP`.
-Confira migrations, contas e registros antes de usar a cópia. O dump cobre o
-banco da aplicação. Certificados TLS e segredos da API exigem backup separado.
+Restaure apenas dumps de origem confiável, de preferência em um cluster descartável.
+Configure `PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` para uma função de recuperação
+com permissão de criar banco, além de `RESTORE_DUMP_FILE` e um nome novo iniciado por
+`remotedesk_restore_` em `RESTORE_DATABASE_NAME`. Execute
+`node packages/database/scripts/verify-restore.js`. O script recusa reutilizar ou
+apagar banco existente, restaura em transação única sem proprietários nem ACLs do
+ambiente de origem e confirma tabelas e migrations.
+Falhas deixam o banco isolado para inspeção; a remoção é sempre manual e revisada.
+Confira também contas e registros antes de qualquer troca de conexão. O dump cobre
+o banco da aplicação. Certificados TLS e segredos da API exigem backup separado.

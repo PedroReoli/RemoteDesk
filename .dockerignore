@@ -1,0 +1,14 @@
+.git
+.github
+.temp
+**/node_modules
+**/dist
+**/target
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.dump
+**/*.sql.gz
+backups
