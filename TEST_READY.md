@@ -20,6 +20,8 @@ verdade; este resumo não substitui a execução dos comandos.
   compilada por `SIGTERM`.
 - A mesma CI constrói os alvos Docker `runtime` e `migrate`, exige usuário `node`,
   rejeita fontes e pnpm no runtime e confirma schema/toolchain no alvo de manutenção.
+  As inspeções rodam com raiz somente leitura, `/tmp` efêmero, capabilities removidas
+  e `no-new-privileges`, iguais às restrições declaradas no Compose.
 - A CI `windows.yml` cobre frontend, testes Rust unitários/adversariais, build NSIS,
   hashes e o estado Authenticode esperado.
 - O NSIS do checkout atual foi construído localmente com dois jobs, e executável e

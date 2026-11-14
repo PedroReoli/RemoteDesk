@@ -53,6 +53,10 @@ testes ou fontes. `migrate` conserva a toolchain somente para a manutenção do
 schema. Ambos executam como o usuário `node`, e o Compose seleciona o alvo correto
 para cada serviço.
 
+O Compose também remove todas as capabilities, ativa `no-new-privileges`, torna a
+raiz somente leitura e fornece apenas `/tmp` efêmero de 64 MiB. O PostgreSQL mantém
+seu volume persistente separado; API e migration não recebem volume gravável.
+
 `pnpm check:api-deploy` recompila e importa o pacote isolado, rejeita dependências
 de desenvolvimento ou fontes no runtime e confere os alvos do Docker/Compose. Esse
 gate não substitui `docker compose config` nem a construção da imagem na CI.

@@ -46,6 +46,11 @@ Em seguida, inicie `postgres` e `api`, confira `/readyz` através do proxy HTTPS
 execute o provisionamento descrito em `packages/api/AUTH_BOOTSTRAP.md`. O aceite
 entre computadores continua seguindo `docs/PILOTO-WINDOWS.md`.
 
+API e migration executam sem capabilities Linux, com `no-new-privileges` e raiz
+somente leitura. Apenas `/tmp` é efêmero e limitado a 64 MiB; certificados continuam
+montados somente para leitura. Não adicione diretórios graváveis sem documentar a
+necessidade, o conteúdo, a retenção e o limite.
+
 Antes do aceite, gere o dump e faça a restauração em um banco novo com prefixo
 `remotedesk_restore_` usando os scripts descritos no README raiz. O verificador
 recusa banco existente e não remove automaticamente uma tentativa falha. Fazer

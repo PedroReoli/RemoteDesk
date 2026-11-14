@@ -120,6 +120,10 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
   para pnpm, Cargo, GitHub Actions, Dockerfile e Compose. `check:versions` exige as
   cinco entradas e agora roda também no workflow Linux; a automação só começa após
   estes commits chegarem ao branch padrão.
+- API e migration no Compose agora usam raiz somente leitura, `/tmp` efêmero de
+  64 MiB, `cap_drop: ALL` e `no-new-privileges`. O gate exige os controles e a CI
+  inspeciona as imagens sob as mesmas restrições; execução real remota ainda depende
+  do envio dos commits.
 - CI remota verde conhecida refere-se ao commit-base anterior, não ao worktree atual.
 
 ## Evidência física local
