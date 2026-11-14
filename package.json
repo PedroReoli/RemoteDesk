@@ -28,6 +28,7 @@
     "check:lines": "node scripts/quality/check-lines.js",
     "check:bundle": "node scripts/quality/check-public-bundle.js",
     "check:tauri-security": "node scripts/quality/check-tauri-security.js",
+    "check:notices": "node scripts/quality/check-third-party-notices.js",
     "count:sources": "node scripts/quality/count-sources.js"
   },
   "devDependencies": {

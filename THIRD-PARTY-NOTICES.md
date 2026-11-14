@@ -1,48 +1,62 @@
-# Third-Party Notices & Licenses — Domus RemoteDesk
+# Third-Party Notices — Domus RemoteDesk
 
-Este documento registra todas as dependências de terceiros, frameworks e bibliotecas utilizados no projeto **Domus RemoteDesk**, em conformidade com as diretrizes de governança e auditoria da Fase 1 (RELATORIO-TIME-v2 §10.3 e §10.4).
+Atualizado em 14/11/2026. Este inventário cobre as dependências diretas do runtime
+e as ferramentas principais. `pnpm-lock.yaml` e `apps/desktop/src-tauri/Cargo.lock`
+são a fonte exata para versões e dependências transitivas do candidato.
 
-O RemoteDesk é um produto de software proprietário comercial da **Domus — Sua Solução Digital**. Nenhuma dependência com licenciamento de contaminação recíproca (AGPL / GPL) é distribuída dentro do instalador ou do runtime do aplicativo do cliente.
+O RemoteDesk é software proprietário da **Domus — Sua Solução Digital**. Nenhum
+código AGPL/GPL é incorporado ao executável, instalador ou runtime atual.
 
----
+## Desktop web
 
-## 1. Núcleo Desktop & Frontend (`apps/desktop`)
+| Dependência | Licença | Finalidade |
+| :--- | :--- | :--- |
+| `@tauri-apps/api` | Apache-2.0 OR MIT | IPC e eventos do desktop Tauri |
+| `@radix-ui/react-slot` | MIT | Composição acessível da primitiva Button |
+| `class-variance-authority` | Apache-2.0 | Variantes semânticas de componentes |
+| `clsx` | MIT | Composição condicional de classes |
+| `lucide-react` | ISC | Ícones vetoriais |
+| `react`, `react-dom` | MIT | Renderização da interface |
+| `tailwind-merge` | MIT | Resolução de classes Tailwind |
 
-| Pacote / Dependência | Licença | Origem / Repositório | Finalidade |
-| :--- | :--- | :--- | :--- |
-| **Tauri 2** (`@tauri-apps/api`, `tauri`) | Apache-2.0 ou MIT | [tauri-apps/tauri](https://github.com/tauri-apps/tauri) | Orquestração nativa desktop multi-plataforma leve |
-| **React 19 & React DOM** | MIT | [facebook/react](https://github.com/facebook/react) | Biblioteca de renderização da interface web |
-| **TypeScript** | Apache-2.0 | [microsoft/TypeScript](https://github.com/microsoft/TypeScript) | Tipagem estática em tempo de compilação |
-| **TailwindCSS** | MIT | [tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss) | Framework CSS utilitário com tokens semânticos |
-| **Lucide Icons** (`lucide-react`) | ISC | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | Conjunto de ícones vetoriais acessíveis |
-| **Radix UI** (Base do Shadcn) | MIT | [radix-ui/primitives](https://github.com/radix-ui/primitives) | Primitivas headless e acessíveis para UI |
-| **clsx** & **tailwind-merge** | MIT | [lukeed/clsx](https://github.com/lukeed/clsx) | Concatenação e fusão segura de classes CSS |
-| **Vitest** | MIT | [vitest-dev/vitest](https://github.com/vitest-dev/vitest) | Suíte de testes unitários rápidos |
+## API e banco
 
----
+| Dependência | Licença | Finalidade |
+| :--- | :--- | :--- |
+| `fastify` | MIT | Servidor HTTP |
+| `@fastify/cors` | MIT | Política de origem |
+| `@fastify/helmet` | MIT | Cabeçalhos de segurança |
+| `@fastify/jwt` | MIT | Autenticação JWT |
+| `@fastify/swagger`, `@fastify/swagger-ui` | MIT | Contrato OpenAPI e documentação |
+| `@prisma/client` | Apache-2.0 | Acesso tipado ao PostgreSQL |
+| PostgreSQL | PostgreSQL License | Banco relacional implantado separadamente |
 
-## 2. Backend de Retaguarda (`packages/api`)
+## Desktop nativo Rust
 
-| Pacote / Dependência | Licença | Origem / Repositório | Finalidade |
-| :--- | :--- | :--- | :--- |
-| **Fastify** | MIT | [fastify/fastify](https://github.com/fastify/fastify) | Framework HTTP de alta performance para a API |
-| **@fastify/jwt** | MIT | [fastify/fastify-jwt](https://github.com/fastify/fastify-jwt) | Autenticação stateless de operadores e técnicos |
-| **@fastify/cors** | MIT | [fastify/fastify-cors](https://github.com/fastify/fastify-cors) | Controle de cabeçalhos de origem cruzada |
-| **Zod** | MIT | [colinhacks/zod](https://github.com/colinhacks/zod) | Validação estrita de esquemas e contratos de dados |
+| Dependência | Licença | Finalidade |
+| :--- | :--- | :--- |
+| `tauri`, `tauri-build` | Apache-2.0 OR MIT | Runtime, janela, tray e empacotamento |
+| `xcap` | Apache-2.0 | Captura de monitores |
+| `enigo` | MIT | Entrada nativa autorizada |
+| `image` | MIT OR Apache-2.0 | Codificação e validação JPEG |
+| `serde`, `serde_json` | MIT OR Apache-2.0 | Contratos serializados |
+| `tokio`, `tokio-util`, `futures-util` | MIT ou MIT OR Apache-2.0 | Runtime e transporte assíncrono |
+| `reqwest`, `native-tls`, `tokio-native-tls` | MIT OR Apache-2.0 ou MIT | HTTPS e TLS nativo |
+| `ring` | Apache-2.0 AND ISC | AEAD, HKDF e primitivas criptográficas |
+| `curve25519-dalek`, `ed25519-dalek` | BSD-3-Clause | Identidade e prova Ed25519/X25519 |
+| `sha2`, `base64`, `rand_core`, `zeroize` | MIT OR Apache-2.0 | Hash, codificação, aleatoriedade e limpeza |
+| `windows-sys` | MIT OR Apache-2.0 | APIs Windows de segurança e interface |
+| `time`, `tempfile` | MIT OR Apache-2.0 | Datas validadas e isolamento de testes |
 
----
+## Ferramentas não distribuídas no runtime
 
-## 3. Banco de Dados & ORM (`packages/database`)
+TypeScript (Apache-2.0), Vite/Vitest/Tailwind CSS/PostCSS/ESLint/Happy DOM (MIT)
+e Prisma CLI (Apache-2.0) são usados para compilação, lint, testes ou migrations;
+não são embarcados como servidores ou ferramentas no instalador do cliente.
 
-| Pacote / Dependência | Licença | Origem / Repositório | Finalidade |
-| :--- | :--- | :--- | :--- |
-| **Prisma ORM** (`@prisma/client`, `prisma`) | Apache-2.0 | [prisma/prisma](https://github.com/prisma/prisma) | Mapeamento objeto-relacional tipado |
-| **PostgreSQL** | PostgreSQL License | [postgres/postgres](https://www.postgresql.org) | Sistema de banco de dados relacional robusto |
+## Código copyleft estudado
 
----
-
-## 4. Declaração de Risco Mitigado (AGPL-3.0)
-
-O servidor open-source de sinalização (Rendezvous/Relay) testado durante spikes (`hbbs` / `hbbr`) possui licença AGPL-3.0:
-* **Uso Restrito:** É executado exclusivamente como serviço isolado de infraestrutura de rede na VPS (Docker container), **sem modificação de código-fonte**.
-* **Isolamento Total:** **NENHUM** binário, biblioteca ou código de runtime sob AGPL-3.0 é empacotado ou distribuído dentro dos instaladores (`.exe` / `.msi`) do aplicativo Domus RemoteDesk.
+Projetos AGPL/GPL, incluindo RustDesk, Zammad, osTicket, GLPI, FreeScout e Znuny,
+foram consultados apenas como pesquisa de padrões. Nenhum código desses projetos foi
+copiado ou distribuído. Os containers legados `hbbs`/`hbbr` pertencem a spikes
+históricos e **não** fazem parte da implantação atual, que usa relay próprio.

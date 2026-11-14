@@ -49,6 +49,8 @@ jobs:
         run: pnpm lint
       - name: Enforce source file size limits
         run: pnpm check:lines
+      - name: Verify third-party runtime notices
+        run: pnpm check:notices
       - run: pnpm --filter @remotedesk/database prisma:migrate:deploy
       - run: pnpm --filter @remotedesk/database prisma:seed
       - run: pnpm --filter @remotedesk/database exec node scripts/verify-seed.mjs
