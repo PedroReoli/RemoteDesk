@@ -28,6 +28,8 @@ export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
 }
 
+export const API_VERSION = '0.1.1'
+
 export function signalingListenHost(value?: string): string {
   const host = value?.trim() || '127.0.0.1'
   if (isIP(host) === 0) throw new Error('SIGNALING_LISTEN_HOST must be an explicit IP address')
@@ -95,7 +97,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     },
     openapi: {
       openapi: '3.0.0',
-      info: { title: 'Domus RemoteDesk API', version: '0.1.0', description: 'Sprint 2 — devices, sessions, MCP-bridge' },
+      info: { title: 'Domus RemoteDesk API', version: API_VERSION, description: 'Controle de acesso, auditoria e coordenação segura de sessões remotas' },
       servers: [{ url: '/' }],
       tags: [
         { name: 'devices', description: 'Device catalog and heartbeat' },
@@ -144,7 +146,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   server.register(async (service) => {
   const healthResponse = { type: 'object', properties: { status: { type: 'string' }, service: { type: 'string' }, timestamp: { type: 'string' }, version: { type: 'string' } } }
-  service.get('/healthz', { schema: { operationId: 'healthz', summary: 'Liveness check', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  service.get('/healthz', { schema: { operationId: 'healthz', summary: 'Liveness check', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: API_VERSION }))
   service.get('/readyz', { schema: { operationId: 'readyz', summary: 'Readiness check', description: 'Checks connectivity to the configured database.', tags: ['service'], response: { 200: { type: 'object', properties: { status: { type: 'string' } } }, 503: { type: 'object', properties: { status: { type: 'string' } } } } } }, async (request, reply) => {
     try {
       await (prisma ?? defaultPrisma).$queryRaw`SELECT 1`
@@ -153,7 +155,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
       return reply.status(503).send({ status: 'not-ready' })
     }
   })
-  service.get('/health', { schema: { operationId: 'health', summary: 'Liveness check (alias)', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: '0.1.0' }))
+  service.get('/health', { schema: { operationId: 'health', summary: 'Liveness check (alias)', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: API_VERSION }))
   service.get('/openapi.json', { schema: { operationId: 'getOpenapi', summary: 'Get OpenAPI document', tags: ['service'] } }, async () => server.swagger())
   })
 

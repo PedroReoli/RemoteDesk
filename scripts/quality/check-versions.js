@@ -33,6 +33,19 @@ const mismatches = versions.filter(entry => entry.version !== expected)
 if (mismatches.length) {
   throw new Error(`Versões divergentes de ${expected}: ${mismatches.map(entry => `${entry.file}=${entry.version}`).join(', ')}`)
 }
+
+const authoredVersionSurfaces = [
+  { file: 'packages/api/src/server.ts', pattern: /export const API_VERSION = '([^']+)'/ },
+  { file: 'apps/desktop/src/App.tsx', pattern: /const APP_VERSION = '([^']+)'/ },
+  { file: 'scripts/cli/banner.js', pattern: /version = '([^']+)'/ },
+]
+for (const surface of authoredVersionSurfaces) {
+  const content = readFileSync(join(root, surface.file), 'utf8')
+  const version = content.match(surface.pattern)?.[1]
+  if (version !== expected) {
+    throw new Error(`${surface.file} anuncia ${version ?? 'versão ausente'}; esperado ${expected}.`)
+  }
+}
 if (tauri.identifier !== 'com.domus.remotedesk') {
   throw new Error('O identificador com.domus.remotedesk deve permanecer estável para upgrades Windows.')
 }
@@ -56,4 +69,4 @@ for (const file of readdirSync(workflowDirectory).filter(file => file.endsWith('
   }
 }
 
-console.log(`Versão ${expected} consistente em ${versions.length} manifests; identificador e política NSIS estáveis; ${actionReferences.length} actions fixadas por SHA.`)
+console.log(`Versão ${expected} consistente em ${versions.length} manifests e ${authoredVersionSurfaces.length} superfícies; identificador e política NSIS estáveis; ${actionReferences.length} actions fixadas por SHA.`)

@@ -20,6 +20,8 @@ import { cn } from './lib/utils'
 
 type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator' | 'design-system'
 
+const APP_VERSION = '0.1.1'
+
 const productPages = [
   { id: 'catalog', label: 'Dispositivos', description: 'Acesse computadores autorizados', icon: LayoutDashboard },
   { id: 'audit', label: 'Auditoria', description: 'Revise o histórico do pedido', icon: ScrollText },
@@ -146,7 +148,7 @@ export default function App() {
         </nav>
         <div className="hidden border-t border-domus-border p-4 md:block">
           <div className="flex items-start gap-2 rounded-xl bg-domus-paper p-3 text-xs leading-5 text-domus-muted"><LockKeyhole aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-domus-success" /><span>Captura e controle permanecem bloqueados até consentimento e canal cifrado.</span></div>
-          <p className="mt-3 px-1 font-mono text-[11px] text-domus-muted">candidate 0.1.1</p>
+          <p className="mt-3 px-1 font-mono text-[11px] text-domus-muted">candidate {APP_VERSION}</p>
         </div>
       </div>
     </aside>

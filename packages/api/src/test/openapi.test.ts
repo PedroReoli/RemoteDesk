@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { createHmac } from 'node:crypto'
-import { buildServer, listenPort, signalingListenHost } from '../server.js'
+import { API_VERSION, buildServer, listenPort, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 import { apiListenHost, corsOrigin, logLevel } from '../services/runtime-config.js'
 
@@ -91,6 +91,7 @@ it('documents the API paths against the correct server base', async () => {
     const response = await app.inject({ method: 'GET', url: '/openapi.json' })
     expect(response.statusCode).toBe(200)
     const spec = response.json()
+    expect(spec.info.version).toBe(API_VERSION)
     expect(spec.servers[0].url).toBe('/')
     expect(spec.paths['/api/v1/devices/'].get.security).toEqual([{ bearerAuth: [] }])
     expect(spec.paths['/api/v1/mcp/commands'].post).toBeDefined()
