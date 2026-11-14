@@ -18,6 +18,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Frontend: 99 testes e typecheck aprovados. API: 61 testes aprovados e oito
   integrações PostgreSQL ignoradas por ausência do ambiente isolado. Database tem
   nove testes de backup/restauração e shared tem 14 testes de contratos aprovados.
+- O lint não é mais simulado: ESLint 10 cobre JavaScript/TypeScript, hooks React e
+  proíbe `any` explícito no TypeScript de produção, sem aceitar warnings. O gate
+  roda localmente e em `database.yml`.
 - Rust: 114 testes automatizados aprovados (100 unitários e 14 adversariais); cinco
   testes físicos opt-in permaneceram ignorados nesta rodada. Os 14 adversariais
   também fazem parte do gate Windows da CI. Os testes físicos já haviam sido
@@ -36,6 +39,9 @@ Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checko
 - Dependências de produção passaram em `pnpm audit`: zero vulnerabilidades
   conhecidas. JWT aceita somente HS256, não reutiliza cache de claims e exige segredo
   de produção com pelo menos 32 caracteres.
+- Vitest 5.1.0 e Happy DOM 21.0.4 removeram os achados altos/críticos da cadeia de
+  testes. A auditoria completa ainda reporta uma vulnerabilidade moderada em
+  `minimatch`, transitiva do `typescript-eslint`; não afeta o artefato de produção.
 - A migration `20261114000000_append_only_audit` rejeita `UPDATE` e `DELETE` em
   `ai_actions`. O teste PostgreSQL correspondente está escrito, mas ainda precisa
   ser executado no ambiente isolado/CI após a migration.

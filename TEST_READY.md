@@ -20,12 +20,16 @@ verdade; este resumo não substitui a execução dos comandos.
   RustSec.
 - `pnpm check:versions` valida, além dos manifests/NSIS, que as 13 actions dos
   workflows estão fixadas em SHA Git completo.
+- `pnpm lint` executa ESLint real com zero warnings; também é gate de
+  `database.yml`. Vitest/Happy DOM foram atualizados para versões sem os achados
+  altos ou críticos anteriormente presentes nas dependências de teste.
 
 ## Gates locais sem interface gráfica
 
 ```powershell
 pnpm check:versions
 pnpm check:lines
+pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build:desktop
