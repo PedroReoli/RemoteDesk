@@ -20,7 +20,7 @@ xcap = "0.9.10"
 enigo = "0.6.1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 base64 = "0.22"
-ed25519-dalek = { version = "2.2", features = ["rand_core", "pkcs8"] }
+ed25519-dalek = { version = "3.0", features = ["rand_core", "pkcs8"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 zeroize = "1.8"
 tempfile = "3"
