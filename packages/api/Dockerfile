@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS runtime-base
+FROM node:26-bookworm-slim AS runtime-base
 
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates openssl \
