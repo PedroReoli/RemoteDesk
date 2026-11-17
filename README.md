@@ -49,16 +49,37 @@ sem o menu, execute `pnpm dev:design-system`. As portas 1420 (aplicação) e 142
 A URL padrão do desktop é `https://desk.reolicodeapi.com`. Para desenvolver contra
 uma API local, defina `VITE_API_URL=http://localhost:3001` no ambiente do Vite.
 Essa variável é pública e não deve conter credenciais. A VPS aceita atualmente a
-origem do aplicativo instalado (`http://tauri.localhost`); o Vite em 1420 precisa
-de uma API de desenvolvimento com CORS correspondente. Não use wildcard para
-contornar essa diferença.
+origem do aplicativo instalado (`http://tauri.localhost`). A nova jornada por
+código faz HTTP pelo processo nativo, com validação TLS e endpoints fixos, inclusive
+no Tauri em desenvolvimento. Não é necessário ampliar CORS para essa jornada.
+As ferramentas legadas que usam fetch no Vite continuam exigindo origem compatível;
+não use wildcard para contornar essa diferença.
 
 Deploy fica no submenu [7] e exige autorização específica, assim como mudanças
 no banco. Siga os procedimentos revisados do ambiente; limpeza destrutiva não
 faz parte do menu.
 
-Para avaliar o produto, comece pelo [roteiro de testes da aplicação](docs/ROTEIRO-TESTES-APLICACAO.md).
+Para avaliar o candidato atual, comece pelo [guia de suporte simplificado](docs/SUPORTE-SIMPLIFICADO.md).
 Os achados e próximos incrementos estão na [revisão de usabilidade](docs/REVISAO-USABILIDADE-2026-11-17.md).
+
+## Suporte simplificado
+
+- A tela inicial é **Receber suporte**: gerar código, aprovar o pedido no Windows
+  e autorizar um monitor. O computador atendido não precisa de e-mail ou senha.
+- Em **Configurações**, ative **Modo prestador de suporte** para mostrar
+  **Prestar suporte** e **Computadores autorizados**. Somente o prestador entra
+  com conta; o primeiro login prepara a chave deste Windows sem rotacionar outra
+  identidade silenciosamente.
+- Convites são de uso único e duram dez minutos. A opção recorrente vincula uma
+  conta/chave de prestador após aprovação local e pode ser revogada pelas duas
+  pontas. Não existe acesso desassistido nem segredo vitalício reutilizável.
+- **Histórico** mostra os eventos da API. IDs, versões de chave e parâmetros de
+  transporte ficam fora do fluxo principal, em ferramentas avançadas.
+
+Essa jornada exige a API e a migration novas; não funciona contra uma implantação
+anterior. Veja [operação e teste do suporte simplificado](docs/SUPORTE-SIMPLIFICADO.md)
+e o [contrato da API](packages/api/SUPPORT_CODES.md). A implementação preserva os
+prazos curtos e as barreiras de segurança do piloto; não é aceite de produção.
 
 ---
 

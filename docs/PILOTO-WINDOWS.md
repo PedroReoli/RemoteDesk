@@ -1,5 +1,12 @@
 # Aceite do piloto Windows
 
+O candidato com suporte por código usa a jornada de `SUPORTE-SIMPLIFICADO.md` como
+alternativa ao provisionamento e à conexão legados descritos abaixo. A nova API e
+migration devem estar publicadas primeiro. Conta autenticada continua obrigatória
+para o prestador; quem recebe suporte gera um código sem conta. Aprovação local,
+conferência de identidade, monitor autorizado, parada e todos os cenários de aceite
+deste documento continuam obrigatórios nas duas jornadas.
+
 Reserve dois computadores Windows autorizados e um ambiente isolado com PostgreSQL, API HTTPS e relay TLS. Designe uma pessoa para operar cada ponta. Use contas, monitores e dados de teste. Registre o commit, as versões do Windows, o instalador usado e a topologia de rede.
 
 ## Preparação
