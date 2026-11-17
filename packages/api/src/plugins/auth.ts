@@ -22,6 +22,7 @@ export function requireRole(min: Role, db: PrismaClient = defaultPrisma) {
     const url = request.url || ''
     // Public endpoints
     if (
+      url === '/' ||
       url === '/healthz' || url === '/health' || url === '/readyz' ||
       url.startsWith('/docs') || url.startsWith('/openapi')
     ) return
