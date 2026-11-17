@@ -46,6 +46,13 @@ A galeria não aparece no aplicativo, inclusive em desenvolvimento. Para abri-la
 sem o menu, execute `pnpm dev:design-system`. As portas 1420 (aplicação) e 1421
 (galeria) permitem trabalhar nas duas interfaces ao mesmo tempo.
 
+A URL padrão do desktop é `https://desk.reolicodeapi.com`. Para desenvolver contra
+uma API local, defina `VITE_API_URL=http://localhost:3001` no ambiente do Vite.
+Essa variável é pública e não deve conter credenciais. A VPS aceita atualmente a
+origem do aplicativo instalado (`http://tauri.localhost`); o Vite em 1420 precisa
+de uma API de desenvolvimento com CORS correspondente. Não use wildcard para
+contornar essa diferença.
+
 Deploy e limpeza destrutiva não fazem parte do menu. Siga os procedimentos
 revisados do ambiente e obtenha autorização específica antes dessas operações.
 

@@ -48,6 +48,7 @@ function formatDateTime(value: string): string {
 export default function App() {
   const consent = useHostConsentStatus()
   const [page, setPage] = useState<Page>('catalog')
+  const pageHeading = useRef<HTMLHeadingElement>(null)
   const [relayMounted, setRelayMounted] = useState(false)
   const [url, setUrl] = useState(getApiUrl)
   const [email, setEmail] = useState('')
@@ -62,6 +63,8 @@ export default function App() {
   const [error, setError] = useState('')
   const busy = busyLabel.length > 0
   const currentPage = pageMetadata[page]
+
+  useEffect(() => { pageHeading.current?.focus() }, [page])
 
   useEffect(() => {
     if (!configured || credentialExpiresAt <= 0) return
@@ -158,13 +161,21 @@ export default function App() {
     <div className="min-w-0">
       <header className="sticky top-0 z-20 border-b border-domus-border bg-domus-bg/95 px-5 py-4 backdrop-blur md:px-7">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="min-w-0"><h1 className="truncate text-xl font-semibold tracking-tight">{currentPage.label}</h1><p className="truncate text-sm text-domus-muted">{currentPage.description}</p></div>
+          <div className="min-w-0"><h1 ref={pageHeading} tabIndex={-1} className="truncate rounded text-xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{currentPage.label}</h1><p className="truncate text-sm text-domus-muted">{currentPage.description}</p></div>
           <Badge variant={configured ? 'success' : 'neutral'}><CircleDot aria-hidden="true" className="size-3" />{configured ? 'Operador autenticado' : 'Sem sessão do operador'}</Badge>
         </div>
       </header>
 
       <main aria-busy={busy} className="mx-auto max-w-6xl space-y-5 p-5 md:p-7">
         <section aria-label="Linha de confiança" className="grid gap-3 xl:grid-cols-2"><HostConsentIndicator entries={consent.entries} unavailable={consent.unavailable} /><NativeSessionIndicator /></section>
+
+        {page === 'catalog' && !configured && <Card as="section" aria-labelledby="first-access-title">
+          <CardHeader><CardTitle id="first-access-title">Por onde começar?</CardTitle><CardDescription>Escolha o que você vai fazer neste computador. As duas pontas precisam estar preparadas antes da primeira sessão.</CardDescription></CardHeader>
+          <CardContent className="grid gap-5 md:grid-cols-2">
+            <div className="space-y-3"><h3 className="font-semibold">Vou prestar suporte</h3><p className="text-sm text-domus-muted">No primeiro acesso, prepare sua identidade de operador. Depois, entre abaixo, escolha um computador e solicite autorização.</p><Button type="button" variant="secondary" onClick={() => navigate('operator')}>Preparar meu acesso de operador</Button></div>
+            <div className="space-y-3"><h3 className="font-semibold">Vou receber suporte</h3><p className="text-sm text-domus-muted">Use o convite fornecido pelo administrador para vincular este computador. Depois, consulte e decida os pedidos em Consentimento no host.</p><Button type="button" variant="secondary" onClick={() => navigate('pairing')}>Preparar este computador</Button></div>
+          </CardContent>
+        </Card>}
 
         {(page === 'catalog' || page === 'audit') && !configured && <Card>
           <CardHeader><div className="flex items-center gap-2"><ShieldCheck aria-hidden="true" className="size-5 text-domus-accent" /><CardTitle>Acesso do operador</CardTitle></div><CardDescription>Entre para consultar somente os dispositivos e pedidos permitidos para sua conta.</CardDescription></CardHeader>
@@ -173,7 +184,7 @@ export default function App() {
             <Label htmlFor="api-email">E-mail do operador<Input id="api-email" type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onChange={(event) => setEmail(event.target.value)} /></Label>
             <Label htmlFor="api-password">Senha<Input ref={password} id="api-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></Label>
             <div className="flex items-end"><Button className="w-full md:w-auto" disabled={busy}>{busy ? 'Autenticando…' : 'Entrar e consultar'}</Button></div>
-            <p className="text-sm leading-6 text-domus-muted md:col-span-2">A senha é removida antes da chamada. O JWT permanece somente em memória e não é salvo pelo desktop.</p>
+            <p className="text-sm leading-6 text-domus-muted md:col-span-2">O aplicativo não salva sua senha nem mantém o acesso após ser fechado. Para obter uma conta ou recuperar o acesso, fale com o administrador.</p>
           </form></CardContent>
         </Card>}
 
