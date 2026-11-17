@@ -1,7 +1,30 @@
 # Estado dos testes
 
-Atualizado em 14/11/2026. O checkout e a CI do commit escolhido são a fonte de
+Atualizado em 17/11/2026. O checkout e a CI do commit escolhido são a fonte de
 verdade; este resumo não substitui a execução dos comandos.
+
+## Rodada de usabilidade de 17/11
+
+- Mudanças de produto em `b20b1b2` e `caef4e1`: galeria web independente em Ops [8],
+  orientação inicial por papel, API publicada por padrão, foco na navegação e
+  diagnóstico avançado recolhido.
+- Aprovados nesta rodada: 87 testes frontend, typecheck, build frontend, lint,
+  bundle sem galeria, capability/CSP, versões, limite de linhas, cinco testes
+  operacionais e `git diff --check`.
+- Rust: 100 unitários e 14 adversariais aprovados; cinco testes físicos permaneceram
+  ignorados. O primeiro comando adversarial encontrou o executável debug aberto
+  pela revisão; após encerrar esse processo de desenvolvimento, a repetição passou.
+- NSIS foi reconstruído após as mudanças e continua `NotSigned`. Hash em
+  `docs/AI-CONTINUITY.md`. Novo instalador não foi instalado nesta rodada.
+- Galeria e sete áreas do produto inspecionadas no navegador local; campos da
+  galeria e seção de diagnóstico avançado verificados. Tauri debug compilou/iniciou.
+- Login real, contas/concessões, sessão instalada entre dois computadores,
+  desempenho remoto e CI do novo commit continuam não verificados nesta rodada.
+- CORS da VPS é do instalador e rejeita a origem Vite; seguir a escolha de ambiente
+  em `docs/ROTEIRO-TESTES-APLICACAO.md`. Build saudável não resolve essa diferença.
+
+As seções seguintes preservam também resultados da rodada de 14/11; não significam
+que todas as suítes de API, banco, auditorias e CI foram repetidas em 17/11.
 
 ## Evidência automatizada atual
 

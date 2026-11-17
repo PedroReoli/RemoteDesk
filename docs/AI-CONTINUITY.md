@@ -1,6 +1,29 @@
 # Continuidade para futuras IAs
 
-Atualizado em 14/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
+Atualizado em 17/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
+
+## Rodada de usabilidade em 17/11/2026
+
+- `b20b1b2` separa Design System do aplicativo, inclusive em desenvolvimento.
+  Ops [8] inicia apenas a galeria web em 1421; Ops [1] inicia Tauri + Vite em 1420.
+- `caef4e1` acrescenta orientação por papel, API publicada como destino padrão,
+  foco no título na navegação e diagnóstico de sinalização recolhido.
+- Revisão e backlog: `REVISAO-USABILIDADE-2026-11-17.md`. Sequência para testar:
+  `ROTEIRO-TESTES-APLICACAO.md`. UI inspecionada no navegador; não houve sessão
+  instalada entre dois computadores nem validação física nesta rodada.
+- O preflight da VPS para a origem de desenvolvimento retornou CORS do instalador
+  (`http://tauri.localhost`), incompatível com Vite (`http://localhost:1420`).
+  Para piloto usar instalador; para desenvolvimento preparar API/banco isolados
+  com origem exata. Não contornar por wildcard ou desativação de TLS.
+- Novo NSIS de teste gerado após as mudanças, ainda `NotSigned`, não instalado:
+  SHA-256 `B24CA01FB6972BB62C172C3235465368EA723203E1D69364D393031BF6A4EC3F`.
+  O hash de 14/11 abaixo é histórico e não corresponde a esse artefato.
+- API e relay foram configurados na rodada operacional anterior, conforme
+  `DEPLOY-VPS-HOSTINGER.md`. O backlog anterior de implantação abaixo é histórico;
+  configuração publicada não substitui backup/restauração e aceite remoto.
+
+O restante deste mapa registra a rodada de 14/11 e deve ser lido com essas
+atualizações e com a evidência do checkout escolhido.
 
 Os arquivos `RELATORIO-*.md` da raiz são registros históricos, não backlog. Seus
 próprios avisos apontam de volta para este mapa, para `TEST_READY.md` e, quando
