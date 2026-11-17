@@ -34,11 +34,17 @@ npm run ops
 * `[4] TESTES TYPESCRIPT`: Executa as suítes pnpm; os testes Rust continuam explícitos no workflow Windows e no comando `cargo test` do desktop.
 * `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint, limite de linhas e o preflight do piloto.
 * `[6] PREFLIGHT DO PILOTO`: Confere ferramentas, configuração, Compose e artefato sem iniciar serviços ou alterar arquivos.
+* `[7] API & VPS HOSTINGER`: Operações remotas; deploy e mudanças no banco exigem autorização específica.
+* `[8] DESIGN SYSTEM (SITE)`: Abre somente a galeria no navegador em `http://127.0.0.1:1421`; não inicia o Tauri nem autentica na API.
 
 Para abrir diretamente o aplicativo com o frontend, use `pnpm dev:app`.
 Para trabalhar somente no frontend pelo navegador, use `pnpm dev:desktop`.
 O Tauri inicia o Vite automaticamente pelo `beforeDevCommand`; não é necessário
 iniciar os dois separadamente.
+
+A galeria não aparece no aplicativo, inclusive em desenvolvimento. Para abri-la
+sem o menu, execute `pnpm dev:design-system`. As portas 1420 (aplicação) e 1421
+(galeria) permitem trabalhar nas duas interfaces ao mesmo tempo.
 
 Deploy e limpeza destrutiva não fazem parte do menu. Siga os procedimentos
 revisados do ambiente e obtenha autorização específica antes dessas operações.

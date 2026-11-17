@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:design-system": "vite design-system --config vite.config.ts --host 127.0.0.1 --port 1421 --strictPort --open",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

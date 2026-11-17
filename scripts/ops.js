@@ -105,6 +105,7 @@ async function main() {
   console.log(`  ${c.bold}${c.gray}[5]${c.reset}  ${c.white}DIAGNÓSTICOS & SAÚDE${c.reset} ${c.dim}→${c.reset} Tipos, linhas e preflight`)
   console.log(`  ${c.bold}${c.yellow}[6]${c.reset}  ${c.white}PREFLIGHT DO PILOTO${c.reset}   ${c.dim}→${c.reset} Verificação somente leitura; não inicia serviços`)
   console.log(`  ${c.bold}${c.brightCyan}[7]${c.reset}  ${c.white}API & VPS HOSTINGER${c.reset}   ${c.dim}→${c.reset} Deploy, migrations, backups e status na VPS`)
+  console.log(`  ${c.bold}${c.cyan}[8]${c.reset}  ${c.white}DESIGN SYSTEM (SITE)${c.reset} ${c.dim}→${c.reset} Galeria no navegador; não inicia Tauri (porta 1421)`)
   console.log('')
   console.log(`  ${c.dim}[Enter] Seleciona [1] App Desktop (Tauri + Vite)${c.reset}`)
   console.log(`  ${c.dim}[0]     Sair${c.reset}`)
@@ -145,6 +146,9 @@ async function main() {
       break
     case '7':
       await handleVpsSubmenu()
+      break
+    case '8':
+      runCommand('pnpm dev:design-system', 'Abrir Design System no navegador')
       break
     default:
       console.log(`\n  ${c.red}✖ Opção inválida.${c.reset}\n`)
