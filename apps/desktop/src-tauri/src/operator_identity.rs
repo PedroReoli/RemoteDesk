@@ -41,7 +41,7 @@ fn secure_origin(input: &str) -> Result<String, String> {
 fn proof(user: &str, expected: u32, public: &str) -> String {
     serde_json::json!(["remotedesk-operator-key:v1", user, expected, public]).to_string()
 }
-async fn login(
+pub(crate) async fn login(
     base: &str,
     email: &str,
     password: &str,
@@ -93,7 +93,7 @@ async fn login(
     Ok((token, claims.sub))
 }
 
-async fn register(
+pub(crate) async fn register(
     root: &Path,
     base: &str,
     email: &str,
@@ -183,7 +183,7 @@ async fn revoke(
     store.save(&journal)?;
     status(base, user, &journal)
 }
-fn directory(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+pub(crate) fn directory(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|p| p.join("operator-identity"))

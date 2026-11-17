@@ -78,6 +78,19 @@ pub(crate) fn dpapi(_: &[u8], _: &[u8], _: bool) -> Result<Zeroizing<Vec<u8>>, S
     Err("Identidade protegida disponível somente no Windows.".into())
 }
 
+pub(crate) fn has_key(directory: &Path, origin: &str) -> Result<bool, String> {
+    let context = format!("remotedesk-agent-key:v1:{origin}");
+    let path = directory.join(format!("{:x}.dpapi", Sha256::digest(context.as_bytes())));
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() && metadata.len() > 0 && metadata.len() <= 16384 => {
+            Ok(true)
+        }
+        Ok(_) => Err("Armazenamento da identidade inválido; chave não substituída.".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err("Armazenamento da identidade indisponível.".into()),
+    }
+}
+
 pub fn load_key(directory: &Path, origin: &str, create: bool) -> Result<SigningKey, String> {
     let context = format!("remotedesk-agent-key:v1:{origin}");
     let name = format!("{:x}.dpapi", Sha256::digest(context.as_bytes()));

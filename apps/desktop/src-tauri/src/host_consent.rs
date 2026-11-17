@@ -178,7 +178,7 @@ pub(crate) async fn record_native_event(
 }
 
 #[cfg(windows)]
-fn prompt(request: &Request, origin: &str) -> Result<bool, String> {
+fn prompt(request: &Request, origin: &str, context: &str) -> Result<bool, String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         MessageBoxW, IDCANCEL, IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SYSTEMMODAL,
         MB_YESNOCANCEL,
@@ -188,7 +188,7 @@ fn prompt(request: &Request, origin: &str) -> Result<bool, String> {
     } else {
         "Controlar mouse e teclado (CONTROL)"
     };
-    let message = format!("Pedido de suporte remoto\n\nAPI: {origin}\nOperador (ID autenticado): {}\nDispositivo: {}\nAção solicitada: {action}\nPedido: {}\nVálido até: {}\n\nAprovar este pedido?\nSim = aprovar. Não ou Cancelar = recusar.\n\nEsta versão registra consentimento, mas NÃO inicia sessão, captura ou controle. Confira o operador por canal confiável.", request.operator_id, request.device_id, request.id, request.expires_at);
+    let message = format!("Pedido de suporte remoto\n\n{context}\n\nAPI: {origin}\nOperador (ID autenticado): {}\nDispositivo: {}\nAção solicitada: {action}\nPedido: {}\nVálido até: {}\n\nAprovar este pedido?\nSim = aprovar. Não ou Cancelar = recusar.\n\nAprovar não inicia captura ou controle. Confira o operador por canal confiável; o monitor exigirá autorização separada.", request.operator_id, request.device_id, request.id, request.expires_at);
     let message: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
     let title: Vec<u16> = "RemoteDesk — consentimento no computador acessado"
         .encode_utf16()
@@ -209,7 +209,7 @@ fn prompt(request: &Request, origin: &str) -> Result<bool, String> {
     }
 }
 #[cfg(not(windows))]
-fn prompt(_: &Request, _: &str) -> Result<bool, String> {
+fn prompt(_: &Request, _: &str, _: &str) -> Result<bool, String> {
     Err("Consentimento local exige Windows.".into())
 }
 
@@ -486,9 +486,27 @@ pub async fn review_host_request(
     if !relay.io_idle() {
         return Err("Aguarde a liberação do driver anterior antes de revisar outro pedido.".into());
     }
+    let credentials = auth.credentials().await?;
+    let remote = crate::support_host::peer(&credentials, &request_id).await?;
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    let fingerprint = format!(
+        "{:x}",
+        Sha256::digest(
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(&remote.public_key)
+                .map_err(|_| "Identidade inválida.")?
+        )
+    );
+    let recurring = if remote.recurring_pending {
+        "ATENÇÃO: ao aprovar, você também autoriza ESTE prestador a solicitar atendimentos futuros até revogar o vínculo. Todo atendimento continuará exigindo sua aprovação local. Não há acesso desassistido."
+    } else {
+        "Esta decisão vale somente para o pedido mostrado. Não há acesso desassistido."
+    };
+    let context = format!("Prestador: {}\nFingerprint SHA-256 do prestador (confira por canal independente):\n{}\n\n{}", remote.operator_name, fingerprint, recurring);
     state
         .review(&auth, &request_id, |request, origin| async move {
-            tokio::task::spawn_blocking(move || prompt(&request, &origin))
+            tokio::task::spawn_blocking(move || prompt(&request, &origin, &context))
                 .await
                 .map_err(|_| "Falha no diálogo nativo.")?
         })
