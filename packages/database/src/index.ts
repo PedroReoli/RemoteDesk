@@ -13,6 +13,7 @@ export type {
   User,
   ClientCompany,
   Device,
+  SupportCode,
   AccessSession,
   SessionEvent,
   Prisma,

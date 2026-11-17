@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@remotedesk/database'
 import { isAgentValid, type AgentClaims } from '../plugins/agent-identity.js'
+import { sessionAccess } from './support-access.js'
 
 /** These claims MUST come from separately verified JWTs, never from client payloads. */
 export interface TransportBinding {
@@ -26,7 +27,8 @@ export async function checkTransportPrerequisitesInTransaction(tx: Prisma.Transa
       tx.deviceGrant.findUnique({ where: { deviceId_userId_scope: { deviceId: binding.agent.sub, userId: binding.operator.sub, scope: binding.scope } } }),
       isAgentValid(tx, binding.agent),
     ])
-    return Boolean(binding.operator.exp * 1000 > Date.now() && agentValid && operator?.isActive && !operator.deletedAt && (operator.role === 'ADMIN' || operator.role === 'OPERATOR') && grant && !grant.revokedAt && request && request.deviceId === binding.agent.sub && request.operatorId === binding.operator.sub && request.scope === binding.scope && request.status === 'APPROVED' && request.expiresAt > new Date())
+    const access = request?.supportCodeId ? await sessionAccess(tx, request) : Boolean(grant && !grant.revokedAt)
+    return Boolean(binding.operator.exp * 1000 > Date.now() && agentValid && operator?.isActive && !operator.deletedAt && (operator.role === 'ADMIN' || operator.role === 'OPERATOR') && access && request && request.deviceId === binding.agent.sub && request.operatorId === binding.operator.sub && request.scope === binding.scope && request.status === 'APPROVED' && request.expiresAt > new Date())
 }
 
 /** Fail-closed polling primitive for a future transport; no network channel is created here. */
