@@ -1,6 +1,6 @@
 // Credentials stay in memory; VITE_* variables are public build configuration.
 const env = (import.meta as unknown as { env?: Record<string, string> }).env ?? {}
-let apiUrl = env.VITE_API_URL || 'http://localhost:3001'
+let apiUrl = env.VITE_API_URL || 'https://desk.reolicodeapi.com'
 let credential = ''
 let authMethod: 'bearer' | 'apiKey' = 'bearer'
 

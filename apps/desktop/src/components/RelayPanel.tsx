@@ -132,6 +132,9 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
       </p>}
       {['closed', 'error'].includes(status.state) && <p>Para reconectar, confirme que o pedido ainda está aprovado e não expirou. O agente precisa verificar novamente sua identidade se a credencial venceu; fingerprint e autorização do monitor serão solicitados de novo.</p>}
     </div>}
+    <details className="rounded-xl border border-domus-border p-4">
+    <summary className="cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Diagnóstico avançado de sinalização</summary>
+    <p className="my-3 text-sm text-domus-muted">Ferramentas técnicas para investigar o canal. Não é necessário enviar sinais manualmente para compartilhar a tela.</p>
     <form className="space-y-3" onSubmit={(e) => {
       e.preventDefault(); setError('')
       if (!native || statusUnavailable || status?.state !== 'ready' || !status.cipherReady) return
@@ -141,6 +144,7 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
       <Label>Texto diagnóstico de sinalização, até 8 KiB<Input aria-label="Texto diagnóstico de sinalização" value={payload} maxLength={8192} onChange={(e) => setPayload(e.target.value)} /></Label>
       <Button disabled={!native || statusUnavailable || status?.state !== 'ready' || !status.cipherReady || !payload || new TextEncoder().encode(payload).length > 8192}>Enviar sinal diagnóstico</Button>
     </form>
+    </details>
     {status && !statusUnavailable && status.state === 'ready' && <NativeSessionPanel status={status} onUpdate={setStatus} />}
     {notice && <p role="status">{notice}</p>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
