@@ -37,6 +37,7 @@ if (mismatches.length) {
 const authoredVersionSurfaces = [
   { file: 'packages/api/src/server.ts', pattern: /export const API_VERSION = '([^']+)'/ },
   { file: 'apps/desktop/src/App.tsx', pattern: /const APP_VERSION = '([^']+)'/ },
+  { file: 'apps/desktop/src/SupportApp.tsx', pattern: /const APP_VERSION = '([^']+)'/ },
   { file: 'scripts/cli/banner.js', pattern: /version = '([^']+)'/ },
 ]
 for (const surface of authoredVersionSurfaces) {

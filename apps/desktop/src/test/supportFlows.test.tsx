@@ -1,0 +1,148 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import SupportApp from '../SupportApp'
+import { configureApi } from '../services/apiClient'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => vi.fn()) }))
+
+afterEach(() => {
+  vi.useRealTimers(); vi.resetAllMocks(); localStorage.clear()
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+  configureApi('https://desk.reolicodeapi.com', '', 'bearer')
+})
+function native() {
+  ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+  vi.mocked(listen).mockResolvedValue(vi.fn())
+}
+async function render() {
+  const container = document.createElement('div'); document.body.appendChild(container)
+  const root = createRoot(container)
+  await act(async () => root.render(<SupportApp />))
+  const click = async (label: string) => {
+    const button = Array.from(container.querySelectorAll('button')).find(b => b.textContent === label)
+    expect(button).toBeDefined(); await act(async () => button!.click())
+  }
+  const fill = async (id: string, value: string) => {
+    const input = container.querySelector(id) as HTMLInputElement
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) })
+  }
+  const submit = async (id: string) => { await act(async () => container.querySelector(id)!.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) }
+  const cleanup = async () => { await act(async () => root.unmount()); container.remove() }
+  return { container, click, fill, submit, cleanup }
+}
+const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
+
+it('defaults to receiving support without account fields and hides provider tools until explicitly enabled', async () => {
+  const view = await render()
+  try {
+    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+    expect(view.container.querySelector('nav')?.textContent).not.toContain('Prestar suporte')
+    expect(view.container.querySelector('input[type="password"]')).toBeNull()
+    expect(view.container.querySelector('nav')?.textContent).not.toContain('Design System')
+    const generate = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Gerar código de acesso')!
+    expect(generate.disabled).toBe(true) // browser never simulates a Windows identity
+    await view.click('Configurações')
+    await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    expect(view.container.querySelector('nav')?.textContent).toContain('Prestar suporte')
+    expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
+    await view.click('Prestar suporte')
+    expect(document.activeElement).toBe(view.container.querySelector('h1'))
+    expect(view.container.querySelector('#provider-email')).not.toBeNull()
+    expect(invoke).not.toHaveBeenCalled()
+  } finally { await view.cleanup() }
+})
+
+it('generates a code through the native boundary without host email/password and requires the recurring warning', async () => {
+  native()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'restore_support_host') return null
+    if (command === 'prepare_support_host') return { deviceId: 'host-test', hostname: 'Test Windows', fingerprint: 'f'.repeat(64) }
+    if (command === 'support_host_call') return (args as { action: string }).action === 'create'
+      ? { id: 'code-test', code: 'fixture-code-not-a-real-invitation', scope: 'VIEW', mode: 'ONCE', expiresAt: new Date(Date.now() + 600000).toISOString() }
+      : { deviceId: 'host-test', codes: [], events: [] }
+    if (command === 'host_consent_status' || command === 'list_host_requests') return []
+    return closed
+  })
+  const view = await render()
+  try {
+    await view.click('Gerar código de acesso')
+    expect(invoke).toHaveBeenCalledWith('prepare_support_host', { apiUrl: 'https://desk.reolicodeapi.com' })
+    expect(view.container.querySelector('#generated-support-code')).not.toBeNull()
+    expect(localStorage.length).toBe(0)
+    expect(view.container.querySelector('#provider-email')).toBeNull()
+    await act(async () => {
+      const select = view.container.querySelector('#support-kind') as HTMLSelectElement
+      select.value = 'RECURRING'; select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const generate = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Gerar código de acesso')!
+    expect(generate.disabled).toBe(true)
+    expect(view.container.textContent).toContain('Não há acesso desassistido')
+    await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    expect(generate.disabled).toBe(false)
+  } finally { await view.cleanup() }
+})
+
+it('keeps the request across navigation, polls decisions, and clears provider access when local close fails', async () => {
+  vi.useFakeTimers(); native(); localStorage.setItem('remotedesk.supportMode', 'true')
+  let status = 'PENDING'
+  const request = () => ({ id: 'request-test', deviceId: 'host-test', operatorId: 'operator-test', scope: 'VIEW', status, expiresAt: new Date(Date.now() + 120000).toISOString() })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'restore_support_host') return null
+    if (command === 'support_operator_login') return { accessToken: 'test-only-operator-access', expiresIn: 900, userId: 'operator-test', name: 'Test provider', fingerprint: 'a'.repeat(64) }
+    if (command === 'support_operator_call') {
+      if ((args as { action: string }).action === 'redeem') return { request: request(), hostname: 'Windows test', mode: 'ONCE', hostPublicKey: 'fixture-public' }
+      if ((args as { action: string }).action === 'status') return request()
+      return []
+    }
+    if (command === 'host_consent_status') return []
+    if (command === 'close_relay') throw new Error('fixture-close-failure')
+    return closed
+  })
+  const view = await render()
+  try {
+    await view.click('Prestar suporte')
+    await view.fill('#provider-email', 'operator@example.invalid'); await view.fill('#provider-password', 'test-only-password')
+    await view.submit('#provider-email')
+    expect(view.container.querySelector('#provider-password')).toBeNull()
+    await view.fill('#received-support-code', 'test-only-code'); await view.submit('#received-support-code')
+    expect(view.container.textContent).toContain('Atendimento de Windows test')
+    await view.click('Histórico'); await view.click('Prestar suporte')
+    expect(view.container.textContent).toContain('Atendimento de Windows test')
+    expect(vi.mocked(invoke).mock.calls.filter(([name, args]) => name === 'support_operator_call' && (args as { action: string }).action === 'redeem')).toHaveLength(1)
+    status = 'APPROVED'; await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(view.container.textContent).toContain('Aprovado pela pessoa atendida')
+    expect(Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Conectar atendimento aprovado')?.disabled).toBe(false)
+    expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
+    expect(JSON.stringify(Object.values(localStorage))).not.toContain('test-only-operator-access')
+    await view.click('Sair e encerrar acesso')
+    expect(view.container.querySelector('#provider-password')).not.toBeNull()
+    expect(view.container.textContent).toContain('fixture-close-failure')
+  } finally { await view.cleanup() }
+})
+
+it('ignores a late login after provider mode was disabled and re-enabled', async () => {
+  native(); localStorage.setItem('remotedesk.supportMode', 'true')
+  let complete: (value: unknown) => void = () => {}
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'restore_support_host') return null
+    if (command === 'host_consent_status') return []
+    if (command === 'support_operator_login') return new Promise(resolve => { complete = resolve })
+    return closed
+  })
+  const view = await render()
+  try {
+    await view.click('Prestar suporte'); await view.fill('#provider-email', 'operator@example.invalid'); await view.fill('#provider-password', 'test-only-password'); await view.submit('#provider-email')
+    await view.click('Configurações')
+    await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    expect(view.container.querySelector('nav')?.textContent).not.toContain('Prestar suporte')
+    await view.click('Configurações')
+    await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    await act(async () => complete({ accessToken: 'stale-test-only-token', expiresIn: 900, name: 'Stale operator', userId: 'test-user', fingerprint: 'b'.repeat(64) }))
+    expect(view.container.textContent).not.toContain('Prestador: Stale operator')
+    expect(Array.from(view.container.querySelectorAll('button')).some(b => b.textContent === 'Sair e encerrar acesso')).toBe(false)
+  } finally { await view.cleanup() }
+})

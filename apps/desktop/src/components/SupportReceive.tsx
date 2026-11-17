@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from 'react'
+import { hasNativeAgent } from '../services/agentPairing'
+import { prepareSupportHost, hostCall, scopeLabel, errorMessage, type HostSnapshot, type SupportCode } from '../services/support'
+import { listHostRequests, type HostEntry } from '../services/hostConsent'
+import { HostConsent } from './HostConsent'
+import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
+
+export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onSnapshot, onConnect }: {
+  apiUrl: string; prepared: boolean; setPrepared: (ready: boolean) => void; entries: HostEntry[];
+  onEntries: (entries: HostEntry[]) => void; onSnapshot: (snapshot: HostSnapshot) => void; onConnect: (id: string) => void;
+}) {
+  const [mode, setMode] = useState<'ONCE' | 'RECURRING'>('ONCE')
+  const [scope, setScope] = useState<'VIEW' | 'CONTROL'>('VIEW')
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [code, setCode] = useState<SupportCode | null>(null)
+  const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [clock, setClock] = useState(Date.now)
+  const callbacks = useRef({ onEntries, onSnapshot }); callbacks.current = { onEntries, onSnapshot }
+  const generation = useRef(0)
+  const native = hasNativeAgent()
+  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => {
+    generation.current++; setCode(null); setSnapshot(null); setError(''); setNotice('')
+  }, [apiUrl])
+  useEffect(() => {
+    if (!prepared || !native) return
+    let live = true; let pending = false
+    const poll = async () => {
+      if (pending) return; pending = true
+      try {
+        const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
+        const rows = await listHostRequests()
+        if (live) {
+          setSnapshot(data); callbacks.current.onSnapshot(data); callbacks.current.onEntries(rows)
+          setCode(previous => {
+            const current = data.codes.find(c => c.id === previous?.id)
+            return current?.consumedAt || current?.revokedAt ? null : previous
+          })
+          setError('')
+        }
+      } catch (error) { if (live) setError(errorMessage(error)) }
+      finally { pending = false }
+    }
+    void poll(); const timer = window.setInterval(() => void poll(), 5000)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [apiUrl, prepared, native])
+  const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
+  async function create() {
+    if (busy) return
+    const attempt = generation.current; setBusy(true); setError(''); setNotice(''); setCode(null)
+    try {
+      if (!prepared) { await prepareSupportHost(apiUrl); if (attempt !== generation.current) return; setPrepared(true) }
+      const created = await hostCall<SupportCode>(apiUrl, 'create', { mode, scope, acknowledged })
+      if (attempt === generation.current) { setCode(created); setAcknowledged(false) }
+    } catch (error) { if (attempt === generation.current) setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  async function revoke(id: string) {
+    if (busy) return
+    setBusy(true); setError(''); setNotice('Encerrando o canal local e revogando a autorização…')
+    try {
+      await hostCall(apiUrl, 'revoke', { id }); setNotice('Autorização revogada. Novos pedidos por esse vínculo foram bloqueados.')
+      setCode(current => current?.id === id ? null : current)
+      const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot'); setSnapshot(data); onSnapshot(data)
+    } catch (error) { setError(errorMessage(error)); setNotice('Revogação remota não confirmada. Tente novamente; o fechamento local foi solicitado.') }
+    finally { setBusy(false) }
+  }
+  return <div className="space-y-5">
+    <Card as="section" aria-labelledby="receive-title"><CardHeader><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><CardDescription>Não precisa de conta, e-mail ou senha. Compartilhe um código por canal privado e aprove o pedido no Windows.</CardDescription></CardHeader>
+      <CardContent className="space-y-4">
+        {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
+        <ol className="list-inside list-decimal space-y-1 text-sm text-domus-muted"><li>Gere um código e envie ao prestador de sua confiança.</li><li>Confira quem pediu acesso e aceite ou recuse no Windows.</li><li>Escolha o monitor. Você pode encerrar a qualquer momento.</li></ol>
+        <div className="grid gap-4 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
+          <Label htmlFor="support-scope">O que poderá ser solicitado<Select id="support-scope" disabled={busy} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="VIEW">Somente visualização</option><option value="CONTROL">Tela, mouse e teclado</option></Select></Label></div>
+        {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-3">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
+        <Button disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button>
+        {code?.code && seconds > 0 && <div className="space-y-3 rounded-xl border border-domus-border p-4" role="status"><Badge variant="info">Válido por {Math.floor(seconds / 60)} min {seconds % 60} s</Badge><Label htmlFor="generated-support-code">Código para enviar ao prestador<Input id="generated-support-code" readOnly value={code.code} onFocus={e => e.currentTarget.select()} className="font-mono text-xs" /></Label><p className="text-sm text-domus-muted">{scopeLabel(code.scope)}. O código será consumido uma única vez e não inicia compartilhamento sozinho.</p><div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(code.code!).then(() => setNotice('Código copiado. Envie somente à pessoa desejada.')).catch(() => setNotice('Selecione o código e use Ctrl+C para copiar.'))}>Copiar código</Button><Button variant="danger" disabled={busy} onClick={() => void revoke(code.id)}>Cancelar código</Button></div></div>}
+        {code && seconds === 0 && <Alert>Código expirado. Gere outro para receber suporte.</Alert>}
+        {notice && <p role="status" className="text-sm">{notice}</p>}{error && <Alert role="alert" variant="danger">{error}</Alert>}
+      </CardContent></Card>
+    {prepared && <>
+      <HostConsent entries={entries} onUpdate={onEntries} />
+      {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => <Alert key={e.request.id} variant="success" className="flex flex-wrap items-center justify-between gap-3"><span>Pedido aprovado. Conecte e confirme a identidade do prestador; depois autorize o monitor.</span><Button disabled={busy} onClick={() => onConnect(e.request.id)}>Conectar atendimento aprovado</Button></Alert>)}
+      {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-sm text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><Button variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onClick={() => void revoke(c.id)}>Revogar autorização</Button></li>)}</ul></CardContent></Card>}
+    </>}
+  </div>
+}
