@@ -53,8 +53,12 @@ origem do aplicativo instalado (`http://tauri.localhost`); o Vite em 1420 precis
 de uma API de desenvolvimento com CORS correspondente. Não use wildcard para
 contornar essa diferença.
 
-Deploy e limpeza destrutiva não fazem parte do menu. Siga os procedimentos
-revisados do ambiente e obtenha autorização específica antes dessas operações.
+Deploy fica no submenu [7] e exige autorização específica, assim como mudanças
+no banco. Siga os procedimentos revisados do ambiente; limpeza destrutiva não
+faz parte do menu.
+
+Para avaliar o produto, comece pelo [roteiro de testes da aplicação](docs/ROTEIRO-TESTES-APLICACAO.md).
+Os achados e próximos incrementos estão na [revisão de usabilidade](docs/REVISAO-USABILIDADE-2026-11-17.md).
 
 ---
 
