@@ -1,5 +1,10 @@
 # Caminho de teste da aplicação até o piloto
 
+O fluxo padrão foi substituído pela jornada por código. Para o candidato atual,
+comece por `SUPORTE-SIMPLIFICADO.md`. O roteiro abaixo registra a interface anterior,
+que permanece nas ferramentas avançadas; não exige preencher chaves e IDs para a
+jornada nova. Os critérios de aceite físico e de segurança continuam válidos.
+
 Preparado em 17/11/2026. Este é um roteiro, não uma declaração de aprovação.
 Registre cada cenário como APROVADO, REPROVADO ou NÃO EXECUTADO. Não transforme
 teste automatizado com mocks em evidência de sessão remota real.

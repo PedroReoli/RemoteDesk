@@ -3,6 +3,27 @@
 Atualizado em 17/11/2026. O checkout e a CI do commit escolhido são a fonte de
 verdade; este resumo não substitui a execução dos comandos.
 
+## Jornada por código — rodada mais recente
+
+- Fonte: `9453863`, `e3553d6`, `4966333`. Guia: `docs/SUPORTE-SIMPLIFICADO.md`.
+- 91 testes frontend, 71 API (sem integrações ignoradas no PostgreSQL isolado),
+  nove database, 14 shared e cinco Ops aprovados.
+- Rust: 103 unitários aprovados, cinco físicos ignorados; 14 adversariais aprovados
+  em release. O comando adversarial debug encontrou o executável em uso; o processo
+  existente foi preservado. Não executar nem encerrar app era a restrição desta rodada.
+- Migration nova passou em banco separado; `prisma migrate diff` não apontou drift.
+  A primeira tentativa via túnel SSH sofreu timeouts; execução junto ao banco
+  isolado passou, inclusive com paralelismo padrão. Não é evidência de CI do GitHub.
+- Typecheck, builds, lint, Clippy, rustfmt, versions/lines, capability/CSP, notices,
+  bundle sem Design System, pacote mínimo da API e diff passaram.
+- NSIS reconstruído e confirmado `NotSigned`; hash vigente em `docs/AI-CONTINUITY.md`.
+- Sem Playwright, teste visual, instalação ou sessão entre computadores. Nenhum
+  teste físico `ignored` foi acionado. API/banco principais continuam sem atualização;
+  código novo necessita publicação coordenada de API + migration + desktop.
+
+O restante registra rodadas anteriores; a interface padrão não é mais o shell de
+sete áreas. Esse shell permanece nas ferramentas avançadas de compatibilidade.
+
 ## Rodada de usabilidade de 17/11
 
 - Mudanças de produto em `b20b1b2` e `caef4e1`: galeria web independente em Ops [8],

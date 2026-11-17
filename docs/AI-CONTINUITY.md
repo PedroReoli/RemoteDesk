@@ -2,6 +2,40 @@
 
 Atualizado em 17/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
 
+## Jornada simplificada por código — estado mais recente
+
+- Commits: `9453863` (API/migration), `e3553d6` (Rust) e `4966333` (interface).
+  O entrypoint usa `SupportApp.tsx`; `App.tsx` é compatibilidade avançada, não a
+  navegação padrão. Guia vigente: `SUPORTE-SIMPLIFICADO.md`.
+- Padrão: Receber suporte sem conta. Configurações habilita modo prestador e
+  mostra Prestar suporte/Computadores autorizados. Identidade do prestador é
+  preparada no primeiro login; não se rotaciona chave de outro Windows automaticamente.
+- Códigos de uso único/convites recorrentes duram dez minutos. Recorrência só vira
+  autorização durável após aprovação nativa, é ligada a conta/chave e é revogável.
+  Não há acesso desassistido ou restauração de consentimento ao reiniciar.
+- A jornada usa HTTP nativo, resolve a dependência de CORS do Vite sem ampliar a
+  configuração da VPS e mantém credencial de host apenas em Rust. Identidades antigas
+  são preservadas; a identidade autocadastrada usa subpasta própria.
+- Validação sem Playwright e sem abrir app: 91 frontend, 71 API com PostgreSQL
+  isolado (incluindo integrações), nove database, 14 shared, cinco Ops, 103 unitários
+  Rust e 14 adversariais. Os cinco físicos seguiram ignorados. Os adversariais
+  passaram em release porque o binário debug existente estava em uso; não foi fechado.
+- Typecheck/build, lint, bundle sem galeria, capability/CSP, notices, deploy mínimo,
+  versão/linhas, rustfmt/Clippy e diff passaram. Migration aplicada em banco separado;
+  diff entre o banco isolado migrado e o schema Prisma não detectou diferença.
+- Novo NSIS `0.1.1`, gerado sem executar/instalar, `NotSigned`, SHA-256
+  `E7FF8DAC137ADF964535D28119B75346440B8BA9610D834CD8696533513DF471`.
+  Hashes nas rodadas abaixo são históricos e foram substituídos por este candidato.
+- API/banco principais NÃO atualizados nesta rodada. A nova jornada precisa da
+  migration `20261117000000_support_codes` e de deploy autorizado da API. A migration
+  permite empresa nula em hosts novos; não usar rollback destrutivo ou downgrade
+  de API sem revisão. Procedimento em `../packages/api/SUPPORT_CODES.md`.
+- Teste visual, instalação, CI do novo commit e teste físico entre computadores
+  permanecem não executados. Prazos curtos de pedido/credencial/lease do piloto
+  foram preservados; recorrência não produz sessões ilimitadas.
+
+As rodadas abaixo descrevem o estado anterior ao novo fluxo.
+
 ## Rodada de usabilidade em 17/11/2026
 
 - `b20b1b2` separa Design System do aplicativo, inclusive em desenvolvimento.
