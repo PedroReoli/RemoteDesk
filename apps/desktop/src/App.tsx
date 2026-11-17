@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Activity, Cable, CircleDot, ClipboardCheck, KeyRound, Laptop, LayoutDashboard, LockKeyhole, LogOut, MonitorUp, Palette, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react'
+import { Activity, Cable, CircleDot, ClipboardCheck, KeyRound, Laptop, LayoutDashboard, LockKeyhole, LogOut, MonitorUp, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react'
 import { configureApi, getApiUrl, getSessionRequestAudit, listDevices, login, type CatalogDevice, type SessionRequestAuditEvent } from './services/apiClient'
 import { closeRelayIfNative } from './services/relay'
 import { AgentPairing } from './components/AgentPairing'
-import { DesignSystem } from './components/DesignSystem'
 import { HostConsent, HostConsentIndicator, useHostConsentStatus } from './components/HostConsent'
 import { LocalPreview } from './components/LocalPreview'
 import { NativeSessionIndicator } from './components/NativeSessionIndicator'
@@ -18,11 +17,11 @@ import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { cn } from './lib/utils'
 
-type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator' | 'design-system'
+type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'
 
 const APP_VERSION = '0.1.1'
 
-const productPages = [
+const pages = [
   { id: 'catalog', label: 'Dispositivos', description: 'Acesse computadores autorizados', icon: LayoutDashboard },
   { id: 'audit', label: 'Auditoria', description: 'Revise o histórico do pedido', icon: ScrollText },
   { id: 'preview', label: 'Captura local', description: 'Diagnóstico deste computador', icon: MonitorUp },
@@ -31,9 +30,6 @@ const productPages = [
   { id: 'relay', label: 'Relay TLS', description: 'Abra o canal protegido', icon: Activity },
   { id: 'operator', label: 'Identidade do operador', description: 'Gerencie a chave do operador', icon: KeyRound },
 ] as const satisfies ReadonlyArray<{ id: Page; label: string; description: string; icon: typeof Activity }>
-const pages: ReadonlyArray<{ id: Page; label: string; description: string; icon: typeof Activity }> = import.meta.env.DEV
-  ? [...productPages, { id: 'design-system', label: 'Design System', description: 'Inspecione componentes reais', icon: Palette }]
-  : productPages
 
 const pageMetadata = Object.fromEntries(pages.map((item) => [item.id, item])) as Record<Page, (typeof pages)[number]>
 const closeReasonLabels: Record<NonNullable<SessionRequestAuditEvent['reason']>, string> = {
@@ -210,7 +206,6 @@ export default function App() {
         {page === 'host' && <HostConsent entries={consent.entries} onUpdate={consent.setEntries} />}
         {relayMounted && <div hidden={page !== 'relay'}><RelayPanel operatorRequestId={requestId} /></div>}
         {page === 'operator' && <OperatorIdentity />}
-        {page === 'design-system' && <DesignSystem />}
       </main>
     </div>
   </div>

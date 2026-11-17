@@ -73,6 +73,8 @@ it('logs in, creates a session request, prepares relay, opens audit, clears acce
   try {
     await act(async () => root.render(<App />))
     expect(container.textContent).not.toContain('849 201 394')
+    expect(container.querySelector('nav')?.textContent).not.toContain('Design System')
+    expect(container.querySelector('#design-system-title')).toBeNull()
     await fill('#api-email', 'operator@example.test')
     await fill('#api-password', 'password-test-only')
     await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
