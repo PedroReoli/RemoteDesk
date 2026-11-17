@@ -16,6 +16,7 @@
   },
   "scripts": {
     "ops": "node scripts/ops.js",
+    "ops:vps": "node scripts/ops/vps-ops.js",
     "dev:desktop": "pnpm --filter @remotedesk/desktop dev",
     "dev:api": "pnpm --filter @remotedesk/api dev",
     "build:desktop": "pnpm --filter @remotedesk/desktop build",
