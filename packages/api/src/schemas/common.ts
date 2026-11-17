@@ -2,7 +2,7 @@ export const deviceSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
-    clientCompanyId: { type: 'string' },
+    clientCompanyId: { type: 'string', nullable: true },
     hostname: { type: 'string' },
     osName: { type: 'string' },
     osVersion: { type: 'string' },

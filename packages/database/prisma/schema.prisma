@@ -99,6 +99,7 @@ model User {
   sessionRequests SessionRequest[]
   operatorIdentity OperatorIdentity?
   operatorPasswordLimit OperatorPasswordLimit?
+  supportCodes SupportCode[]
   @@index([role, isActive])
   @@map("users")
 }
@@ -122,8 +123,9 @@ model ClientCompany {
 
 model Device {
   id              String         @id
-  clientCompanyId String
-  clientCompany   ClientCompany  @relation(fields: [clientCompanyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  clientCompanyId String?
+  clientCompany   ClientCompany? @relation(fields: [clientCompanyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  selfManaged     Boolean        @default(false)
   hostname        String
   osName          String
   osVersion       String
@@ -142,6 +144,7 @@ model Device {
   agentIdentity   AgentIdentity?
   agentPairings   AgentPairing[]
   sessionRequests SessionRequest[]
+  supportCodes    SupportCode[]
   @@index([clientCompanyId])
   @@index([isOnline, lastSeenAt])
   @@map("devices")
@@ -246,9 +249,33 @@ model SessionRequest {
   expiresAt   DateTime @db.Timestamptz(6)
   decidedAt   DateTime? @db.Timestamptz(6)
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  supportCodeId String?
+  supportCode SupportCode? @relation(fields: [supportCodeId], references: [id], onDelete: Restrict)
+  @@index([supportCodeId])
   @@index([deviceId, status, expiresAt])
   @@index([operatorId, createdAt])
   @@map("session_requests")
+}
+
+// A code only permits requesting consent. Recurring invitations bind to one account.
+model SupportCode {
+  id          String   @id @default(uuid())
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  tokenHash   String   @unique
+  mode        String
+  scope       String
+  expiresAt   DateTime? @db.Timestamptz(6)
+  consumedAt  DateTime? @db.Timestamptz(6)
+  operatorId  String?
+  operator    User? @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  operatorKey String?
+  revokedAt   DateTime? @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  requests    SessionRequest[]
+  @@index([deviceId, revokedAt])
+  @@index([operatorId, revokedAt])
+  @@map("support_codes")
 }
 
 model AccessSession {

@@ -4,6 +4,7 @@ import { prisma as defaultPrisma, type PrismaClient } from '@remotedesk/database
 import { requireRole } from '../plugins/auth.js'
 import { isAgentValid, readAgentClaims } from '../plugins/agent-identity.js'
 import { errorSchema } from '../schemas/common.js'
+import { sessionAccess } from '../services/support-access.js'
 
 const id = { type: 'string', minLength: 1, maxLength: 128 } as const
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -174,7 +175,8 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
         if (startComplete) return { kind: 'ok' as const, replayed: true, resolution: 'STARTED' as const }
         if (entry.status !== 'APPROVED' || entry.expiresAt <= new Date() || body.controlEnabled !== (entry.scope === 'CONTROL')) return { kind: 'forbidden' as const }
         const [operator, grant] = await Promise.all([tx.user.findUnique({ where: { id: entry.operatorId } }), tx.deviceGrant.findUnique({ where: { deviceId_userId_scope: { deviceId: entry.deviceId, userId: entry.operatorId, scope: entry.scope } } })])
-        if (!operator?.isActive || operator.deletedAt || !grant || grant.revokedAt) return { kind: 'forbidden' as const }
+        const access = entry.supportCodeId ? await sessionAccess(tx, entry) : Boolean(grant && !grant.revokedAt)
+        if (!operator?.isActive || operator.deletedAt || !access) return { kind: 'forbidden' as const }
         for (const action of startActions) await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action, target: claims.sub, payload: { requestId, sessionId: body.sessionId, displayId: body.displayId, controlEnabled: body.controlEnabled }, ip: request.ip, correlationId: request.id } })
         return { kind: 'ok' as const, replayed: false, resolution: 'STARTED' as const }
       }
@@ -213,12 +215,17 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
       await tx.$queryRaw`SELECT "deviceId" FROM device_grants WHERE "deviceId" = ${entry.deviceId} AND "userId" = ${entry.operatorId} AND scope = ${entry.scope} FOR UPDATE`
       if (decision !== 'REVOKE') {
         const [operator, grant] = await Promise.all([tx.user.findUnique({ where: { id: entry.operatorId } }), tx.deviceGrant.findUnique({ where: { deviceId_userId_scope: { deviceId: entry.deviceId, userId: entry.operatorId, scope: entry.scope } } })])
-        if (!operator?.isActive || operator.deletedAt || (operator.role !== 'OPERATOR' && operator.role !== 'ADMIN') || !grant || grant.revokedAt) return { kind: 'forbidden' as const }
+        const access = entry.supportCodeId ? await sessionAccess(tx, entry) : Boolean(grant && !grant.revokedAt)
+        if (!operator?.isActive || operator.deletedAt || (operator.role !== 'OPERATOR' && operator.role !== 'ADMIN') || !access) return { kind: 'forbidden' as const }
       }
       const status = decision === 'APPROVE' ? 'APPROVED' : decision === 'DENY' ? 'DENIED' : 'REVOKED'
       const from = decision === 'REVOKE' ? ['PENDING', 'APPROVED'] : ['PENDING']
       const changed = await tx.sessionRequest.updateMany({ where: { id: requestId, deviceId: claims.sub, status: { in: from }, expiresAt: { gt: new Date() } }, data: { status, decidedAt: new Date() } })
       if (changed.count !== 1) return { kind: 'conflict' as const }
+      if (decision === 'APPROVE' && entry.supportCodeId) {
+        // Only the native host decision turns an invitation into a recurring authorization.
+        await tx.supportCode.updateMany({ where: { id: entry.supportCodeId, mode: 'RECURRING', revokedAt: null, operatorId: entry.operatorId }, data: { expiresAt: null } })
+      }
       await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: `session_request:${status.toLowerCase()}`, target: claims.sub, payload: { requestId, operatorId: entry.operatorId, scope: entry.scope }, ip: request.ip, correlationId: request.id } })
       return { kind: 'ok' as const, entry: { ...entry, status } }
     })

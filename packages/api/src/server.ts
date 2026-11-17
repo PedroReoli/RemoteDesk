@@ -16,6 +16,7 @@ import { agentAuthRoutes } from './routes/agent-auth.js'
 import { sessionAuthorizationRoutes } from './routes/session-authorization.js'
 import { sessionRequestRoutes } from './routes/session-requests.js'
 import { operatorIdentityRoutes } from './routes/operator-identity.js'
+import { supportRoutes } from './routes/support.js'
 import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
@@ -144,6 +145,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   server.register(deviceRoutes, { prisma, prefix: '/api/v1/devices' })
   server.register(loginRoutes, { prisma, prefix: '/api/v1/auth' })
+  server.register(supportRoutes, { prisma, prefix: '/api/v1/support' })
   server.register(operatorIdentityRoutes, { prisma, prefix: '/api/v1/operator-identity' })
   server.register(deviceGrantRoutes, { prisma, prefix: '/api/v1/device-access' })
   server.register(agentPairingRoutes, { prisma, prefix: '/api/v1/agent-pairing' })

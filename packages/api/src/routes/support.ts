@@ -1,0 +1,219 @@
+import { randomUUID } from 'node:crypto'
+import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify'
+import { prisma as defaultPrisma, type PrismaClient, type Prisma, type SupportCode } from '@remotedesk/database'
+import { readAgentClaims, isAgentValid } from '../plugins/agent-identity.js'
+import { requireRole } from '../plugins/auth.js'
+import { digest, hostDeviceId, parseSupportCode, verifyHostProof, sessionAccess } from '../services/support-access.js'
+import { errorSchema } from '../schemas/common.js'
+
+const id = { type: 'string', minLength: 1, maxLength: 128 } as const
+const errors = { 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 409: errorSchema, 429: errorSchema, 503: errorSchema }
+const record = { type: 'object', additionalProperties: true } as const
+const scopeSchema = { type: 'string', enum: ['VIEW', 'CONTROL'] } as const
+const idParams = { type: 'object', required: ['id'], properties: { id } } as const
+const actor = (request: FastifyRequest) => (request.user as { sub?: string } | undefined)?.sub
+const denied = (reply: FastifyReply) => reply.code(403).send({ error: 'Support authorization unavailable', code: 'SUPPORT_UNAVAILABLE' })
+const codeView = (code: SupportCode, name?: string) => ({ id: code.id, deviceId: code.deviceId, mode: code.mode, scope: code.scope,
+  expiresAt: code.expiresAt?.toISOString() ?? null, consumedAt: code.consumedAt?.toISOString() ?? null,
+  revokedAt: code.revokedAt?.toISOString() ?? null, operatorId: code.operatorId, operatorName: name ?? null })
+
+async function revokeRequests(tx: Prisma.TransactionClient, codeId: string, actor: string) {
+  const requests = await tx.sessionRequest.findMany({ where: { supportCodeId: codeId, status: { in: ['PENDING', 'APPROVED'] } } })
+  await tx.sessionRequest.updateMany({ where: { supportCodeId: codeId, status: { in: ['PENDING', 'APPROVED'] } }, data: { status: 'REVOKED', decidedAt: new Date() } })
+  for (const entry of requests) await tx.aiAction.create({ data: { actor, action: 'session_request:revoked', target: entry.deviceId,
+    payload: { requestId: entry.id, scope: entry.scope, supportCodeId: codeId } } })
+}
+
+async function newRequest(tx: Prisma.TransactionClient, code: SupportCode, operatorId: string) {
+  const entry = await tx.sessionRequest.create({ data: { id: randomUUID(), deviceId: code.deviceId, operatorId, scope: code.scope,
+    supportCodeId: code.id, expiresAt: new Date(Math.min(Date.now() + 120_000, code.expiresAt?.getTime() ?? Infinity)) } })
+  await tx.aiAction.create({ data: { actor: operatorId, action: 'session_request:create', target: code.deviceId,
+    payload: { requestId: entry.id, scope: entry.scope, supportCodeId: code.id } } })
+  return entry
+}
+
+export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = async (app, opts) => {
+  const db = opts.prisma ?? defaultPrisma
+  const user = [requireRole('OPERATOR', db), async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!actor(request)) return denied(reply)
+  }]
+  const host = async (request: FastifyRequest, reply: FastifyReply) => {
+    const claims = await readAgentClaims(request)
+    if (!claims || !(await db.$transaction(tx => isAgentValid(tx, claims)))) return reply.code(401).send({ error: 'Host identity required', code: 'INVALID_AGENT' })
+  }
+  // Bounded per-process limit in addition to the server-wide limit; secrets never form keys.
+  const attempts = new Map<string, { count: number; until: number }>()
+  const limit = (key: string, max: number) => {
+    const now = Date.now()
+    for (const [id, value] of attempts) if (value.until <= now) attempts.delete(id)
+    if (attempts.size >= 10000 && !attempts.has(key)) return false
+    const value = attempts.get(key) ?? { count: 0, until: now + 60_000 }
+    attempts.set(key, value); return ++value.count <= max
+  }
+
+  app.get('/me', { preHandler: user, schema: { operationId: 'supportOperatorProfile', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+    const account = await db.user.findUniqueOrThrow({ where: { id: actor(request)! }, select: { id: true, name: true } })
+    const identity = await db.operatorIdentity.findUnique({ where: { userId: account.id } })
+    return reply.send({ userId: account.id, name: account.name, publicKey: identity && !identity.revokedAt ? identity.publicKey : null,
+      version: identity?.version ?? 0 })
+  })
+
+  app.post('/enroll', { schema: { operationId: 'enrollSupportHost', tags: ['support'],
+    description: 'Passwordless host enrollment with fresh proof of possession. Never restores a revoked identity or authorizes media.',
+    body: { type: 'object', additionalProperties: false, required: ['publicKey', 'signature', 'timestamp', 'nonce', 'hostname'], properties: {
+      publicKey: { type: 'string', minLength: 59, maxLength: 59 }, signature: { type: 'string', minLength: 86, maxLength: 86 },
+      timestamp: { type: 'integer', minimum: 0 }, nonce: { type: 'string', minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]+$' },
+      hostname: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[^\\u0000-\\u001f\\u007f]+$' },
+    } }, response: { 200: record, ...errors } } }, async (request, reply) => {
+    if (!limit(`enroll:${request.ip}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
+    const b = request.body as { publicKey: string; signature: string; timestamp: number; nonce: string; hostname: string }
+    if (!Number.isSafeInteger(b.timestamp) || Math.abs(Date.now() - b.timestamp) > 30000 ||
+      Buffer.from(b.nonce, 'base64url').toString('base64url') !== b.nonce ||
+      !verifyHostProof(b.publicKey, b.signature, ['remotedesk-host:v1', b.publicKey, b.timestamp, b.nonce, b.hostname])) return denied(reply)
+    const deviceId = hostDeviceId(b.publicKey)
+    const ok = await db.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BigInt.asIntN(64, BigInt(`0x${digest('support-enrollment:v1').slice(0, 16)}`))}::bigint)`
+      const existing = await tx.device.findUnique({ where: { id: deviceId } })
+      if (existing) {
+        const identity = await tx.agentIdentity.findUnique({ where: { deviceId } })
+        if (existing.deletedAt || !existing.selfManaged || !identity || identity.revokedAt || identity.publicKey !== b.publicKey) return false
+        await tx.agentIdentity.update({ where: { deviceId }, data: { expiresAt: new Date(Date.now() + 30 * 86400000) } })
+        return true
+      }
+      // Public registration is deliberately bounded; operators cannot gain access by registration.
+      if (await tx.device.count({ where: { selfManaged: true } }) >= 10000) return false
+      await tx.device.create({ data: { id: deviceId, selfManaged: true, hostname: b.hostname, osName: 'Windows', osVersion: 'Windows', publicKeyEd25519: b.publicKey } })
+      await tx.agentIdentity.create({ data: { deviceId, publicKey: b.publicKey, expiresAt: new Date(Date.now() + 30 * 86400000) } })
+      await tx.aiAction.create({ data: { actor: `agent:${deviceId}`, action: 'support:enroll', target: deviceId } })
+      return true
+    })
+    return ok ? reply.send({ deviceId, publicKey: b.publicKey }) : denied(reply)
+  })
+
+  app.post('/host/codes', { preHandler: host, schema: { operationId: 'createSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
+    body: { type: 'object', additionalProperties: false, required: ['code', 'mode', 'scope', 'acknowledged'], properties: {
+      code: { type: 'string', minLength: 86, maxLength: 86 }, mode: { type: 'string', enum: ['ONCE', 'RECURRING'] }, scope: scopeSchema, acknowledged: { type: 'boolean' },
+    } }, response: { 201: record, ...errors } } }, async (request, reply) => {
+    const claims = await readAgentClaims(request); if (!claims) return denied(reply)
+    const b = request.body as { code: string; mode: 'ONCE' | 'RECURRING'; scope: 'VIEW' | 'CONTROL'; acknowledged: boolean }
+    const parsed = parseSupportCode(b.code)
+    if (!parsed || (b.mode === 'RECURRING' && !b.acknowledged)) return denied(reply)
+    const entry = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${claims.sub} FOR UPDATE`
+      if (!(await isAgentValid(tx, claims))) return null
+      const identity = await tx.agentIdentity.findUnique({ where: { deviceId: claims.sub } })
+      if (identity?.publicKey !== parsed.publicKey) return null
+      if (await tx.supportCode.count({ where: { deviceId: claims.sub, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }) >= 20) return null
+      const code = await tx.supportCode.create({ data: { deviceId: claims.sub, tokenHash: parsed.hash, mode: b.mode, scope: b.scope,
+        // Both invitations expire. A recurring authorization becomes durable only once bound.
+        expiresAt: new Date(Date.now() + 600000) } })
+      await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: 'support:code_created', target: claims.sub, payload: { codeId: code.id, mode: code.mode, scope: code.scope } } })
+      return code
+    })
+    return entry ? reply.code(201).send(codeView(entry)) : denied(reply)
+  })
+
+  app.get('/host', { preHandler: host, schema: { operationId: 'getHostSupport', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+    const claims = await readAgentClaims(request); if (!claims) return denied(reply)
+    const [codes, events] = await Promise.all([
+      db.supportCode.findMany({ where: { deviceId: claims.sub }, include: { operator: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      db.aiAction.findMany({ where: { target: claims.sub, OR: [{ action: { startsWith: 'support:' } }, { action: { startsWith: 'session_request:' } }, { action: { startsWith: 'native:' } }] }, select: { id: true, action: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    ])
+    return reply.send({ deviceId: claims.sub, codes: codes.map(c => codeView(c, c.operator?.name)), events })
+  })
+
+  app.post('/host/codes/:id/revoke', { preHandler: host, schema: { operationId: 'revokeSupportCode', tags: ['support'], params: idParams,
+    security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+    const claims = await readAgentClaims(request); if (!claims) return denied(reply)
+    const { id: codeId } = request.params as { id: string }
+    const ok = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${claims.sub} FOR UPDATE`
+      if (!(await isAgentValid(tx, claims))) return false
+      const code = await tx.supportCode.findFirst({ where: { id: codeId, deviceId: claims.sub } }); if (!code) return false
+      await tx.supportCode.update({ where: { id: codeId }, data: { revokedAt: code.revokedAt ?? new Date() } })
+      await revokeRequests(tx, codeId, `agent:${claims.sub}`)
+      await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: 'support:revoked', target: claims.sub, payload: { codeId } } })
+      return true
+    })
+    return ok ? reply.send({ status: 'revoked' }) : denied(reply)
+  })
+
+  app.post('/redeem', { preHandler: user, schema: { operationId: 'redeemSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
+    body: { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', minLength: 86, maxLength: 86 } } }, response: { 201: record, ...errors } } }, async (request, reply) => {
+    const operatorId = actor(request)!; const parsed = parseSupportCode((request.body as { code: string }).code)
+    if (!limit(`redeem:${operatorId}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
+    if (!parsed) return denied(reply)
+    const first = await db.supportCode.findUnique({ where: { tokenHash: parsed.hash } }); if (!first) return denied(reply)
+    const result = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${operatorId} FOR UPDATE`
+      const code = await tx.supportCode.findUnique({ where: { id: first.id } })
+      const [device, identity, operator, operatorKey] = await Promise.all([
+        tx.device.findUnique({ where: { id: first.deviceId } }), tx.agentIdentity.findUnique({ where: { deviceId: first.deviceId } }),
+        tx.user.findUnique({ where: { id: operatorId } }), tx.operatorIdentity.findUnique({ where: { userId: operatorId } }),
+      ])
+      if (!code || code.revokedAt || code.consumedAt || !code.expiresAt || code.expiresAt <= new Date() || !device || device.deletedAt ||
+        !identity || identity.revokedAt || identity.expiresAt <= new Date() || identity.publicKey !== parsed.publicKey ||
+        !operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role) || !operatorKey || operatorKey.revokedAt) return null
+      const bound = await tx.supportCode.update({ where: { id: code.id }, data: { consumedAt: new Date(), operatorId, operatorKey: operatorKey.publicKey } })
+      const entry = await newRequest(tx, bound, operatorId)
+      await tx.aiAction.create({ data: { actor: operatorId, action: 'support:redeemed', target: code.deviceId, payload: { codeId: code.id, requestId: entry.id } } })
+      return { request: entry, hostPublicKey: parsed.publicKey, hostname: device.hostname, mode: code.mode }
+    })
+    return result ? reply.code(201).send(result) : denied(reply)
+  })
+
+  app.get('/connections', { preHandler: user, schema: { operationId: 'listTrustedSupportConnections', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: { type: 'array', items: record }, ...errors } } }, async (request, reply) => {
+    const codes = await db.supportCode.findMany({ where: { operatorId: actor(request)!, mode: 'RECURRING', consumedAt: { not: null }, expiresAt: null, revokedAt: null }, include: { device: { select: { hostname: true } } }, take: 100, orderBy: { createdAt: 'desc' } })
+    return reply.send(codes.map(c => ({ ...codeView(c), hostname: c.device.hostname })))
+  })
+
+  app.post('/connections/:id/request', { preHandler: user, schema: { operationId: 'requestTrustedSupport', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 201: record, ...errors } } }, async (request, reply) => {
+    const { id: codeId } = request.params as { id: string }; const operatorId = actor(request)!
+    const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply)
+    const result = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${operatorId} FOR UPDATE`
+      const code = await tx.supportCode.findUnique({ where: { id: codeId } })
+      const [identity, device, operator] = await Promise.all([tx.agentIdentity.findUnique({ where: { deviceId: first.deviceId } }), tx.device.findUnique({ where: { id: first.deviceId } }), tx.user.findUnique({ where: { id: operatorId } })])
+      if (!code || code.mode !== 'RECURRING' || code.expiresAt || !operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role) ||
+        !device || device.deletedAt || !identity || identity.revokedAt || identity.expiresAt <= new Date() ||
+        !(await sessionAccess(tx, { deviceId: code.deviceId, operatorId, scope: code.scope, supportCodeId: code.id }))) return null
+      if (await tx.sessionRequest.count({ where: { deviceId: code.deviceId, operatorId, status: { in: ['PENDING', 'APPROVED'] }, expiresAt: { gt: new Date() } } })) return null
+      return { request: await newRequest(tx, code, operatorId), hostPublicKey: identity.publicKey, hostname: device.hostname, mode: code.mode }
+    })
+    return result ? reply.code(201).send(result) : denied(reply)
+  })
+
+  app.post('/connections/:id/revoke', { preHandler: user, schema: { operationId: 'revokeOwnSupportConnection', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+    const { id: codeId } = request.params as { id: string }; const operatorId = actor(request)!
+    const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply)
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
+      const changed = await tx.supportCode.updateMany({ where: { id: codeId, operatorId }, data: { revokedAt: new Date() } })
+      if (changed.count !== 1) throw new Error('Support binding changed')
+      await revokeRequests(tx, codeId, operatorId)
+      await tx.aiAction.create({ data: { actor: operatorId, action: 'support:revoked', target: first.deviceId, payload: { codeId } } })
+    })
+    return reply.send({ status: 'revoked' })
+  })
+
+  for (const role of ['host', 'mine'] as const) app.get(`/${role}/requests/:id/peer`, {
+    preHandler: role === 'host' ? host : user,
+    schema: { operationId: `supportPeer${role}`, tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: record, ...errors } },
+  }, async (request, reply) => {
+    const { id: requestId } = request.params as { id: string }
+    const owner = role === 'host' ? (await readAgentClaims(request))?.sub : actor(request)
+    const entry = await db.sessionRequest.findFirst({ where: { id: requestId, ...(role === 'host' ? { deviceId: owner } : { operatorId: owner }) } })
+    if (!owner || !entry || !['PENDING', 'APPROVED'].includes(entry.status) || entry.expiresAt <= new Date() ||
+      !(await db.$transaction(tx => sessionAccess(tx, entry)))) return denied(reply)
+    const [operator, hostIdentity, operatorIdentity] = await Promise.all([
+      db.user.findUnique({ where: { id: entry.operatorId }, select: { name: true, isActive: true, deletedAt: true } }),
+      db.agentIdentity.findUnique({ where: { deviceId: entry.deviceId } }), db.operatorIdentity.findUnique({ where: { userId: entry.operatorId } }),
+    ])
+    if (!operator?.isActive || operator.deletedAt || !hostIdentity || hostIdentity.revokedAt || hostIdentity.expiresAt <= new Date() || !operatorIdentity || operatorIdentity.revokedAt) return denied(reply)
+    const code = entry.supportCodeId ? await db.supportCode.findUnique({ where: { id: entry.supportCodeId } }) : null
+    return reply.send({ publicKey: role === 'host' ? operatorIdentity.publicKey : hostIdentity.publicKey, operatorName: operator.name, requestId,
+      recurringPending: code?.mode === 'RECURRING' && code.expiresAt !== null })
+  })
+}
