@@ -41,8 +41,18 @@ services:
       PORT: 3001
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SIGNALING_RELAY_ENABLED: ${SIGNALING_RELAY_ENABLED:-false}
+      SIGNALING_LISTEN_HOST: 0.0.0.0
+      SIGNALING_PORT: 3002
+      SIGNALING_TLS_CERT_PATH: /run/remotedesk/tls/certificate.pem
+      SIGNALING_TLS_KEY_PATH: /run/remotedesk/tls/private-key.pem
+    volumes:
+      - type: bind
+        source: ${SIGNALING_TLS_DIRECTORY:?Defina o diretório TLS externo ao Git}
+        target: /run/remotedesk/tls
+        read_only: true
     ports:
       - "127.0.0.1:3001:3001"
+      - "${SIGNALING_BIND_ADDRESS:?Defina o IPv4 protegido do relay}:${SIGNALING_PORT:-3002}:3002"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.remotedesk.rule=Host(`desk.reolicodeapi.com`)"
