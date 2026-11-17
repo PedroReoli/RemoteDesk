@@ -28,12 +28,17 @@ npm run ops
 ```
 
 ### Opções do Menu `pnpm ops`:
-* `[1] DEV FRONTEND`: Inicia somente o frontend Vite do desktop; não inicia API nem aplicativo Tauri.
+* `[1] APP DESKTOP (TAURI)`: Inicia o frontend Vite e abre o aplicativo desktop Tauri em desenvolvimento. Requer Rust e as ferramentas de build do Windows; a primeira compilação pode demorar. A API é configurada na aplicação.
 * `[2] BUILDS DO PROJETO`: Gera o instalador NSIS, assets frontend ou compila a API.
 * `[3] BANCO & BACKUPS`: Dispara backup seguro compactado fora da árvore git.
 * `[4] TESTES TYPESCRIPT`: Executa as suítes pnpm; os testes Rust continuam explícitos no workflow Windows e no comando `cargo test` do desktop.
 * `[5] DIAGNÓSTICOS`: Valida tipagem, ESLint, limite de linhas e o preflight do piloto.
 * `[6] PREFLIGHT DO PILOTO`: Confere ferramentas, configuração, Compose e artefato sem iniciar serviços ou alterar arquivos.
+
+Para abrir diretamente o aplicativo com o frontend, use `pnpm dev:app`.
+Para trabalhar somente no frontend pelo navegador, use `pnpm dev:desktop`.
+O Tauri inicia o Vite automaticamente pelo `beforeDevCommand`; não é necessário
+iniciar os dois separadamente.
 
 Deploy e limpeza destrutiva não fazem parte do menu. Siga os procedimentos
 revisados do ambiente e obtenha autorização específica antes dessas operações.

@@ -98,7 +98,7 @@ async function main() {
   const isDryRun = process.argv.includes('--dry-run')
   renderOpsBanner()
 
-  console.log(`  ${c.bold}${c.cyan}[1]${c.reset}  ${c.white}DEV FRONTEND${c.reset}         ${c.dim}→${c.reset} Subir o frontend desktop ${c.green}${c.bold}[PADRÃO SEGURO / ENTER]${c.reset}`)
+  console.log(`  ${c.bold}${c.cyan}[1]${c.reset}  ${c.white}APP DESKTOP (TAURI)${c.reset}  ${c.dim}→${c.reset} Abrir aplicativo + frontend Vite ${c.green}${c.bold}[PADRÃO / ENTER]${c.reset}`)
   console.log(`  ${c.bold}${c.magenta}[2]${c.reset}  ${c.white}BUILDS DO PROJETO${c.reset}    ${c.dim}→${c.reset} Compilar App Desktop ou API`)
   console.log(`  ${c.bold}${c.yellow}[3]${c.reset}  ${c.white}BANCO & BACKUPS${c.reset}      ${c.dim}→${c.reset} Backups seguros e migrations`)
   console.log(`  ${c.bold}${c.blue}[4]${c.reset}  ${c.white}TESTES TYPESCRIPT${c.reset}     ${c.dim}→${c.reset} Executar as suítes dos workspaces pnpm`)
@@ -106,7 +106,7 @@ async function main() {
   console.log(`  ${c.bold}${c.yellow}[6]${c.reset}  ${c.white}PREFLIGHT DO PILOTO${c.reset}   ${c.dim}→${c.reset} Verificação somente leitura; não inicia serviços`)
   console.log(`  ${c.bold}${c.brightCyan}[7]${c.reset}  ${c.white}API & VPS HOSTINGER${c.reset}   ${c.dim}→${c.reset} Deploy, migrations, backups e status na VPS`)
   console.log('')
-  console.log(`  ${c.dim}[Enter] Seleciona [1] Dev Frontend (Seguro)${c.reset}`)
+  console.log(`  ${c.dim}[Enter] Seleciona [1] App Desktop (Tauri + Vite)${c.reset}`)
   console.log(`  ${c.dim}[0]     Sair${c.reset}`)
   console.log(`  ${c.dim}────────────────────────────────────────────────────────────${c.reset}`)
   console.log('')
@@ -126,7 +126,7 @@ async function main() {
 
   switch (choice) {
     case '1':
-      runCommand('pnpm dev:desktop', 'Iniciar frontend desktop')
+      runCommand('pnpm dev:app', 'Iniciar aplicativo Tauri + frontend Vite')
       break
     case '2':
       await handleBuildSubmenu()
