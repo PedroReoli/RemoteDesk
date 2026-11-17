@@ -196,7 +196,7 @@ fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
-async fn start(
+pub(crate) async fn start(
     app: tauri::AppHandle,
     state: &RelayState,
     api_url: String,
@@ -290,12 +290,7 @@ async fn start(
         bound_operator_key = Some(crate::agent_identity::public_key(&key)?);
         key
     } else {
-        let root = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| "Armazenamento indisponível.")?
-            .join("agent-identity");
-        crate::agent_identity::load_key(&root, &base, false)?
+        crate::support_host::host_key(&app, &base, &request.device_id)?
     };
     crate::mutual_pin::confirm(
         &base,

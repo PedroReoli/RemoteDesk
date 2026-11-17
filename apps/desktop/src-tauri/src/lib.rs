@@ -29,6 +29,8 @@ mod session_frames;
 #[allow(dead_code)]
 mod session_input;
 mod session_pipeline;
+mod support_host;
+mod support_operator;
 
 use ipc::commands;
 use tauri::Manager;
@@ -73,6 +75,13 @@ pub fn run() {
             commands::get_system_status,
             commands::list_monitors,
             commands::stop_capture,
+            support_host::prepare_support_host,
+            support_host::restore_support_host,
+            support_host::support_host_call,
+            support_host::connect_support_host,
+            support_operator::support_operator_login,
+            support_operator::support_operator_call,
+            support_operator::connect_support_operator,
             agent_pairing::accept_agent_invitation,
             agent_pairing::prepare_agent_identity,
             agent_pairing::authenticate_agent,

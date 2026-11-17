@@ -24,7 +24,7 @@ struct AgentToken {
 }
 #[derive(Default)]
 pub struct PairingState {
-    gate: Mutex<()>,
+    pub(crate) gate: Mutex<()>,
     token: Arc<Mutex<Option<AgentToken>>>,
 }
 
@@ -183,14 +183,14 @@ pub(crate) async fn response_limited<T: serde::de::DeserializeOwned>(
     }
     serde_json::from_slice(&data).map_err(|_| "Resposta da API incompatível com o contrato.".into())
 }
-fn directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|p| p.join("agent-identity"))
         .map_err(|_| "Armazenamento local indisponível.".into())
 }
 
-async fn authenticate(
+pub(crate) async fn authenticate(
     state: &PairingState,
     root: &std::path::Path,
     base: &str,
