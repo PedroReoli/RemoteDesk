@@ -18,6 +18,7 @@
     "ops": "node scripts/ops.js",
     "ops:vps": "node scripts/ops/vps-ops.js",
     "dev:desktop": "pnpm --filter @remotedesk/desktop dev",
+    "dev:app": "pnpm --filter @remotedesk/desktop tauri dev -- --locked",
     "dev:api": "pnpm --filter @remotedesk/api dev",
     "build:desktop": "pnpm --filter @remotedesk/desktop build",
     "build:api": "pnpm --filter @remotedesk/api build",
