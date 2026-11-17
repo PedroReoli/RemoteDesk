@@ -44,6 +44,7 @@ revisados do ambiente e obtenha autorização específica antes dessas operaçõ
 
 * Limite de código: nenhum arquivo de código ultrapassa **750 linhas** (`pnpm check:lines`).
 * Isolamento de segredos: chaves, `.env` e backups são estritamente mantidos fora do controle de versão (ver `docs/02-PADROES-ARQUITETURA.md` e `.gitignore`).
+* Deploy e Operações na VPS: Gerenciamento da API em produção via `pnpm ops:vps` (ver [docs/DEPLOY-VPS-HOSTINGER.md](./docs/DEPLOY-VPS-HOSTINGER.md)).
 
 
 ## Banco e inicializacao local

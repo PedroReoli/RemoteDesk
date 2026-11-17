@@ -1,0 +1,101 @@
+name: remotedesk
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: remotedesk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-remotedesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente}
+      POSTGRES_DB: ${POSTGRES_DB:-remotedesk}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    build:
+      context: .
+      dockerfile: packages/api/Dockerfile
+      target: runtime
+    container_name: remotedesk-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOME: /tmp
+      DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no ambiente}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://tauri.localhost}
+      API_HOST: 0.0.0.0
+      PORT: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SIGNALING_RELAY_ENABLED: ${SIGNALING_RELAY_ENABLED:-false}
+    ports:
+      - "127.0.0.1:3001:3001"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.remotedesk.rule=Host(`desk.reolicodeapi.com`)"
+      - "traefik.http.routers.remotedesk.entrypoints=websecure"
+      - "traefik.http.routers.remotedesk.tls.certresolver=letsencrypt"
+      - "traefik.http.services.remotedesk.loadbalancer.server.port=3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    networks:
+      - internal-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    profiles: ["maintenance"]
+    build:
+      context: .
+      dockerfile: packages/api/Dockerfile
+      target: migrate
+    container_name: remotedesk-migrate
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      HOME: /tmp
+      DATABASE_URL: postgresql://${POSTGRES_USER:-remotedesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-remotedesk}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal-net
+
+networks:
+  internal-net:
+    internal: false
+
+volumes:
+  postgres_data:

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import { c } from './cli/colors.js'
 import { renderOpsBanner } from './cli/banner.js'
 import { runCommand as executeCommand } from './cli/run-command.js'
+import { handleVpsSubmenu } from './ops/vps-ops.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -103,6 +104,7 @@ async function main() {
   console.log(`  ${c.bold}${c.blue}[4]${c.reset}  ${c.white}TESTES TYPESCRIPT${c.reset}     ${c.dim}→${c.reset} Executar as suítes dos workspaces pnpm`)
   console.log(`  ${c.bold}${c.gray}[5]${c.reset}  ${c.white}DIAGNÓSTICOS & SAÚDE${c.reset} ${c.dim}→${c.reset} Tipos, linhas e preflight`)
   console.log(`  ${c.bold}${c.yellow}[6]${c.reset}  ${c.white}PREFLIGHT DO PILOTO${c.reset}   ${c.dim}→${c.reset} Verificação somente leitura; não inicia serviços`)
+  console.log(`  ${c.bold}${c.brightCyan}[7]${c.reset}  ${c.white}API & VPS HOSTINGER${c.reset}   ${c.dim}→${c.reset} Deploy, migrations, backups e status na VPS`)
   console.log('')
   console.log(`  ${c.dim}[Enter] Seleciona [1] Dev Frontend (Seguro)${c.reset}`)
   console.log(`  ${c.dim}[0]     Sair${c.reset}`)
@@ -140,6 +142,9 @@ async function main() {
       break
     case '6':
       runCommand('node scripts/ops/pilot-preflight.js', 'Preflight do piloto')
+      break
+    case '7':
+      await handleVpsSubmenu()
       break
     default:
       console.log(`\n  ${c.red}✖ Opção inválida.${c.reset}\n`)
