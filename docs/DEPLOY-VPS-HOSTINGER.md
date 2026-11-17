@@ -48,3 +48,35 @@ pnpm ops:vps
 * **Isolamento:** A API executa com usuário `node` sem privilégios (`cap_drop: ALL`, `no-new-privileges: true`).
 * **Root Read-Only:** O container da API tem sistema de arquivos raiz somente leitura, com `/tmp` em tmpfs limitado a 64 MB.
 * **Acesso SSH:** Autenticação exclusiva por chave ED25519 (`~/.ssh/id_ed25519_hostinger`).
+
+## Relay do piloto — verificação em 17/11/2026
+
+O relay foi habilitado no container existente, com bind no IPv4 específico da VPS
+e porta TCP 3002. A API HTTPS continua em 443. A allowlist na chain
+`REMOTEDESK-RELAY`, chamada por `DOCKER-USER`, permite inicialmente somente o IPv4
+da conexão de administração usada na configuração; demais origens são descartadas.
+O serviço `remotedesk-relay-firewall.service` reaplica as regras após o Docker iniciar.
+Para acrescentar uma rede autorizada, atualize o script root-only
+`/usr/local/sbin/remotedesk-relay-firewall` e reaplique o serviço. Não libere a porta
+globalmente. O diagnóstico em `tools/piloto` coleta os dados para essa liberação.
+
+O certificado de `desk.reolicodeapi.com` é extraído do armazenamento ACME do
+Traefik por `scripts/ops/sync-relay-tls.py`, instalado como
+`/usr/local/sbin/remotedesk-sync-relay-tls`. Certificado e chave ficam fora do Git,
+em `/opt/services/remotedesk/tls`, com diretório 0750 e arquivos 0640, root:1000,
+montados somente para leitura no container. O processo valida hostname, validade
+e correspondência da chave antes da substituição. O cron
+`/etc/cron.d/remotedesk-relay-tls` verifica a renovação a cada hora e reinicia apenas
+a API quando o material carregado muda. Isso interrompe sessões ativas; a renovação
+deve ser observada durante o piloto. Falhas ficam no log operacional dedicado.
+
+O `.env` remoto conserva `SIGNALING_RELAY_ENABLED=true`, `SIGNALING_TLS_DIRECTORY`,
+`SIGNALING_BIND_ADDRESS` e `SIGNALING_PORT`. Não copie seu conteúdo para relatórios.
+Antes da alteração, Compose e ambiente foram copiados para um diretório root-only
+`config-backup-*` no diretório do serviço. Rollback exige restaurar esses dois
+arquivos da cópia escolhida e recriar somente `api` com `up -d --no-deps api`;
+o banco não precisa ser reiniciado ou migrado.
+
+Verificado deste Windows: API `/readyz`, handshake TLS 1.3 com certificado confiável
+na porta 3002 e container saudável. Não houve migration nem alteração de dados.
+Sessão instalada VIEW/CONTROL entre dois computadores continua não executada.
