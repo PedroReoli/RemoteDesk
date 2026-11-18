@@ -18,7 +18,22 @@ export type RelayOperationalEvent = {
   activeSockets: number
   activeRooms: number
 }
-type Room = { operator?: Peer; agent?: Peer; binding?: TransportBinding; stop?: () => void; closing: boolean; openAudit?: Promise<void>; keys?: Partial<Record<Role, string>>; signatures?: Partial<Record<Role, string>>; nonce?: string; preparing?: boolean; verifying?: boolean; verifiedOperator?: { publicKey: string; version: number } }
+type Room = {
+  operator?: Peer;
+  agent?: Peer;
+  binding?: TransportBinding;
+  stop?: () => void;
+  closing: boolean;
+  openAudit?: Promise<void>;
+  keys?: Partial<Record<Role, string>>;
+  signatures?: Partial<Record<Role, string>>;
+  nonce?: string;
+  preparing?: boolean;
+  verifying?: boolean;
+  verifiedOperator?: { publicKey: string; version: number };
+  lastCheckedAt?: number;
+  lastCheckValid?: boolean;
+}
 type Claims = Record<string, unknown>
 
 async function checkWithDeadline(check: () => Promise<boolean>): Promise<boolean> {
@@ -218,8 +233,13 @@ export function createSignalingRelay(options: {
       }
       if (!forwarded) { fail(); return }
       const now = Date.now(); if (now - peer.start >= 1000) { peer.start = now; peer.count = 0 }
-      if (++peer.count > 20) { fail(); return }
-      const valid = await checkWithDeadline(() => checkRoom(room))
+      if (++peer.count > 120) { fail(); return }
+      let valid = room.lastCheckValid ?? true
+      if (!room.lastCheckedAt || now - room.lastCheckedAt >= (options.monitorIntervalMs ?? 1000)) {
+        valid = await checkWithDeadline(() => checkRoom(room))
+        room.lastCheckedAt = now
+        room.lastCheckValid = valid
+      }
       if (!valid || room.closing || closed) { fail(); return }
       const target = peer.role === 'operator' ? room.agent : room.operator
       if (!target?.ready) { fail(); return }

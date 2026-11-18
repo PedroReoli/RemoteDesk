@@ -220,14 +220,18 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
       }
       const status = decision === 'APPROVE' ? 'APPROVED' : decision === 'DENY' ? 'DENIED' : 'REVOKED'
       const from = decision === 'REVOKE' ? ['PENDING', 'APPROVED'] : ['PENDING']
-      const changed = await tx.sessionRequest.updateMany({ where: { id: requestId, deviceId: claims.sub, status: { in: from }, expiresAt: { gt: new Date() } }, data: { status, decidedAt: new Date() } })
+      const updateData: { status: typeof status; decidedAt: Date; expiresAt?: Date } = { status, decidedAt: new Date() }
+      if (decision === 'APPROVE') {
+        updateData.expiresAt = new Date(Date.now() + 30 * 60 * 1000)
+      }
+      const changed = await tx.sessionRequest.updateMany({ where: { id: requestId, deviceId: claims.sub, status: { in: from }, expiresAt: { gt: new Date() } }, data: updateData })
       if (changed.count !== 1) return { kind: 'conflict' as const }
       if (decision === 'APPROVE' && entry.supportCodeId) {
         // Only the native host decision turns an invitation into a recurring authorization.
         await tx.supportCode.updateMany({ where: { id: entry.supportCodeId, mode: 'RECURRING', revokedAt: null, operatorId: entry.operatorId }, data: { expiresAt: null } })
       }
       await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: `session_request:${status.toLowerCase()}`, target: claims.sub, payload: { requestId, operatorId: entry.operatorId, scope: entry.scope }, ip: request.ip, correlationId: request.id } })
-      return { kind: 'ok' as const, entry: { ...entry, status } }
+      return { kind: 'ok' as const, entry: { ...entry, ...updateData } }
     })
     if (result.kind === 'invalid') return reply.code(401).send({ error: 'Invalid agent credentials', code: 'INVALID_AGENT' })
     if (result.kind === 'missing') return reply.code(404).send({ error: 'Request not found', code: 'NOT_FOUND' })
