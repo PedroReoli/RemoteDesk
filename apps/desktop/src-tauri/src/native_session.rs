@@ -263,7 +263,7 @@ impl NativeSession {
                 payload: serde_json::json!({"type":"media-ready","displayId":0}).to_string(),
             })
             .map_err(|_| "Canal não aceitou início de mídia.".to_string())?;
-        let mut encoder = crate::capture::FrameEncoder::new(40);
+        let mut encoder = crate::capture::FrameEncoder::new(65);
         let mut frame_id = 0u64;
         let mut sequence = 0u64;
         let mut next = Instant::now();
@@ -284,7 +284,7 @@ impl NativeSession {
             // Never enter a possibly slow capture while holding injected keys.
             // Idle input is released even if transport loss is not detected yet.
             if device.input_pending() {
-                if last_input.elapsed() >= Duration::from_millis(250) {
+                if last_input.elapsed() >= Duration::from_millis(100) {
                     device.release()?;
                 }
                 continue;
@@ -292,7 +292,7 @@ impl NativeSession {
             if Instant::now() < next {
                 continue;
             }
-            next = Instant::now() + Duration::from_millis(250);
+            next = Instant::now() + Duration::from_millis(66);
             let mut pixels = self.lease.with_io(false, |p| device.capture(p))?;
             use zeroize::Zeroize;
             let timestamp = std::time::SystemTime::now()

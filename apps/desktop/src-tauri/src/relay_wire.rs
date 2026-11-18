@@ -179,7 +179,7 @@ where
                 let line = line.ok_or("Relay fechou a conexão; nenhuma mídia foi iniciada.")?.map_err(|_| "Linha TLS inválida ou maior que 16 KiB.")?;
                 last_received = Instant::now();
                 if rate_start.elapsed() >= Duration::from_secs(1) { rate_start = Instant::now(); count = 0; in_count = 0; }
-                in_count += 1; if in_count > 20 { return Err("Limite de mensagens recebidas excedido.".into()); }
+                in_count += 1; if in_count > 120 { return Err("Limite de mensagens recebidas excedido.".into()); }
                 match serde_json::from_str::<Incoming>(&line).map_err(|_| "Mensagem de sinalização incompatível.")? {
                     Incoming::Ready if !ready => {
                         ready = true; event(WireEvent::Ready);
@@ -252,7 +252,7 @@ where
                 let native_data=signal.kind==crate::encrypted_session::INTERNAL_DATA_KIND;
                 if !ready || handshake.as_ref().is_some_and(|h|!h.verified()) || (!native_data&&!valid_signal(&config.role, &signal, true)) { return Err("Sinal não permitido neste papel/estado.".into()); }
                 if rate_start.elapsed() >= Duration::from_secs(1) { rate_start = Instant::now(); count = 0; in_count = 0; }
-                count += 1; if count > 20 { return Err("Limite de mensagens enviadas excedido.".into()); }
+                count += 1; if count > 120 { return Err("Limite de mensagens enviadas excedido.".into()); }
                 let valid = tokio::select! { biased; _ = stopped.changed() => return Ok(()), result = tokio::time::timeout(Duration::from_secs(2), guard()) => result.unwrap_or(false) };
                 if !valid || config.expires <= Instant::now() { return Err("Autorização encerrada antes do envio.".into()); }
                 let (kind,payload)=if native_data {("ice".to_string(),encrypted.as_mut().ok_or("Canal cifrado ausente.")?.send(&signal.payload)?)}else{(signal.kind,signal.payload)};
