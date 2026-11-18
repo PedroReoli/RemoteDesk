@@ -1,7 +1,7 @@
 import readline from 'node:readline'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { c } from '../cli/colors.js'
 import { runCommand as executeCommand } from '../cli/run-command.js'
 
@@ -116,6 +116,29 @@ export function vpsLogs({ dryRun = false } = {}) {
   )
 }
 
+export function vpsUploadInstaller({ dryRun = false } = {}) {
+  const nsisDir = path.resolve(projectRoot, 'apps/desktop/src-tauri/target/release/bundle/nsis')
+  if (!existsSync(nsisDir)) {
+    console.log(`\n  ${c.red}✖ Diretório do bundle NSIS não encontrado:${c.reset} ${nsisDir}`)
+    return false
+  }
+  const files = readdirSync(nsisDir)
+    .filter((f) => f.endsWith('.exe'))
+    .sort()
+    .reverse()
+  if (!files.length) {
+    console.log(`\n  ${c.red}✖ Nenhum instalador .exe encontrado em:${c.reset} ${nsisDir}`)
+    return false
+  }
+  const installerFile = path.resolve(nsisDir, files[0])
+  console.log(`\n  ${c.cyan}▸${c.reset} Enviando instalador (${files[0]}) para VPS (/opt/services/remotedesk/downloads/)...`)
+  return run(
+    `scp -i "${VPS_SSH_KEY}" "${installerFile}" root@2.25.255.147:${VPS_REMOTE_DIR}/downloads/`,
+    'Upload do Instalador para VPS',
+    { dryRun }
+  )
+}
+
 export function vpsRestart({ dryRun = false } = {}) {
   console.log(`\n  ${c.yellow}▸${c.reset} Reiniciando container da API na VPS...`)
   return run(
@@ -135,6 +158,7 @@ export async function handleVpsSubmenu() {
   console.log(`  ${c.bold}[5]${c.reset} Sincronizar .env seguro do Cofre (E:\\AI_HUB\\cofre) para a VPS`)
   console.log(`  ${c.bold}[6]${c.reset} Ver logs da API em tempo real (docker logs)`)
   console.log(`  ${c.bold}[7]${c.reset} Reiniciar serviço da API`)
+  console.log(`  ${c.bold}[8]${c.reset} Enviar instalador .exe mais recente para VPS (/downloads)`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
 
@@ -160,6 +184,9 @@ export async function handleVpsSubmenu() {
       break
     case '7':
       vpsRestart()
+      break
+    case '8':
+      vpsUploadInstaller()
       break
     default:
       break

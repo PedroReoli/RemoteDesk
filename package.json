@@ -17,6 +17,9 @@
   "scripts": {
     "ops": "node scripts/ops.js",
     "ops:vps": "node scripts/ops/vps-ops.js",
+    "bump:patch": "node scripts/release/bump-version.js patch",
+    "bump:minor": "node scripts/release/bump-version.js minor",
+    "bump:major": "node scripts/release/bump-version.js major",
     "dev:desktop": "pnpm --filter @remotedesk/desktop dev",
     "dev:app": "pnpm --filter @remotedesk/desktop tauri dev -- --locked",
     "dev:design-system": "pnpm --filter @remotedesk/desktop dev:design-system",

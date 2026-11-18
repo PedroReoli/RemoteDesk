@@ -3,7 +3,7 @@ node_modules/
 dist/
 build/
 target/
-release/
+/release/
 packages/database/generated/
 
 # Environment & Secrets (Regra Suprema D6 - NUNCA versionar)
