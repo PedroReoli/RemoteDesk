@@ -47,6 +47,15 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
     setFresh(false); void poll(); const t = window.setInterval(() => void poll(), 3000)
     return () => { live = false; window.clearInterval(t) }
   }, [apiUrl, accessToken, requestId])
+  const autoConnectRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (result && result.request.status === 'APPROVED' && Date.parse(result.request.expiresAt) > clock) {
+      if (!autoConnectRef.current.has(result.request.id)) {
+        autoConnectRef.current.add(result.request.id)
+        onConnect(result.request.id)
+      }
+    }
+  }, [result, clock, onConnect])
   async function login(event: FormEvent) {
     event.preventDefault(); if (busy) return
     const secret = password.current?.value || ''; if (password.current) password.current.value = ''

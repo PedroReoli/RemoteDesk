@@ -54,6 +54,17 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     void poll(); const timer = window.setInterval(() => void poll(), 5000)
     return () => { live = false; window.clearInterval(timer) }
   }, [apiUrl, prepared, native])
+  const autoConnectRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    for (const entry of entries) {
+      if (entry.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(entry.request.expiresAt) > clock) {
+        if (!autoConnectRef.current.has(entry.request.id)) {
+          autoConnectRef.current.add(entry.request.id)
+          onConnect(entry.request.id)
+        }
+      }
+    }
+  }, [entries, clock, onConnect])
   const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
   async function create() {
     if (busy) return
