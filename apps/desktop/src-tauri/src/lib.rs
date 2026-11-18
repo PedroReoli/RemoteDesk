@@ -11,6 +11,7 @@ mod relay_wire;
 mod revocation_store;
 mod revocation_sync;
 mod safety_tray;
+mod startup;
 // Codecs validate authenticated data; native capture/input remain separately gated.
 mod encrypted_session;
 mod mutual_handshake;
@@ -37,6 +38,7 @@ use ipc::commands;
 use tauri::Manager;
 
 pub fn run() {
+    startup::marker("process-entered");
     #[cfg(debug_assertions)]
     {
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
@@ -50,9 +52,11 @@ pub fn run() {
 
     let state =
         commands::AppState::new().expect("Falha ao inicializar estado global do Domus RemoteDesk");
+    startup::marker("building-runtime");
 
     tauri::Builder::default()
         .manage(state)
+        .manage(startup::StartupState::default())
         .manage(agent_pairing::PairingState::default())
         .manage(host_consent::ConsentState::default())
         .manage(relay_client::RelayState::default())
@@ -83,65 +87,64 @@ pub fn run() {
                 relay.stop_for_request(None);
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            commands::get_system_status,
-            commands::list_monitors,
-            commands::stop_capture,
-            support_host::prepare_support_host,
-            support_host::restore_support_host,
-            support_host::support_host_call,
-            support_host::connect_support_host,
-            support_operator::support_operator_login,
-            support_operator::support_operator_call,
-            support_operator::connect_support_operator,
-            agent_pairing::accept_agent_invitation,
-            agent_pairing::prepare_agent_identity,
-            agent_pairing::authenticate_agent,
-            agent_pairing::clear_agent_auth,
-            operator_identity::register_operator_identity,
-            operator_identity::revoke_operator_identity,
-            operator_identity::operator_identity_status,
-            host_consent::list_host_requests,
-            host_consent::review_host_request,
-            host_consent::revoke_host_request,
-            host_consent::host_consent_status,
-            host_consent::reconcile_host_revocations,
-            relay_client::connect_agent_mutual_relay,
-            relay_client::connect_operator_mutual_relay,
-            relay_client::relay_status,
-            relay_client::close_relay,
-            relay_client::send_relay_signal,
-            native_commands::start_native_session,
-            native_commands::open_session_view,
-            native_commands::close_native_session,
-            native_commands::send_session_input,
-            native_commands::release_session_input,
-            auto_updater::check_for_app_update,
-            auto_updater::install_app_update,
-        ])
-        .setup(|app| {
-            safety_tray::install(app)?;
-            let root = app.path().app_local_data_dir()?.join("host-revocations");
-            // Initialization failures remain latched in the store: UI can report the error,
-            // but approval/reconnection cannot silently continue without durable storage.
-            let _ = tauri::async_runtime::block_on(
-                app.state::<host_consent::ConsentState>()
-                    .initialize_storage(root),
-            );
-            let audit_root = app.path().app_local_data_dir()?.join("native-audit-outbox");
-            let _ = app
-                .state::<host_consent::ConsentState>()
-                .initialize_audit_storage(audit_root);
-            #[cfg(debug_assertions)]
+        .on_page_load(|_, _| startup::marker("page-load"))
+        .invoke_handler(|invoke| {
+            if !invoke
+                .message
+                .webview_ref()
+                .state::<startup::StartupState>()
+                .allows(invoke.message.command())
             {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
-                    let _ = window.set_always_on_top(true);
-                    let _ = window.set_always_on_top(false);
-                }
+                invoke
+                    .resolver
+                    .reject("Proteção local inicializando ou indisponível; acesso bloqueado.");
+                return true;
             }
+            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                startup::get_startup_status,
+                commands::get_system_status,
+                commands::list_monitors,
+                commands::stop_capture,
+                support_host::prepare_support_host,
+                support_host::restore_support_host,
+                support_host::support_host_call,
+                support_host::connect_support_host,
+                support_operator::support_operator_login,
+                support_operator::support_operator_call,
+                support_operator::connect_support_operator,
+                agent_pairing::accept_agent_invitation,
+                agent_pairing::prepare_agent_identity,
+                agent_pairing::authenticate_agent,
+                agent_pairing::clear_agent_auth,
+                operator_identity::register_operator_identity,
+                operator_identity::revoke_operator_identity,
+                operator_identity::operator_identity_status,
+                host_consent::list_host_requests,
+                host_consent::review_host_request,
+                host_consent::revoke_host_request,
+                host_consent::host_consent_status,
+                host_consent::reconcile_host_revocations,
+                relay_client::connect_agent_mutual_relay,
+                relay_client::connect_operator_mutual_relay,
+                relay_client::relay_status,
+                relay_client::close_relay,
+                relay_client::send_relay_signal,
+                native_commands::start_native_session,
+                native_commands::open_session_view,
+                native_commands::close_native_session,
+                native_commands::send_session_input,
+                native_commands::release_session_input,
+                auto_updater::check_for_app_update,
+                auto_updater::install_app_update,
+            ];
+            handler(invoke)
+        })
+        .setup(|app| {
+            startup::marker("window-created-setup-entered");
+            safety_tray::install(app)?;
+            startup::marker("tray-ready");
+            startup::initialize(app.handle(), app.path().app_local_data_dir()?);
+            startup::marker("setup-returned");
             Ok(())
         })
         .run(tauri::generate_context!())
