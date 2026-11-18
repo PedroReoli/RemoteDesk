@@ -1,6 +1,7 @@
 mod agent_confirmation;
 mod agent_identity;
 mod agent_pairing;
+pub mod auto_updater;
 pub mod capture;
 mod host_consent;
 pub mod input;
@@ -104,6 +105,8 @@ pub fn run() {
             native_commands::close_native_session,
             native_commands::send_session_input,
             native_commands::release_session_input,
+            auto_updater::check_for_app_update,
+            auto_updater::install_app_update,
         ])
         .setup(|app| {
             safety_tray::install(app)?;

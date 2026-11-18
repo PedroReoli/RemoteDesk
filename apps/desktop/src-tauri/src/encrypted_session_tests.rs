@@ -80,7 +80,7 @@ fn encrypted_session_rejects_authorized_ciphertext_with_forbidden_message_or_dup
                 serde_json::json!({"type":"input","seq":0,"device":"mouse","kind":"move","x_norm":0,"y_norm":0})
             }
             "unknown" => serde_json::json!({"type":"execute","shell":"synthetic-not-executed"}),
-            _ => serde_json::json!({"type":"key-confirm"}),
+            _ => serde_json::json!({"type":"key-confirm","version":env!("CARGO_PKG_VERSION")}),
         };
         let packet = sender.seal(message).unwrap();
         assert!(receiver.receive(&packet).is_err());
@@ -124,4 +124,24 @@ fn encrypted_session_carries_a_bounded_frame_larger_than_the_old_envelope() {
     }
     assert!(crossed_old_limit);
     assert!(received.is_some());
+}
+#[test]
+fn encrypted_session_rejects_peer_with_mismatched_or_missing_version() {
+    let c = context();
+    let mut sender = session("operator", "VIEW", &c);
+    let mut receiver = session("agent", "VIEW", &c);
+
+    // Mismatched version
+    let mismatched = sender
+        .seal(serde_json::json!({
+            "type": "key-confirm",
+            "version": "99.99.99"
+        }))
+        .unwrap();
+    let err = match receiver.receive(&mismatched) {
+        Err(e) => e,
+        Ok(_) => panic!("expected version mismatch error"),
+    };
+    assert!(err.contains("Incompatibilidade de versão"));
+    assert!(!receiver.confirmed());
 }
