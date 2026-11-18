@@ -521,6 +521,8 @@ model AiAction {
   @@index([action])
   @@index([createdAt])
   @@index([status, createdAt])
+  @@index([target, createdAt])
+  @@index([target, action, createdAt])
   @@map("ai_actions")
 }
 
