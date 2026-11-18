@@ -12,7 +12,8 @@ const record = { type: 'object', additionalProperties: true } as const
 const scopeSchema = { type: 'string', enum: ['VIEW', 'CONTROL'] } as const
 const idParams = { type: 'object', required: ['id'], properties: { id } } as const
 const actor = (request: FastifyRequest) => (request.user as { sub?: string } | undefined)?.sub
-const denied = (reply: FastifyReply) => reply.code(403).send({ error: 'Support authorization unavailable', code: 'SUPPORT_UNAVAILABLE' })
+const denied = (reply: FastifyReply, code = 'SUPPORT_UNAVAILABLE', error = 'Support authorization unavailable') =>
+  reply.code(403).send({ error, code })
 const codeView = (code: SupportCode, name?: string) => ({ id: code.id, deviceId: code.deviceId, mode: code.mode, scope: code.scope,
   expiresAt: code.expiresAt?.toISOString() ?? null, consumedAt: code.consumedAt?.toISOString() ?? null,
   revokedAt: code.revokedAt?.toISOString() ?? null, operatorId: code.operatorId, operatorName: name ?? null })
@@ -143,8 +144,8 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     const operatorId = actor(request)!; const parsed = parseSupportCode((request.body as { code: string }).code)
     if (!limit(`redeem:${operatorId}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
     if (!parsed) return denied(reply)
-    const first = await db.supportCode.findUnique({ where: { tokenHash: parsed.hash } }); if (!first) return denied(reply)
-    const result = await db.$transaction(async tx => {
+    const first = await db.supportCode.findUnique({ where: { tokenHash: parsed.hash } }); if (!first) return denied(reply, 'CODE_NOT_FOUND', 'Support code not found')
+    const outcome = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${operatorId} FOR UPDATE`
       const code = await tx.supportCode.findUnique({ where: { id: first.id } })
@@ -152,15 +153,20 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
         tx.device.findUnique({ where: { id: first.deviceId } }), tx.agentIdentity.findUnique({ where: { deviceId: first.deviceId } }),
         tx.user.findUnique({ where: { id: operatorId } }), tx.operatorIdentity.findUnique({ where: { userId: operatorId } }),
       ])
-      if (!code || code.revokedAt || code.consumedAt || !code.expiresAt || code.expiresAt <= new Date() || !device || device.deletedAt ||
-        !identity || identity.revokedAt || identity.expiresAt <= new Date() || identity.publicKey !== parsed.publicKey ||
-        !operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role) || !operatorKey || operatorKey.revokedAt) return null
+      if (!code) return { error: 'CODE_NOT_FOUND' as const }
+      if (code.revokedAt || code.consumedAt) return { error: 'CODE_CONSUMED' as const }
+      if (!code.expiresAt || code.expiresAt <= new Date()) return { error: 'CODE_EXPIRED' as const }
+      if (!operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role)) return { error: 'SUPPORT_UNAVAILABLE' as const }
+      if (!operatorKey || operatorKey.revokedAt) return { error: 'OPERATOR_IDENTITY_REQUIRED' as const }
+      if (!device || device.deletedAt || !identity || identity.revokedAt || identity.expiresAt <= new Date() || identity.publicKey !== parsed.publicKey) {
+        return { error: 'HOST_IDENTITY_INVALID' as const }
+      }
       const bound = await tx.supportCode.update({ where: { id: code.id }, data: { consumedAt: new Date(), operatorId, operatorKey: operatorKey.publicKey } })
       const entry = await newRequest(tx, bound, operatorId)
       await tx.aiAction.create({ data: { actor: operatorId, action: 'support:redeemed', target: code.deviceId, payload: { codeId: code.id, requestId: entry.id } } })
-      return { request: entry, hostPublicKey: parsed.publicKey, hostname: device.hostname, mode: code.mode }
+      return { ok: { request: entry, hostPublicKey: parsed.publicKey, hostname: device.hostname, mode: code.mode } }
     })
-    return result ? reply.code(201).send(result) : denied(reply)
+    return 'ok' in outcome ? reply.code(201).send(outcome.ok) : denied(reply, outcome.error)
   })
 
   app.get('/connections', { preHandler: user, schema: { operationId: 'listTrustedSupportConnections', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: { type: 'array', items: record }, ...errors } } }, async (request, reply) => {
@@ -170,19 +176,19 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
 
   app.post('/connections/:id/request', { preHandler: user, schema: { operationId: 'requestTrustedSupport', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 201: record, ...errors } } }, async (request, reply) => {
     const { id: codeId } = request.params as { id: string }; const operatorId = actor(request)!
-    const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply)
-    const result = await db.$transaction(async tx => {
+    const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply, 'CONNECTION_REVOKED')
+    const outcome = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${operatorId} FOR UPDATE`
       const code = await tx.supportCode.findUnique({ where: { id: codeId } })
       const [identity, device, operator] = await Promise.all([tx.agentIdentity.findUnique({ where: { deviceId: first.deviceId } }), tx.device.findUnique({ where: { id: first.deviceId } }), tx.user.findUnique({ where: { id: operatorId } })])
-      if (!code || code.mode !== 'RECURRING' || code.expiresAt || !operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role) ||
-        !device || device.deletedAt || !identity || identity.revokedAt || identity.expiresAt <= new Date() ||
-        !(await sessionAccess(tx, { deviceId: code.deviceId, operatorId, scope: code.scope, supportCodeId: code.id }))) return null
-      if (await tx.sessionRequest.count({ where: { deviceId: code.deviceId, operatorId, status: { in: ['PENDING', 'APPROVED'] }, expiresAt: { gt: new Date() } } })) return null
-      return { request: await newRequest(tx, code, operatorId), hostPublicKey: identity.publicKey, hostname: device.hostname, mode: code.mode }
+      if (!code || code.mode !== 'RECURRING' || code.expiresAt || !operator?.isActive || operator.deletedAt || !['ADMIN', 'OPERATOR'].includes(operator.role)) return { error: 'CONNECTION_REVOKED' as const }
+      if (!device || device.deletedAt || !identity || identity.revokedAt || identity.expiresAt <= new Date()) return { error: 'HOST_IDENTITY_INVALID' as const }
+      if (!(await sessionAccess(tx, { deviceId: code.deviceId, operatorId, scope: code.scope, supportCodeId: code.id }))) return { error: 'CONNECTION_REVOKED' as const }
+      if (await tx.sessionRequest.count({ where: { deviceId: code.deviceId, operatorId, status: { in: ['PENDING', 'APPROVED'] }, expiresAt: { gt: new Date() } } })) return { error: 'ACTIVE_REQUEST_EXISTS' as const }
+      return { ok: { request: await newRequest(tx, code, operatorId), hostPublicKey: identity.publicKey, hostname: device.hostname, mode: code.mode } }
     })
-    return result ? reply.code(201).send(result) : denied(reply)
+    return 'ok' in outcome ? reply.code(201).send(outcome.ok) : denied(reply, outcome.error)
   })
 
   app.post('/connections/:id/revoke', { preHandler: user, schema: { operationId: 'revokeOwnSupportConnection', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {

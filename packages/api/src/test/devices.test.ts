@@ -331,4 +331,33 @@ describe('Machine Catalog API — Multi-Tenant Isolation & Status (Tier 3)', () 
     const offlineDevices = JSON.parse(offlineResp.body)
     expect(offlineDevices.length).toBe(2)
   })
+
+  it('[T3.3] expires online status when lastSeenAt exceeds the presence TTL', async () => {
+    const prisma = createMockPrisma()
+    await prisma.user.upsert({
+      where: { id: 'catalog-admin' }, update: {},
+      create: { id: 'catalog-admin', email: 'catalog-admin@example.invalid', name: 'Catalog Admin', role: 'ADMIN', isActive: true, passwordHash: 'test-only' },
+    })
+    await prisma.device.create({
+      data: {
+        id: '555 666 777',
+        clientCompanyId: 'company-alpha',
+        hostname: 'STALE-PC',
+        osName: 'Windows 11',
+        osVersion: '24H2',
+        publicKeyEd25519: 'key-stale',
+        isOnline: true,
+        lastSeenAt: new Date(Date.now() - 10 * 60 * 1000),
+      },
+    })
+    const server = buildServer({ prisma, logger: false })
+    await server.ready()
+    const token = { authorization: 'Bearer ' + server.jwt.sign({ sub: 'catalog-admin' }, { expiresIn: '15m' }) }
+    const detail = await server.inject({ headers: token, method: 'GET', url: '/api/v1/devices/555 666 777' })
+    expect(detail.statusCode).toBe(200)
+    expect(detail.json().isOnline).toBe(false)
+    const online = await server.inject({ headers: token, method: 'GET', url: '/api/v1/devices?isOnline=true' })
+    expect(online.json()).toHaveLength(0)
+    await server.close()
+  })
 })
