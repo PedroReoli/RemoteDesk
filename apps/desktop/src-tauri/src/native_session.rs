@@ -126,9 +126,9 @@ impl NativeSession {
     }
     pub fn transfer_metrics(&self) -> TransferMetrics {
         TransferMetrics {
-            sent_frames: self.sent_frames.load(Ordering::Relaxed),
-            dropped_frames: self.dropped_frames.load(Ordering::Relaxed),
-            sent_bytes: self.sent_bytes.load(Ordering::Relaxed),
+            sent_frames: self.sent_frames.load(Ordering::SeqCst),
+            dropped_frames: self.dropped_frames.load(Ordering::SeqCst),
+            sent_bytes: self.sent_bytes.load(Ordering::SeqCst),
         }
     }
     pub fn remote_ready(&self, id: u32) -> Result<(), String> {
@@ -329,8 +329,8 @@ impl NativeSession {
             sequence = sequence
                 .checked_add(fragment_count)
                 .ok_or("Sequência esgotada.")?;
-            self.sent_frames.fetch_add(1, Ordering::Relaxed);
-            self.sent_bytes.fetch_add(payload_bytes, Ordering::Relaxed);
+            self.sent_frames.fetch_add(1, Ordering::SeqCst);
+            self.sent_bytes.fetch_add(payload_bytes, Ordering::SeqCst);
         }
     }
 }

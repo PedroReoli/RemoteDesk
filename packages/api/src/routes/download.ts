@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { findLatestInstaller, getDownloadMetadata } from '../services/download-service.js'
 
 export const downloadRoutes: FastifyPluginAsync = async (app) => {
@@ -33,7 +33,7 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
   })
 
   // Download direto do executável Windows
-  const handleDownload = async (_request: unknown, reply: any) => {
+  const handleDownload = async (_request: FastifyRequest, reply: FastifyReply) => {
     const installer = findLatestInstaller()
     if (!installer) {
       return reply.code(404).send({
