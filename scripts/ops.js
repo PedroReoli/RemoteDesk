@@ -127,6 +127,10 @@ async function main() {
 
   switch (choice) {
     case '1':
+      process.env.WEBVIEW2_USER_DATA_FOLDER = path.resolve(
+        process.env.LOCALAPPDATA || process.env.TEMP || '',
+        'com.domus.remotedesk.dev'
+      )
       runCommand('pnpm dev:app', 'Iniciar aplicativo Tauri + frontend Vite')
       break
     case '2':
