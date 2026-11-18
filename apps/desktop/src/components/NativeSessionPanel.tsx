@@ -24,6 +24,14 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   current.current = { view, control, generation, requestId: status.requestId }
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
+  const autoOpened = useRef<string | null>(null)
+  useEffect(() => {
+    if (status.role !== 'operator' || !status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || status.viewOpen || busy || ended || generation === undefined) return
+    const key = `${status.requestId}:${generation}:${status.remoteDisplay}`
+    if (autoOpened.current === key) return
+    autoOpened.current = key
+    void run(() => openSessionView(status.requestId, generation))
+  }, [status.role, status.live, status.cipherReady, status.remoteDisplay, status.viewOpen, busy, ended, generation, status.requestId])
   useEffect(() => {
     if (status.role !== 'agent' || !status.live || !status.cipherReady || status.nativeActive) return
     let active = true
@@ -69,7 +77,7 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   }, [status.requestId, generation, status.role])
   useEffect(() => { if (!view) { setFrame(null); setControl(false); setExpanded(false) } }, [view])
   function fail(e: unknown) { setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Operação não confirmada.'); setControl(false) }
-  async function run(action: () => Promise<RelayStatus>) { setBusy(true); setError(''); try { onUpdate(await action()) } catch (e) { fail(e) } finally { setBusy(false) } }
+  async function run(action: () => Promise<RelayStatus>) { setBusy(true); setError(''); try { const res = await action(); if (res && typeof res === 'object' && res.state) onUpdate(res) } catch (e) { fail(e) } finally { setBusy(false) } }
   function release() {
     setControl(false)
     if (generation !== undefined && status.scope === 'CONTROL') void releaseSessionInput(status.requestId, generation).catch(() => { void closeNativeSession(status.requestId, generation).catch(() => {}) })
