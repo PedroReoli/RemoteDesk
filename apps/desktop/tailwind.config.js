@@ -14,6 +14,7 @@ export default {
           accent: 'hsl(var(--domus-accent) / <alpha-value>)',
           'accent-strong': 'hsl(var(--domus-accent-strong) / <alpha-value>)',
           'accent-soft': 'hsl(var(--domus-accent-soft) / <alpha-value>)',
+          'on-accent': 'hsl(var(--domus-on-accent) / <alpha-value>)',
           success: 'hsl(var(--domus-success) / <alpha-value>)',
           'success-soft': 'hsl(var(--domus-success-soft) / <alpha-value>)',
           warning: 'hsl(var(--domus-warning) / <alpha-value>)',
@@ -28,7 +29,7 @@ export default {
         mono: ['JetBrains Mono', 'Cascadia Code', 'Consolas', 'monospace'],
       },
       boxShadow: {
-        panel: '0 1px 2px rgb(15 23 42 / 0.04), 0 14px 34px rgb(15 23 42 / 0.06)',
+        panel: '0 1px 2px rgb(3 10 18 / 0.35), 0 8px 20px rgb(3 10 18 / 0.25)',
       },
     },
   },

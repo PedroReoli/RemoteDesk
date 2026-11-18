@@ -2,23 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 :root {
-  color-scheme: light;
-  --domus-bg: 216 33% 97%;
-  --domus-surface: 0 0% 100%;
-  --domus-paper: 214 30% 95%;
-  --domus-border: 214 24% 88%;
-  --domus-ink: 221 39% 11%;
-  --domus-muted: 215 16% 42%;
-  --domus-accent: 217 91% 53%;
-  --domus-accent-strong: 221 83% 45%;
-  --domus-accent-soft: 214 100% 96%;
-  --domus-success: 158 84% 32%;
-  --domus-success-soft: 151 81% 96%;
-  --domus-warning: 32 95% 42%;
-  --domus-warning-soft: 48 100% 95%;
-  --domus-danger: 0 72% 51%;
-  --domus-danger-strong: 0 72% 42%;
-  --domus-danger-soft: 0 86% 97%;
+  color-scheme: dark;
+  --color-bg: #0F273F;
+  --domus-bg: 210 62% 15%;
+  --domus-surface: 209 58% 20%;
+  --domus-paper: 209 57% 25%;
+  --domus-border: 210 55% 31%;
+  --domus-ink: 20 20% 97%;
+  --domus-muted: 210 25% 70%;
+  --domus-accent: 48 100% 67%;
+  --domus-accent-strong: 45 100% 60%;
+  --domus-accent-soft: 209 57% 26%;
+  --domus-on-accent: 210 62% 15%;
+  --domus-success: 160 84% 45%;
+  --domus-success-soft: 160 60% 17%;
+  --domus-warning: 38 96% 58%;
+  --domus-warning-soft: 38 65% 18%;
+  --domus-danger: 0 84% 66%;
+  --domus-danger-strong: 0 74% 50%;
+  --domus-danger-soft: 0 62% 20%;
+  accent-color: hsl(var(--domus-accent));
+  scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
@@ -27,13 +31,13 @@
   * { @apply border-domus-border; }
   html { @apply bg-domus-bg; }
   body {
-    @apply m-0 min-w-[320px] bg-domus-bg font-sans text-domus-ink antialiased;
+    @apply m-0 min-w-[320px] bg-domus-bg font-sans text-sm text-domus-ink antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
   h1, h2, h3 { @apply text-balance; }
   p { @apply text-pretty; }
-  code { @apply rounded-lg border border-domus-border bg-domus-paper px-3 py-2 font-mono text-xs text-domus-ink; }
-  [role='alert'] { @apply rounded-xl border border-domus-danger/25 bg-domus-danger-soft px-4 py-3 text-sm text-domus-ink; }
+  code { @apply rounded-md border border-domus-border bg-domus-paper px-2.5 py-1.5 font-mono text-xs text-domus-ink; }
+  [role='alert'] { @apply rounded-lg border border-domus-danger/40 bg-domus-danger-soft px-3.5 py-2.5 text-sm text-domus-ink; }
   [role='status'] { @apply text-sm leading-6; }
-  ::selection { @apply bg-domus-accent/20 text-domus-ink; }
+  ::selection { @apply bg-domus-accent/25 text-domus-ink; }
 }

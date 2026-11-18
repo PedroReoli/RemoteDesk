@@ -415,7 +415,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
           className="absolute inset-0 flex flex-col items-center justify-center bg-domus-bg/90 backdrop-blur-sm text-domus-ink"
         >
           <div className="p-6 rounded-lg bg-domus-surface border border-domus-danger/30 max-w-md text-center">
-            <h3 className="text-lg font-bold text-red-400 mb-2">Erro de Transmissão</h3>
+            <h3 className="text-lg font-bold text-domus-danger mb-2">Erro de Transmissão</h3>
             <p className="text-sm text-domus-muted">{errorMessage || 'Não foi possível manter a conexão.'}</p>
           </div>
         </div>

@@ -9,7 +9,16 @@ export function SupportConnections({ apiUrl, session, onResult, hasActiveRequest
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const identity = useRef({ apiUrl, token: session?.accessToken }); identity.current = { apiUrl, token: session?.accessToken }
-  useEffect(() => { setConnections(null); setError('') }, [apiUrl, session?.accessToken])
+  useEffect(() => {
+    setConnections(null); setError('')
+    if (!session) return
+    let live = true
+    const token = session.accessToken
+    void operatorCall<TrustedConnection[]>(apiUrl, token, 'connections')
+      .then(rows => { if (live && identity.current.apiUrl === apiUrl && identity.current.token === token) setConnections(rows) })
+      .catch(error => { if (live) setError(errorMessage(error)) })
+    return () => { live = false }
+  }, [apiUrl, session])
   async function refresh() {
     if (!session || busy) return; setBusy(true); setError('')
     try { const rows = await operatorCall<TrustedConnection[]>(apiUrl, session.accessToken, 'connections'); if (identity.current.apiUrl === apiUrl && identity.current.token === session.accessToken) setConnections(rows) }

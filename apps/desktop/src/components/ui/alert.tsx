@@ -2,13 +2,13 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import type { HTMLAttributes } from 'react'
 import { cn } from '../../lib/utils'
 
-const alertVariants = cva('rounded-xl border px-4 py-3 text-sm leading-6', {
+const alertVariants = cva('rounded-lg border px-3.5 py-2.5 text-xs leading-5', {
   variants: {
     variant: {
-      info: 'border-domus-accent/20 bg-domus-accent-soft text-domus-ink',
-      warning: 'border-domus-warning/25 bg-domus-warning-soft text-domus-ink',
-      danger: 'border-domus-danger/25 bg-domus-danger-soft text-domus-ink',
-      success: 'border-domus-success/25 bg-domus-success-soft text-domus-ink',
+      info: 'border-domus-border bg-domus-paper/80 text-domus-ink',
+      warning: 'border-domus-warning/40 bg-domus-warning-soft text-domus-ink',
+      danger: 'border-domus-danger/45 bg-domus-danger-soft text-domus-ink',
+      success: 'border-domus-success/40 bg-domus-success-soft text-domus-ink',
     },
   },
   defaultVariants: { variant: 'info' },

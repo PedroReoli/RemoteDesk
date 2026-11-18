@@ -10,7 +10,25 @@ export function SupportHistory({ apiUrl, session, snapshot, prepared, requestId 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const generation = useRef(0)
-  useEffect(() => { generation.current++; setOperatorEvents(null); setHostEvents(null); setError('') }, [apiUrl, session?.accessToken, requestId])
+  useEffect(() => {
+    generation.current++; setOperatorEvents(null); setHostEvents(null); setError('')
+    if (!prepared && !(session && requestId)) return
+    let live = true
+    const attempt = generation.current
+    void (async () => {
+      try {
+        if (session && requestId) {
+          const events = await operatorCall<SupportEvent[]>(apiUrl, session.accessToken, 'audit', { id: requestId })
+          if (live && attempt === generation.current) setOperatorEvents(events)
+        }
+        if (prepared) {
+          const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
+          if (live && attempt === generation.current) setHostEvents(data.events)
+        }
+      } catch (error) { if (live && attempt === generation.current) setError(errorMessage(error)) }
+    })()
+    return () => { live = false }
+  }, [apiUrl, session, requestId, prepared])
   async function refresh() {
     if (busy) return; setBusy(true); setError(''); const attempt = generation.current
     try {
