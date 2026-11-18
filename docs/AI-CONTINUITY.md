@@ -1,6 +1,28 @@
 # Continuidade para futuras IAs
 
-Atualizado em 17/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
+Atualizado em 18/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
+
+## Inicialização Windows — 18/11/2026
+
+- `1677de5` remove encerramento automático por taskkill e exclusão de cache do
+  launcher. Dev/preview têm perfis separados; PID não é prova de janela visível.
+- `e72ccc1` despacha armazenamento/DPAPI para worker, fora do setup da UI. O gate
+  StartupState impede IPC de identidade/conexão/IO até ambos os stores estarem
+  carregados; falha bloqueia o gate. StartupBoundary aguarda antes de montar o app.
+- Marcadores fixos `[startup]` distinguem runtime/WebView, setup, bandeja, proteção
+  e navegação, sem payloads ou identidades. Guia: `INICIALIZACAO-WINDOWS.md`.
+- Fonte local do Tauri cria janelas antes de executar nosso setup: não atribuir
+  automaticamente HWND ausente ao block_on. Não houve execução visual/Playwright;
+  a causa exata relatada e a visibilidade real da janela continuam sem confirmação.
+- Passaram 95 frontend, 108 unitários Rust, 14 adversariais debug e oito Ops;
+  cinco físicos ficaram ignorados. Build, typecheck, lint, fmt/Clippy, bundle,
+  capability/CSP, versões/linhas e diff passaram. Happy DOM imprimiu AbortError de
+  teardown de fetch; a suíte terminou com zero testes reprovados.
+- NSIS reconstruído, não executado/instalado, `NotSigned`, SHA-256
+  `D5660264B8D1B5C73F80FD32A20D2884A7E692011580BD5125A439AD352CEA70`.
+  Este é o hash local mais recente; hashes abaixo são de candidatos anteriores.
+- Arquivos err.txt/out.txt preexistentes preservados sem commit. Nenhum processo
+  foi finalizado, perfil apagado, migration aplicada ou serviço publicado nesta rodada.
 
 ## Jornada simplificada por código — estado mais recente
 

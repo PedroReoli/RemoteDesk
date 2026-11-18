@@ -28,7 +28,7 @@ npm run ops
 ```
 
 ### Opções do Menu `pnpm ops`:
-* `[1] APP DESKTOP (TAURI)`: Inicia o frontend Vite e abre o aplicativo desktop Tauri em desenvolvimento. Requer Rust e as ferramentas de build do Windows; a primeira compilação pode demorar. A API é configurada na aplicação.
+* `[1] APP DESKTOP (TAURI)`: Submenu para Tauri + Vite, release compilado e diagnóstico somente leitura. Requer Rust no modo dev; a primeira compilação pode demorar. O launcher preserva processos/arquivos e não confunde PID com janela visível.
 * `[2] BUILDS DO PROJETO`: Gera o instalador NSIS, assets frontend ou compila a API.
 * `[3] BANCO & BACKUPS`: Dispara backup seguro compactado fora da árvore git.
 * `[4] TESTES TYPESCRIPT`: Executa as suítes pnpm; os testes Rust continuam explícitos no workflow Windows e no comando `cargo test` do desktop.
@@ -41,6 +41,10 @@ Para abrir diretamente o aplicativo com o frontend, use `pnpm dev:app`.
 Para trabalhar somente no frontend pelo navegador, use `pnpm dev:desktop`.
 O Tauri inicia o Vite automaticamente pelo `beforeDevCommand`; não é necessário
 iniciar os dois separadamente.
+
+Se o processo iniciar sem janela, consulte [Inicialização no Windows](docs/INICIALIZACAO-WINDOWS.md)
+e registre o último marcador `[startup]` no terminal. O carregamento da proteção
+local ocorre fora da thread da interface; comandos ficam bloqueados até terminar.
 
 A galeria não aparece no aplicativo, inclusive em desenvolvimento. Para abri-la
 sem o menu, execute `pnpm dev:design-system`. As portas 1420 (aplicação) e 1421
