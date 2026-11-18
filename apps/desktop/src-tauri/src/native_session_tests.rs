@@ -366,7 +366,12 @@ fn native_session_worker_encodes_selected_pixels_and_cleans_input_on_stop_or_fai
         let frame = messages.blocking_recv().unwrap();
         let packet: crate::session_frames::Fragment = serde_json::from_str(&frame.payload).unwrap();
         assert_eq!((packet.display_id, packet.width, packet.height), (0, 2, 2));
-        let metrics = session.transfer_metrics();
+        let until = Instant::now() + Duration::from_secs(1);
+        let mut metrics = session.transfer_metrics();
+        while metrics.sent_frames == 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+            metrics = session.transfer_metrics();
+        }
         assert!(metrics.sent_frames >= 1);
         assert_eq!(metrics.dropped_frames, 0);
         assert!(metrics.sent_bytes >= frame.payload.len() as u64);

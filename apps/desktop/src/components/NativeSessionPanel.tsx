@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
 import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
@@ -25,13 +25,29 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
   const autoOpened = useRef<string | null>(null)
+  const fail = useCallback((e: unknown) => {
+    setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Operação não confirmada.')
+    setControl(false)
+  }, [])
+  const run = useCallback(async (action: () => Promise<RelayStatus>) => {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await action()
+      if (res && typeof res === 'object' && res.state) onUpdate(res)
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }, [fail, onUpdate])
   useEffect(() => {
     if (status.role !== 'operator' || !status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || status.viewOpen || busy || ended || generation === undefined) return
     const key = `${status.requestId}:${generation}:${status.remoteDisplay}`
     if (autoOpened.current === key) return
     autoOpened.current = key
     void run(() => openSessionView(status.requestId, generation))
-  }, [status.role, status.live, status.cipherReady, status.remoteDisplay, status.viewOpen, busy, ended, generation, status.requestId])
+  }, [status.role, status.live, status.cipherReady, status.remoteDisplay, status.viewOpen, busy, ended, generation, status.requestId, run])
   useEffect(() => {
     if (status.role !== 'agent' || !status.live || !status.cipherReady || status.nativeActive) return
     let active = true
@@ -76,8 +92,6 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
     }
   }, [status.requestId, generation, status.role])
   useEffect(() => { if (!view) { setFrame(null); setControl(false); setExpanded(false) } }, [view])
-  function fail(e: unknown) { setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Operação não confirmada.'); setControl(false) }
-  async function run(action: () => Promise<RelayStatus>) { setBusy(true); setError(''); try { const res = await action(); if (res && typeof res === 'object' && res.state) onUpdate(res) } catch (e) { fail(e) } finally { setBusy(false) } }
   function release() {
     setControl(false)
     if (generation !== undefined && status.scope === 'CONTROL') void releaseSessionInput(status.requestId, generation).catch(() => { void closeNativeSession(status.requestId, generation).catch(() => {}) })
