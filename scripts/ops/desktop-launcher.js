@@ -1,130 +1,74 @@
-import { execSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
 import { c } from '../cli/colors.js'
 
-export function getDevUserDataDir() {
-  const base = process.env.LOCALAPPDATA || process.env.TEMP || ''
-  return path.resolve(base, 'com.domus.remotedesk.dev')
+export function getDevUserDataDir({ compiled = false, environment = process.env } = {}) {
+  const base = environment.LOCALAPPDATA || environment.TEMP
+  if (!base) throw new Error('LOCALAPPDATA/TEMP indisponíveis; não é seguro compartilhar um perfil WebView2.')
+  return path.resolve(base, compiled ? 'com.domus.remotedesk.preview' : 'com.domus.remotedesk.dev')
 }
 
-export function cleanupLingeringProcesses() {
-  let cleanedAny = false
-
-  try {
-    const output = execSync('tasklist /FI "IMAGENAME eq domus-remotedesk.exe" /NH', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    if (output.includes('domus-remotedesk.exe')) {
-      execSync('taskkill /F /IM domus-remotedesk.exe /T', { stdio: 'ignore' })
-      cleanedAny = true
-    }
-  } catch {
-    // Process not found or already terminated
-  }
-
-  return cleanedAny
+export function prepareDesktopEnvironment({ compiled = false, environment = process.env, logger = console } = {}) {
+  const directory = getDevUserDataDir({ compiled, environment })
+  environment.WEBVIEW2_USER_DATA_FOLDER = directory
+  logger.log(`\nPerfil WebView2 isolado: ${directory}`)
+  logger.log('Se houver conflito de processo ou porta, encerre a instância pelo menu Sair com segurança. O launcher não encerra processos nem apaga arquivos.')
+  return directory
 }
 
-export function cleanupPort(port = 1420) {
-  try {
-    const netstat = execSync(`netstat -ano -p tcp`, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+export function launchCompiled(executable, { spawnProcess = spawn, environment = process.env, logger = console } = {}) {
+  const directory = getDevUserDataDir({ compiled: true, environment })
+  return new Promise((resolve, reject) => {
+    const child = spawnProcess(executable, [], {
+      detached: false,
+      stdio: 'inherit',
+      env: { ...environment, WEBVIEW2_USER_DATA_FOLDER: directory },
     })
-    const lines = netstat.split('\n')
-    for (const line of lines) {
-      if (line.includes(`:${port}`) && line.includes('LISTENING')) {
-        const parts = line.trim().split(/\s+/)
-        const pid = parts[parts.length - 1]
-        if (pid && pid !== '0' && Number(pid) !== process.pid) {
-          execSync(`taskkill /F /PID ${pid}`, { stdio: 'ignore' })
-          return true
-        }
+    child.once('error', () => {
+      logger.error('Falha ao iniciar o processo desktop. Confira o executável e suas permissões.')
+      reject(new Error('Processo desktop não iniciado.'))
+    })
+    child.once('spawn', () => {
+      logger.log(`Processo iniciado (PID ${child.pid}). Isso ainda não confirma a janela; acompanhe os marcadores [startup] neste terminal.`)
+      resolve(child)
+    })
+    child.once('exit', (code, signal) => {
+      if (code !== 0) {
+        process.exitCode = 1
+        logger.error(`Processo desktop encerrado: código ${code ?? 'indisponível'}, sinal ${signal ?? 'nenhum'}.`)
       }
-    }
-  } catch {
-    // Port already free
-  }
-  return false
-}
-
-export function prepareDesktopEnvironment({ forceClean = false } = {}) {
-  const devDir = getDevUserDataDir()
-  process.env.WEBVIEW2_USER_DATA_FOLDER = devDir
-
-  console.log(`\n  ${c.dim}▸ Verificando integridade e liberando ambiente Desktop...${c.reset}`)
-
-  const killedProc = cleanupLingeringProcesses()
-  if (killedProc) {
-    console.log(`  ${c.yellow}⚠${c.reset} Processos órfãos de domus-remotedesk.exe foram finalizados com segurança.`)
-  } else {
-    console.log(`  ${c.green}✔${c.reset} Nenhum processo concorrente bloqueando o binário.`)
-  }
-
-  const freedPort = cleanupPort(1420)
-  if (freedPort) {
-    console.log(`  ${c.yellow}⚠${c.reset} Porta 1420 estava ocupada e foi liberada para o Vite.`)
-  } else {
-    console.log(`  ${c.green}✔${c.reset} Porta 1420 do frontend pronta.`)
-  }
-
-  const ebWebView = path.join(devDir, 'EBWebView')
-  if (forceClean && fs.existsSync(ebWebView)) {
-    try {
-      fs.rmSync(ebWebView, { recursive: true, force: true, maxRetries: 3 })
-      console.log(`  ${c.green}✔${c.reset} Cache e locks do WebView2 foram limpos com sucesso.`)
-    } catch {
-      console.log(`  ${c.yellow}⚠${c.reset} Não foi possível limpar o cache do WebView2 (algum arquivo pode estar em uso).`)
-    }
-  }
-
-  console.log(`  ${c.green}✔${c.reset} Diretório WebView2 isolado em: ${c.white}${devDir}${c.reset}\n`)
+    })
+  })
 }
 
 export async function handleDesktopSubmenu(prompt, runCommand, projectRoot) {
-  console.log(`\n  ${c.bold}${c.cyan}SUBMENU: APLICATIVO DESKTOP (DOMUS REMOTEDESK)${c.reset}`)
-  console.log(`  ${c.dim}────────────────────────────────────────────────────────────${c.reset}`)
-  console.log(`  ${c.bold}[1]${c.reset} Iniciar em Modo Dev (Tauri Dev + Vite com Hot-Reload) ${c.green}${c.bold}[PADRÃO / ENTER]${c.reset}`)
-  console.log(`  ${c.bold}[2]${c.reset} Abrir Executável Compilado (Abertura Imediata sem compilar Rust)`)
-  console.log(`  ${c.bold}[3]${c.reset} Limpeza Preventiva (Encerrar processos órfãos e destravar WebView2)`)
-  console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
-  console.log('')
-
-  const sub = (await prompt(`  ${c.cyan}▸${c.reset} Escolha [1]: `)) || '1'
-
-  if (sub === '1') {
+  console.log(`\n${c.bold}${c.cyan}APLICATIVO DESKTOP${c.reset}`)
+  console.log('[1] Desenvolvimento: Tauri + Vite [PADRÃO / ENTER]')
+  console.log('[2] Executável release compilado, com diagnóstico no terminal')
+  console.log('[3] Orientações de diagnóstico (somente leitura)')
+  console.log('[0] Voltar')
+  const choice = (await prompt('Escolha [1]: ')) || '1'
+  if (choice === '1') {
     prepareDesktopEnvironment()
-    console.log(`  ${c.cyan}💡 DICA:${c.reset} ${c.dim}O modo desenvolvimento compila o Rust e mantém o terminal conectado ao Vite.${c.reset}`)
-    console.log(`  ${c.dim}   Assim que aparecer ${c.white}"Running target\\debug\\domus-remotedesk.exe"${c.reset}, o aplicativo ${c.green}${c.bold}já estará aberto${c.reset}${c.dim}.${c.reset}`)
-    console.log(`  ${c.dim}   (Procure o ícone do Domus RemoteDesk na barra de tarefas ou use Alt+Tab).${c.reset}\n`)
-    runCommand('pnpm dev:app', 'Iniciar aplicativo Tauri + frontend Vite')
-  } else if (sub === '2') {
-    prepareDesktopEnvironment()
-    const debugExe = path.resolve(projectRoot, 'apps/desktop/src-tauri/target/debug/domus-remotedesk.exe')
-    const releaseExe = path.resolve(projectRoot, 'apps/desktop/src-tauri/target/release/domus-remotedesk.exe')
-    const targetExe = fs.existsSync(releaseExe) ? releaseExe : fs.existsSync(debugExe) ? debugExe : null
-
-    if (!targetExe) {
-      console.log(`  ${c.yellow}⚠ Executável compilado ainda não encontrado. Compilando binário dev...${c.reset}`)
-      runCommand('pnpm dev:app', 'Compilando e abrindo aplicativo')
+    console.log('O Vite deve escutar em 1420. Running confirma apenas o início do processo; não comprova janela visível.')
+    console.log('Marcadores: building-runtime → window-created-setup-entered → tray-ready → setup-returned → protection-ready; page-load identifica o carregamento do WebView.')
+    runCommand('pnpm dev:app', 'Iniciar Tauri + Vite')
+  } else if (choice === '2') {
+    const executable = path.resolve(projectRoot, 'apps/desktop/src-tauri/target/release/domus-remotedesk.exe')
+    if (!fs.existsSync(executable)) {
+      console.log('Release ainda não compilado. Use Builds do projeto ou a opção [1]. Um binário debug depende do Vite e não será aberto isoladamente.')
       return
     }
-
-    console.log(`  ${c.cyan}▸${c.reset} Iniciando executável: ${c.white}${targetExe}${c.reset}`)
-    const child = spawn(targetExe, [], {
-      detached: true,
-      stdio: 'ignore',
-      env: {
-        ...process.env,
-        WEBVIEW2_USER_DATA_FOLDER: getDevUserDataDir(),
-      },
-    })
-    child.unref()
-    console.log(`  ${c.green}✔${c.reset} ${c.bold}Domus RemoteDesk iniciado com sucesso!${c.reset} (PID: ${child.pid})\n`)
-  } else if (sub === '3') {
-    prepareDesktopEnvironment({ forceClean: true })
-    console.log(`  ${c.green}✔ Limpeza preventiva concluída com sucesso.${c.reset}\n`)
+    await launchCompiled(executable)
+  } else if (choice === '3') {
+    console.log('Nenhum processo será encerrado e nenhum cache será apagado.')
+    console.log('Último marcador building-runtime: criação do runtime/WebView ainda não completou o setup.')
+    console.log('Último marcador window-created-setup-entered: investigar instalação da bandeja.')
+    console.log('loading-revocations/loading-audit: armazenamento sendo verificado fora da thread de interface; IPC permanece bloqueado.')
+    console.log('protection-blocked: falha de proteção local; preserve os arquivos para recuperação.')
+    console.log('protection-ready sem page-load: investigar navegação/WebView/Vite. A ordem de page-load e setup pode variar.')
+  } else if (choice !== '0') {
+    throw new Error('Opção desktop inválida.')
   }
 }
