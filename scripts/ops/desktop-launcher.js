@@ -96,6 +96,9 @@ export async function handleDesktopSubmenu(prompt, runCommand, projectRoot) {
 
   if (sub === '1') {
     prepareDesktopEnvironment()
+    console.log(`  ${c.cyan}💡 DICA:${c.reset} ${c.dim}O modo desenvolvimento compila o Rust e mantém o terminal conectado ao Vite.${c.reset}`)
+    console.log(`  ${c.dim}   Assim que aparecer ${c.white}"Running target\\debug\\domus-remotedesk.exe"${c.reset}, o aplicativo ${c.green}${c.bold}já estará aberto${c.reset}${c.dim}.${c.reset}`)
+    console.log(`  ${c.dim}   (Procure o ícone do Domus RemoteDesk na barra de tarefas ou use Alt+Tab).${c.reset}\n`)
     runCommand('pnpm dev:app', 'Iniciar aplicativo Tauri + frontend Vite')
   } else if (sub === '2') {
     prepareDesktopEnvironment()
