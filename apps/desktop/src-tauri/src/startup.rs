@@ -1,0 +1,104 @@
+//! Startup is observable, and IPC remains closed until both durable stores are loaded.
+use serde::Serialize;
+use std::sync::atomic::{AtomicU8, Ordering};
+use tauri::Manager;
+
+#[derive(Default)]
+pub struct StartupState(AtomicU8);
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Pending,
+    Ready,
+    Blocked,
+}
+impl StartupState {
+    pub fn status(&self) -> Status {
+        match self.0.load(Ordering::Acquire) {
+            1 => Status::Ready,
+            2 => Status::Blocked,
+            _ => Status::Pending,
+        }
+    }
+    fn finish(&self, success: bool) {
+        let _ = self.0.compare_exchange(
+            0,
+            if success { 1 } else { 2 },
+            Ordering::Release,
+            Ordering::Relaxed,
+        );
+    }
+    pub fn allows(&self, command: &str) -> bool {
+        matches!(
+            command,
+            "get_startup_status" | "close_relay" | "close_native_session" | "release_session_input"
+        ) || self.status() == Status::Ready
+    }
+}
+
+#[tauri::command]
+pub fn get_startup_status(state: tauri::State<'_, StartupState>) -> Status {
+    state.status()
+}
+
+pub fn marker(stage: &'static str) {
+    // Deliberately no paths, IPC arguments, identities, tokens or captured content.
+    eprintln!("[startup] {stage}");
+}
+
+pub fn initialize(app: &tauri::AppHandle, root: std::path::PathBuf) {
+    let handle = app.clone();
+    let worker = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            let consent = worker.state::<crate::host_consent::ConsentState>();
+            marker("loading-revocations");
+            tauri::async_runtime::block_on(
+                consent.initialize_storage(root.join("host-revocations")),
+            )?;
+            marker("loading-audit");
+            consent.initialize_audit_storage(root.join("native-audit-outbox"))
+        })
+        .await;
+        let success = matches!(result, Ok(Ok(())));
+        handle.state::<StartupState>().finish(success);
+        marker(if success {
+            "protection-ready"
+        } else {
+            "protection-blocked"
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pending_and_failed_initialization_never_allow_identity_or_io_commands() {
+        let state = StartupState::default();
+        for name in [
+            "restore_support_host",
+            "review_host_request",
+            "connect_support_host",
+            "start_native_session",
+            "send_session_input",
+            "install_app_update",
+        ] {
+            assert!(!state.allows(name));
+        }
+        assert!(state.allows("get_startup_status"));
+        assert!(state.allows("close_relay"));
+        state.finish(false);
+        state.finish(true);
+        assert_eq!(state.status(), Status::Blocked);
+        assert!(!state.allows("start_native_session"));
+    }
+    #[test]
+    fn successful_initialization_opens_dispatch_only_once() {
+        let state = StartupState::default();
+        state.finish(true);
+        state.finish(false);
+        assert_eq!(state.status(), Status::Ready);
+        assert!(state.allows("restore_support_host"));
+    }
+}
