@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient } from '../generated/client/index.js'
 
 const prisma = new PrismaClient()
 try {

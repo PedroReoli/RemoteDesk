@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient } from '../generated/client/index.js'
 import { randomBytes, scrypt } from 'node:crypto'
 import { promisify } from 'node:util'
 
