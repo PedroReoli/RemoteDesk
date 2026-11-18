@@ -8,404 +8,480 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Domus RemoteDesk — Acesso Remoto Seguro e Descomplicado</title>
-  <meta name="description" content="Plataforma corporativa de suporte remoto e helpdesk Domus. Criptografia ponta a ponta, aprovação humana no Windows e zero atrito.">
+  <meta name="description" content="Plataforma corporativa de suporte e acesso remoto da Domus. Criptografia ponta a ponta X25519, consentimento nativo no Windows e alta performance.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --color-border: #FFDE59;
       --color-bg-primary: #001E24;
       --color-bg-secondary: #0F273F;
       --color-surface: #153350;
-      --color-surface-hover: #1b4063;
+      --color-surface-hover: #1c4266;
+      --color-card-border: rgba(255, 222, 89, 0.22);
       --color-text-primary: #FFFFFF;
       --color-text-muted: #94A3B8;
       --color-accent: #FFDE59;
       --color-accent-text: #0F273F;
       --color-success: #10B981;
+      --color-danger: #EF4444;
+      --font-sora: 'Sora', sans-serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
-      font-family: 'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      background: linear-gradient(180deg, var(--color-bg-primary) 0%, var(--color-bg-secondary) 100%);
+      font-family: var(--font-sans);
+      background-color: var(--color-bg-primary);
+      background-image: radial-gradient(circle at 50% 0%, rgba(255, 222, 89, 0.08) 0%, transparent 45%), linear-gradient(180deg, var(--color-bg-primary) 0%, var(--color-bg-secondary) 100%);
       color: var(--color-text-primary);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
-    header {
-      border-bottom: 1px solid rgba(255, 222, 89, 0.15);
-      backdrop-filter: blur(12px);
-      background: rgba(15, 39, 63, 0.85);
-      position: sticky;
-      top: 0;
-      z-index: 50;
-    }
-    .nav-container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 1rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      text-decoration: none;
-      color: #fff;
-    }
-    .brand-logo {
-      width: 2rem;
-      height: 2rem;
-      border-radius: 0.5rem;
-      background: var(--color-accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--color-accent-text);
-      font-weight: 800;
-      font-size: 1.125rem;
-    }
-    .brand-name {
-      font-weight: 700;
-      font-size: 1.125rem;
-      letter-spacing: -0.02em;
-    }
-    .brand-badge {
-      font-size: 0.7rem;
-      background: rgba(255, 222, 89, 0.15);
-      color: var(--color-accent);
-      border: 1px solid rgba(255, 222, 89, 0.3);
-      padding: 0.2rem 0.5rem;
-      border-radius: 9999px;
-      font-weight: 600;
-    }
-    .btn-header {
-      background: var(--color-accent);
-      color: var(--color-accent-text);
-      font-weight: 700;
-      font-size: 0.875rem;
-      padding: 0.5rem 1.125rem;
-      border-radius: 0.5rem;
-      text-decoration: none;
-      transition: all 0.2s ease;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .btn-header:hover {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-      box-shadow: 0 4px 14px rgba(255, 222, 89, 0.3);
-    }
-    main {
-      flex: 1;
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 3.5rem 1.5rem 4rem;
-      width: 100%;
-    }
-    .hero {
-      text-align: center;
-      max-width: 820px;
-      margin: 0 auto 4rem;
-    }
-    .hero-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: rgba(255, 222, 89, 0.1);
-      border: 1px solid rgba(255, 222, 89, 0.3);
-      color: var(--color-accent);
-      padding: 0.35rem 0.9rem;
-      border-radius: 9999px;
-      font-size: 0.8125rem;
-      font-weight: 600;
-      margin-bottom: 1.5rem;
-    }
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      background: var(--color-success);
-      border-radius: 50%;
-      box-shadow: 0 0 8px var(--color-success);
-    }
-    h1 {
-      font-size: clamp(2.2rem, 5vw, 3.5rem);
-      font-weight: 800;
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      margin-bottom: 1.25rem;
-    }
-    h1 span {
-      color: var(--color-accent);
-    }
-    .hero-lead {
-      font-size: clamp(1rem, 2vw, 1.2rem);
-      color: var(--color-text-muted);
-      margin-bottom: 2.5rem;
-      max-width: 680px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-    .download-card {
-      background: var(--color-surface);
-      border: 1px solid rgba(255, 222, 89, 0.35);
-      border-radius: 1rem;
-      padding: 2.25rem 2rem;
-      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
-      max-width: 580px;
-      margin: 0 auto;
-      text-align: center;
-    }
-    .btn-download {
-      background: var(--color-accent);
-      color: var(--color-accent-text);
-      font-size: 1.125rem;
-      font-weight: 800;
-      padding: 1rem 2rem;
-      border-radius: 0.625rem;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.75rem;
-      width: 100%;
-      transition: all 0.2s ease;
-      cursor: pointer;
-      border: none;
-    }
-    .btn-download:hover {
-      filter: brightness(1.08);
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(255, 222, 89, 0.35);
-    }
-    .btn-download svg {
-      width: 1.5rem;
-      height: 1.5rem;
-    }
-    .download-meta {
-      margin-top: 1rem;
-      font-size: 0.8125rem;
-      color: var(--color-text-muted);
-      display: flex;
-      justify-content: center;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    .download-meta strong {
-      color: #fff;
-    }
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1.5rem;
-      margin-top: 5rem;
-    }
-    .feature-card {
-      background: rgba(21, 51, 80, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 0.875rem;
-      padding: 1.75rem;
-      transition: all 0.2s ease;
-    }
-    .feature-card:hover {
-      border-color: rgba(255, 222, 89, 0.3);
-      transform: translateY(-2px);
-    }
-    .feature-icon {
-      width: 2.75rem;
-      height: 2.75rem;
-      border-radius: 0.625rem;
-      background: rgba(255, 222, 89, 0.12);
-      color: var(--color-accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.35rem;
-      margin-bottom: 1.25rem;
-    }
-    .feature-title {
-      font-size: 1.125rem;
-      font-weight: 700;
-      margin-bottom: 0.5rem;
-      letter-spacing: -0.01em;
-    }
-    .feature-desc {
-      font-size: 0.875rem;
-      color: var(--color-text-muted);
-      line-height: 1.6;
-    }
-    .steps-section {
-      margin-top: 5rem;
-      text-align: center;
-    }
-    .steps-heading {
-      font-size: 1.875rem;
-      font-weight: 800;
-      margin-bottom: 0.5rem;
-      letter-spacing: -0.02em;
-    }
-    .steps-sub {
-      color: var(--color-text-muted);
-      font-size: 1rem;
-      margin-bottom: 3rem;
-    }
-    .steps-container {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 1.5rem;
-      text-align: left;
-    }
-    .step-item {
-      background: rgba(15, 39, 63, 0.7);
-      border: 1px solid rgba(255, 222, 89, 0.15);
-      border-radius: 0.75rem;
-      padding: 1.5rem;
-    }
-    .step-number {
-      font-size: 0.75rem;
-      font-weight: 800;
-      color: var(--color-accent);
-      background: rgba(255, 222, 89, 0.15);
-      padding: 0.25rem 0.6rem;
-      border-radius: 0.35rem;
-      display: inline-block;
-      margin-bottom: 0.75rem;
-    }
-    .step-title {
-      font-size: 1rem;
-      font-weight: 700;
-      margin-bottom: 0.5rem;
-    }
-    .step-desc {
-      font-size: 0.85rem;
-      color: var(--color-text-muted);
-    }
-    footer {
-      border-top: 1px solid rgba(255, 222, 89, 0.15);
-      padding: 2.5rem 1.5rem;
-      text-align: center;
-      font-size: 0.8125rem;
-      color: var(--color-text-muted);
-      background: var(--color-bg-primary);
-    }
-    footer a {
-      color: var(--color-accent);
-      text-decoration: none;
-    }
-    footer a:hover {
-      text-decoration: underline;
+    .icon { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; display: inline-block; vertical-align: middle; flex-shrink: 0; }
+    .icon-lg { width: 26px; height: 26px; }
+
+    header { border-bottom: 1px solid rgba(255, 222, 89, 0.16); background: rgba(15, 39, 63, 0.88); backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 100; }
+    .nav-container { max-width: 1240px; margin: 0 auto; padding: 0.9rem 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
+    .brand { display: flex; align-items: center; gap: 0.85rem; text-decoration: none; color: #fff; }
+    .brand-symbol { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #FFDE59 0%, #E5C33E 100%); display: flex; align-items: center; justify-content: center; color: #0F273F; box-shadow: 0 4px 14px rgba(255, 222, 89, 0.25); }
+    .brand-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-title span { color: var(--color-accent); font-weight: 400; }
+    .nav-links { display: flex; align-items: center; gap: 1.75rem; }
+    .nav-link { color: var(--color-text-muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s ease; display: flex; align-items: center; gap: 0.4rem; }
+    .nav-link:hover { color: #fff; }
+    .nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; font-size: 0.88rem; padding: 0.55rem 1.25rem; border-radius: 8px; text-decoration: none; transition: all 0.2s ease; box-shadow: 0 2px 8px rgba(255, 222, 89, 0.2); }
+    .nav-btn:hover { background: #ffe57a; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(255, 222, 89, 0.35); }
+
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem; width: 100%; }
+
+    .hero-section { padding: 4.5rem 0 3.5rem; position: relative; }
+    .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 3.5rem; align-items: center; }
+    .hero-badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.9rem; border-radius: 9999px; background: rgba(255, 222, 89, 0.1); border: 1px solid rgba(255, 222, 89, 0.3); color: var(--color-accent); font-size: 0.82rem; font-weight: 600; margin-bottom: 1.5rem; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background-color: var(--color-success); box-shadow: 0 0 10px var(--color-success); animation: pulseAnimation 2s infinite; }
+    @keyframes pulseAnimation { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.85); } }
+    .hero-title { font-family: var(--font-sora); font-size: 3.1rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 1.25rem; }
+    .domus-highlight { position: relative; display: inline-block; color: var(--color-accent); white-space: nowrap; }
+    .domus-brush { position: absolute; left: 0; bottom: -4px; width: 100%; height: 6px; background: var(--color-border); opacity: 0.85; border-radius: 9999px; transform: rotate(-1.5deg); pointer-events: none; }
+    .hero-desc { font-size: 1.12rem; color: var(--color-text-muted); line-height: 1.65; margin-bottom: 2.2rem; max-width: 580px; }
+    .hero-cta-group { display: flex; flex-wrap: wrap; align-items: center; gap: 1.1rem; margin-bottom: 1.8rem; }
+    .btn-hero-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; background: var(--color-accent); color: var(--color-accent-text); font-family: var(--font-sora); font-weight: 700; font-size: 1.05rem; padding: 0.95rem 2.2rem; border-radius: 10px; text-decoration: none; box-shadow: 0 6px 20px rgba(255, 222, 89, 0.28); transition: all 0.22s ease; }
+    .btn-hero-primary:hover { background: #ffe785; transform: translateY(-2px); box-shadow: 0 8px 26px rgba(255, 222, 89, 0.42); }
+    .btn-hero-secondary { display: inline-flex; align-items: center; gap: 0.6rem; border: 1.5px solid rgba(255, 222, 89, 0.35); background: rgba(15, 39, 63, 0.6); color: #fff; font-weight: 600; font-size: 0.98rem; padding: 0.92rem 1.6rem; border-radius: 10px; text-decoration: none; transition: all 0.2s ease; backdrop-filter: blur(8px); }
+    .btn-hero-secondary:hover { border-color: var(--color-accent); color: var(--color-accent); background: rgba(255, 222, 89, 0.08); transform: translateY(-2px); }
+    .hero-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; color: var(--color-text-muted); font-size: 0.85rem; }
+    .hero-meta-item { display: flex; align-items: center; gap: 0.45rem; }
+    .hero-meta-item strong { color: #fff; }
+
+    .mockup-window { background: rgba(15, 39, 63, 0.78); border: 1px solid var(--color-card-border); border-radius: 16px; overflow: hidden; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 30px rgba(255, 222, 89, 0.07); backdrop-filter: blur(16px); position: relative; }
+    .mockup-header { background: rgba(0, 30, 36, 0.85); border-bottom: 1px solid rgba(255, 222, 89, 0.15); padding: 0.75rem 1.1rem; display: flex; justify-content: space-between; align-items: center; }
+    .mockup-controls { display: flex; gap: 0.45rem; }
+    .mockup-dot { width: 11px; height: 11px; border-radius: 50%; }
+    .dot-close { background: #FF5F56; }
+    .dot-min { background: #FFBD2E; }
+    .dot-max { background: #27C93F; }
+    .mockup-title { font-size: 0.78rem; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.02em; }
+    .mockup-status { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 600; color: var(--color-success); background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.15rem 0.55rem; border-radius: 9999px; }
+    .mockup-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1.2rem; }
+    .mockup-card { background: var(--color-surface); border: 1px solid rgba(255, 222, 89, 0.15); border-radius: 12px; padding: 1.25rem; }
+    .mockup-card-title { font-size: 0.75rem; font-weight: 700; color: var(--color-accent); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.6rem; display: flex; align-items: center; gap: 0.4rem; }
+    .code-display { display: flex; align-items: center; justify-content: space-between; background: rgba(0, 30, 36, 0.65); border: 1px solid rgba(255, 222, 89, 0.25); border-radius: 8px; padding: 0.6rem 0.9rem; }
+    .code-number { font-family: var(--font-sora); font-size: 1.55rem; font-weight: 700; letter-spacing: 0.16em; color: #fff; }
+    .code-copy-btn { background: rgba(255, 222, 89, 0.15); border: 1px solid rgba(255, 222, 89, 0.3); color: var(--color-accent); padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.3rem; transition: all 0.2s ease; }
+    .code-copy-btn:hover { background: var(--color-accent); color: var(--color-accent-text); }
+    .mockup-footer-note { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 0.5rem; }
+    .mockup-dialog-preview { background: rgba(0, 30, 36, 0.85); border: 1px solid rgba(255, 222, 89, 0.3); border-radius: 10px; padding: 0.9rem 1.1rem; display: flex; align-items: center; gap: 0.9rem; }
+    .dialog-icon { width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 222, 89, 0.12); border: 1px solid rgba(255, 222, 89, 0.25); color: var(--color-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .dialog-text { flex: 1; }
+    .dialog-heading { font-size: 0.82rem; font-weight: 700; color: #fff; }
+    .dialog-sub { font-size: 0.74rem; color: var(--color-text-muted); }
+    .dialog-badge { font-size: 0.72rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 6px; background: rgba(16, 185, 129, 0.15); color: var(--color-success); border: 1px solid rgba(16, 185, 129, 0.3); }
+
+    section { padding: 5rem 0; }
+    .section-header { text-align: center; max-width: 720px; margin: 0 auto 3.5rem; }
+    .section-tag { font-size: 0.82rem; font-weight: 700; color: var(--color-accent); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.6rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+    .section-title { font-family: var(--font-sora); font-size: 2.35rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1rem; line-height: 1.25; }
+    .section-desc { font-size: 1.05rem; color: var(--color-text-muted); line-height: 1.6; }
+
+    .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8rem; }
+    .step-card { background: rgba(15, 39, 63, 0.65); border: 1px solid var(--color-card-border); border-radius: 16px; padding: 2.2rem 1.8rem; position: relative; transition: all 0.25s ease; backdrop-filter: blur(10px); }
+    .step-card:hover { transform: translateY(-4px); border-color: var(--color-accent); background: rgba(21, 51, 80, 0.85); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3); }
+    .step-badge { display: inline-block; font-family: var(--font-sora); font-size: 0.72rem; font-weight: 700; color: var(--color-accent); background: rgba(255, 222, 89, 0.12); border: 1px solid rgba(255, 222, 89, 0.25); padding: 0.25rem 0.65rem; border-radius: 9999px; letter-spacing: 0.05em; margin-bottom: 1.2rem; }
+    .step-icon-wrap { width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(135deg, rgba(255, 222, 89, 0.15) 0%, rgba(255, 222, 89, 0.04) 100%); border: 1px solid rgba(255, 222, 89, 0.25); color: var(--color-accent); display: flex; align-items: center; justify-content: center; margin-bottom: 1.35rem; }
+    .step-title { font-family: var(--font-sora); font-size: 1.25rem; font-weight: 600; margin-bottom: 0.65rem; color: #fff; }
+    .step-desc { font-size: 0.95rem; color: var(--color-text-muted); line-height: 1.55; }
+
+    .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8rem; }
+    .feature-card { background: rgba(15, 39, 63, 0.55); border: 1px solid var(--color-card-border); border-radius: 16px; padding: 2rem 1.65rem; transition: all 0.25s ease; display: flex; flex-direction: column; gap: 0.85rem; }
+    .feature-card:hover { transform: translateY(-3px); border-color: var(--color-accent); background: rgba(21, 51, 80, 0.75); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25); }
+    .feature-icon-box { width: 44px; height: 44px; border-radius: 10px; background: rgba(255, 222, 89, 0.1); border: 1px solid rgba(255, 222, 89, 0.22); color: var(--color-accent); display: flex; align-items: center; justify-content: center; }
+    .feature-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 600; color: #fff; }
+    .feature-desc { font-size: 0.92rem; color: var(--color-text-muted); line-height: 1.55; }
+
+    .comparison-table-wrapper { background: rgba(15, 39, 63, 0.6); border: 1px solid var(--color-card-border); border-radius: 16px; overflow: hidden; backdrop-filter: blur(12px); }
+    .comparison-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .comparison-table th, .comparison-table td { padding: 1.1rem 1.5rem; border-bottom: 1px solid rgba(255, 222, 89, 0.12); font-size: 0.94rem; }
+    .comparison-table th { background: rgba(0, 30, 36, 0.85); font-family: var(--font-sora); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em; }
+    .comparison-table th.col-highlight { color: var(--color-accent); background: rgba(255, 222, 89, 0.08); border-left: 1px solid rgba(255, 222, 89, 0.2); border-right: 1px solid rgba(255, 222, 89, 0.2); }
+    .comparison-table td.col-highlight { background: rgba(255, 222, 89, 0.04); border-left: 1px solid rgba(255, 222, 89, 0.15); border-right: 1px solid rgba(255, 222, 89, 0.15); font-weight: 600; color: #fff; }
+    .status-check { color: var(--color-success); display: inline-flex; align-items: center; gap: 0.4rem; }
+    .status-cross { color: #94A3B8; display: inline-flex; align-items: center; gap: 0.4rem; }
+
+    .cta-banner { background: linear-gradient(135deg, rgba(15, 39, 63, 0.9) 0%, rgba(0, 30, 36, 0.95) 100%); border: 1px solid var(--color-accent); border-radius: 20px; padding: 3.5rem 2.5rem; text-align: center; position: relative; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), 0 0 24px rgba(255, 222, 89, 0.12); }
+    .cta-banner-title { font-family: var(--font-sora); font-size: 2.2rem; font-weight: 700; margin-bottom: 0.9rem; letter-spacing: -0.02em; }
+    .cta-banner-desc { font-size: 1.05rem; color: var(--color-text-muted); max-width: 620px; margin: 0 auto 2.2rem; }
+
+    footer { border-top: 1px solid rgba(255, 222, 89, 0.15); background: rgba(0, 30, 36, 0.95); padding: 3rem 0; font-size: 0.88rem; color: var(--color-text-muted); margin-top: auto; }
+    .footer-flex { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem; }
+    .footer-links { display: flex; gap: 1.6rem; align-items: center; }
+    .footer-link { color: var(--color-text-muted); text-decoration: none; transition: color 0.2s ease; }
+    .footer-link:hover { color: var(--color-accent); }
+
+    @media (max-width: 980px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 2.5rem; }
+      .steps-grid, .features-grid { grid-template-columns: 1fr; }
+      .hero-title { font-size: 2.3rem; }
+      .nav-links { display: none; }
     }
   </style>
 </head>
 <body>
+
+  <!-- Header -->
   <header>
     <div class="nav-container">
       <a href="/site" class="brand">
-        <div class="brand-logo">D</div>
-        <div class="brand-name">Domus RemoteDesk</div>
-        <span class="brand-badge">v${API_VERSION}</span>
+        <div class="brand-symbol">
+          <svg class="icon icon-lg" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+        </div>
+        <div class="brand-title">DOMUS <span>RemoteDesk</span></div>
       </a>
-      <a href="/download" class="btn-header">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        Baixar .exe
+      <div class="nav-links">
+        <a href="#como-funciona" class="nav-link">Como Funciona</a>
+        <a href="#seguranca" class="nav-link">Segurança & Performance</a>
+        <a href="#comparativo" class="nav-link">Comparativo</a>
+        <a href="/docs" class="nav-link" target="_blank" rel="noopener">
+          API Docs
+          <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </a>
+      </div>
+      <a href="/download" class="nav-btn">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Baixar para Windows
       </a>
     </div>
   </header>
 
+  <!-- Main Content -->
   <main>
-    <section class="hero">
-      <div class="hero-pill">
-        <div class="pulse-dot"></div>
-        Acesso Remoto Rápido · Windows 10/11
-      </div>
-      <h1>Suporte técnico seguro e <span>sem atrito</span>.</h1>
-      <p class="hero-lead">
-        Conecte-se com seu técnico de confiança em segundos. Sem senhas gravadas, com consentimento humano local no Windows e criptografia de ponta a ponta.
-      </p>
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="hero-badge">
+              <span class="pulse-dot"></span>
+              <span>Domus Tecnologia · Protocolo Soberano v${API_VERSION}</span>
+            </div>
+            <h1 class="hero-title">
+              Tecnologia sob medida para<br>
+              <span class="domus-highlight">
+                acesso e suporte remoto
+                <span class="domus-brush"></span>
+              </span>
+            </h1>
+            <p class="hero-desc">
+              Plataforma corporativa de suporte e controle remoto desenvolvida pela Domus.
+              Criptografia ponta a ponta X25519, consentimento soberano nativo do Windows e alta taxa de quadros sem intermediários invadindo seus dados.
+            </p>
+            <div class="hero-cta-group">
+              <a href="/download" class="btn-hero-primary" id="cta-download">
+                <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Baixar Domus RemoteDesk
+              </a>
+              <a href="/docs" class="btn-hero-secondary" target="_blank" rel="noopener">
+                <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+                OpenAPI & Docs
+              </a>
+            </div>
+            <div class="hero-meta-bar">
+              <div class="hero-meta-item">
+                <svg class="icon" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+                <span>Compatível com <strong>Windows 10 / 11 (64-bit)</strong></span>
+              </div>
+              <div class="hero-meta-item">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span id="file-size-badge">Instalador oficial verificado (~3.3 MB)</span>
+              </div>
+            </div>
+          </div>
 
-      <div class="download-card">
-        <a href="/download" class="btn-download" id="cta-download">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          Baixar Domus RemoteDesk
-        </a>
-        <div class="download-meta" id="meta-text">
-          <span>Versão: <strong>v${API_VERSION}</strong></span>
-          <span>Compatível: <strong>Windows 10/11 (64-bit)</strong></span>
-          <span id="file-size-info">Instalador oficial verificado</span>
+          <!-- Mockup Janela Desktop -->
+          <div>
+            <div class="mockup-window">
+              <div class="mockup-header">
+                <div class="mockup-controls">
+                  <span class="mockup-dot dot-close"></span>
+                  <span class="mockup-dot dot-min"></span>
+                  <span class="mockup-dot dot-max"></span>
+                </div>
+                <div class="mockup-title">Domus RemoteDesk v${API_VERSION}</div>
+                <div class="mockup-status">
+                  <span class="pulse-dot" style="width:6px;height:6px;"></span>
+                  TLS 1.3 Ativo
+                </div>
+              </div>
+              <div class="mockup-body">
+                <div class="mockup-card">
+                  <div class="mockup-card-title">
+                    <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                    Código de Conexão Temporário
+                  </div>
+                  <div class="code-display">
+                    <span class="code-number">749 · 281</span>
+                    <button class="code-copy-btn" onclick="navigator.clipboard.writeText('749281'); this.innerText='Copiado!'; setTimeout(()=>this.innerHTML='<svg class=\"icon\" style=\"width:14px;height:14px;\" viewBox=\"0 0 24 24\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></svg> Copiar', 1500);">
+                      <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      Copiar
+                    </button>
+                  </div>
+                  <div class="mockup-footer-note">Compartilhe este código apenas com o técnico da sua confiança.</div>
+                </div>
+
+                <div class="mockup-dialog-preview">
+                  <div class="dialog-icon">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                  </div>
+                  <div class="dialog-text">
+                    <div class="dialog-heading">Consentimento Nativo Windows</div>
+                    <div class="dialog-sub">Autorização soberana na janela oficial do sistema operacional</div>
+                  </div>
+                  <div class="dialog-badge">Fail-Closed</div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="steps-section">
-      <h2 class="steps-heading">Como funciona em 3 passos</h2>
-      <p class="steps-sub">Simples para quem recebe suporte, potente para quem atende.</p>
-      <div class="steps-container">
-        <div class="step-item">
-          <span class="step-number">PASSO 1</span>
-          <h3 class="step-title">1. Baixe e abra</h3>
-          <p class="step-desc">Sem instalação complexa e sem exigir login para o cliente atendido. Basta abrir o aplicativo.</p>
+    <!-- Como Funciona Section -->
+    <section id="como-funciona">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-tag">
+            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Fluxo Descomplicado
+          </div>
+          <h2 class="section-title">
+            Como funciona em <span class="domus-highlight">3 passos simples<span class="domus-brush"></span></span>
+          </h2>
+          <p class="section-desc">Zero atrito para quem precisa de ajuda e controle absoluto para o operador de suporte.</p>
         </div>
-        <div class="step-item">
-          <span class="step-number">PASSO 2</span>
-          <h3 class="step-title">2. Copie o código</h3>
-          <p class="step-desc">Gere seu código de acesso temporário com 1 clique e envie para o técnico de confiança.</p>
-        </div>
-        <div class="step-item">
-          <span class="step-number">PASSO 3</span>
-          <h3 class="step-title">3. Autorize no Windows</h3>
-          <p class="step-desc">Você confere a identidade do prestador no diálogo nativo do Windows e encerra a qualquer momento.</p>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-badge">PASSO 01</span>
+            <div class="step-icon-wrap">
+              <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </div>
+            <h3 class="step-title">1. Baixe e Abra</h3>
+            <p class="step-desc">Sem instalação pesada, sem privilégios de administrador complexos e sem obrigar o cliente atendido a criar conta. Basta abrir o aplicativo leve.</p>
+          </div>
+
+          <div class="step-card">
+            <span class="step-badge">PASSO 02</span>
+            <div class="step-icon-wrap">
+              <svg class="icon icon-lg" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+            </div>
+            <h3 class="step-title">2. Compartilhe o Código</h3>
+            <p class="step-desc">Um código efêmero de 6 dígitos é gerado instantaneamente no seu painel. Copie com 1 clique e envie para o técnico corporativo responsável.</p>
+          </div>
+
+          <div class="step-card">
+            <span class="step-badge">PASSO 03</span>
+            <div class="step-icon-wrap">
+              <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3 class="step-title">3. Autorize no Windows</h3>
+            <p class="step-desc">Você confere o nome do técnico na janela nativa do Windows e decide se autoriza. Encerre ou pause a transmissão a qualquer segundo.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="features-grid">
-      <div class="feature-card">
-        <div class="feature-icon">🔒</div>
-        <h3 class="feature-title">Criptografia Ponta a Ponta</h3>
-        <p class="feature-desc">Canal cifrado ChaCha20-Poly1305 com troca mútua de chaves efêmeras X25519. Nem mesmo nosso servidor consegue decodificar sua tela.</p>
+    <!-- Segurança & Performance Section -->
+    <section id="seguranca">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-tag">
+            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Arquitetura Soberana
+          </div>
+          <h2 class="section-title">
+            Segurança de nível militar com <span class="domus-highlight">máxima fluidez<span class="domus-brush"></span></span>
+          </h2>
+          <p class="section-desc">Criado com foco absoluto em soberania de dados, integridade de transmissão e resposta em tempo real.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3 class="feature-title">Criptografia Ponta a Ponta</h3>
+            <p class="feature-desc">Troca mútua de chaves efêmeras X25519 e cifra simétrica ChaCha20-Poly1305. Nem o relay da Domus consegue decodificar seus quadros ou comandos.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3 class="feature-title">Consentimento Local Obrigatório</h3>
+            <p class="feature-desc">Nenhum mouse ou tela é transmitido sem autorização explícita na janela oficial do Windows. Imune a injeções em navegador ou scripts externos.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <h3 class="feature-title">Engine Rust em 15–30 FPS</h3>
+            <p class="feature-desc">Captura e compressão em Rust nativo com reciclagem de buffers, latência imperceptível e taxa de atualização fluida para diagnósticos rápidos.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+            </div>
+            <h3 class="feature-title">Princípio Fail-Closed</h3>
+            <p class="feature-desc">Qualquer anomalia de rede, timeout, chave corrompida ou revogação local corta instantaneamente a transmissão e desassocia o controle de entrada.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+            </div>
+            <h3 class="feature-title">Auditoria e Transparência</h3>
+            <p class="feature-desc">Registro estruturado de conexões, identificação verificada do operador e rastreabilidade total sem qualquer gravação oculta de tela.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon-box">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </div>
+            <h3 class="feature-title">Relay Dedicado e Soberano</h3>
+            <p class="feature-desc">Infraestrutura hospedada na nuvem dedicada da Domus sob TLS 1.3 e HTTP/2, sem transitar por servidores públicos compartilhados desconhecidos.</p>
+          </div>
+        </div>
       </div>
-      <div class="feature-card">
-        <div class="feature-icon">🛡️</div>
-        <h3 class="feature-title">Consentimento Soberano</h3>
-        <p class="feature-desc">Nenhum mouse ou tela é transmitido sem autorização explícita na janela oficial do Windows. Imune a injeções em navegador.</p>
+    </section>
+
+    <!-- Comparativo Section -->
+    <section id="comparativo">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-tag">
+            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            Transparência Absoluta
+          </div>
+          <h2 class="section-title">
+            Domus RemoteDesk vs <span class="domus-highlight">Soluções Tradicionais<span class="domus-brush"></span></span>
+          </h2>
+          <p class="section-desc">Entenda por que empresas e profissionais confiam na nossa abordagem transparente e sem bloqueios comerciais.</p>
+        </div>
+
+        <div class="comparison-table-wrapper">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Recurso de Segurança / Uso</th>
+                <th class="col-highlight">Domus RemoteDesk</th>
+                <th>Soluções Legadas (AnyDesk / TeamViewer)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Criptografia Ponta a Ponta Real</strong></td>
+                <td class="col-highlight"><span class="status-check"><svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Sim (X25519 + ChaCha20)</span></td>
+                <td><span class="status-cross"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> Proprietária / Em Nuvem Terceira</span></td>
+              </tr>
+              <tr>
+                <td><strong>Consentimento Soberano Local</strong></td>
+                <td class="col-highlight"><span class="status-check"><svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Janela Nativa Windows (Imune a Web)</span></td>
+                <td><span class="status-cross"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> Injeções de Tela e Web Views</span></td>
+              </tr>
+              <tr>
+                <td><strong>Sem Bloqueios de Timeout Comercial</strong></td>
+                <td class="col-highlight"><span class="status-check"><svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Livre & Sem Telas de Bloqueio</span></td>
+                <td><span class="status-cross"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> Bloqueios Frequentes com Timeout</span></td>
+              </tr>
+              <tr>
+                <td><strong>Tamanho do Executável</strong></td>
+                <td class="col-highlight"><span class="status-check"><svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Ultraleve (~3.3 MB)</span></td>
+                <td><span class="status-cross"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> 35 MB a 65 MB</span></td>
+              </tr>
+              <tr>
+                <td><strong>Hospedagem & Relay Próprio</strong></td>
+                <td class="col-highlight"><span class="status-check"><svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Nuvem Dedicada Domus (TLS 1.3)</span></td>
+                <td><span class="status-cross"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> Servidores Compartilhados no Exterior</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div class="feature-card">
-        <div class="feature-icon">⚡</div>
-        <h3 class="feature-title">Fluidez & Alta Taxa de Quadros</h3>
-        <p class="feature-desc">Engine nativa em Rust com streaming otimizado de até 15–30 FPS e resposta imediata de teclado e mouse.</p>
+    </section>
+
+    <!-- Final CTA Banner -->
+    <section>
+      <div class="container">
+        <div class="cta-banner">
+          <h2 class="cta-banner-title">Pronto para ter suporte remoto seguro e sem atritos?</h2>
+          <p class="cta-banner-desc">Baixe agora o instalador oficial para Windows ou explore nossa API para automações e integrações corporativas.</p>
+          <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
+            <a href="/download" class="btn-hero-primary">
+              <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Baixar Domus RemoteDesk
+            </a>
+            <a href="/docs" class="btn-hero-secondary" target="_blank" rel="noopener">
+              <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+              Documentação da API
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
+  <!-- Footer -->
   <footer>
-    <p>© 2026 Domus Desenvolvimento de Software. Domus RemoteDesk v${API_VERSION}. Todos os direitos reservados.</p>
-    <p style="margin-top: 0.5rem;">
-      <a href="/download">Download Direto</a> · <a href="/download/info">Informações da Versão</a> · <a href="/readyz">Status do Serviço</a>
-    </p>
+    <div class="container">
+      <div class="footer-flex">
+        <div>
+          <strong style="color:#fff; font-family:var(--font-sora);">DOMUS RemoteDesk</strong> — Tecnologia sob medida para transformar seu negócio.
+          <div style="font-size:0.8rem; margin-top:0.35rem;">© 2026 Domus Desenvolvimento de Software. Todos os direitos reservados.</div>
+        </div>
+        <div class="footer-links">
+          <a href="/download" class="footer-link">Download Direto</a>
+          <a href="/download/info" class="footer-link">Metadados da Versão</a>
+          <a href="/docs" class="footer-link">Swagger / OpenAPI</a>
+          <a href="/readyz" class="footer-link">Status do Serviço</a>
+        </div>
+      </div>
+    </div>
   </footer>
 
   <script>
-    // Carrega tamanho e informações em tempo real da API
     fetch('/download/info')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.size) {
-          const mb = (data.size / (1024 * 1024)).toFixed(1);
-          const sizeEl = document.getElementById('file-size-info');
-          if (sizeEl) sizeEl.innerHTML = 'Tamanho: <strong>~' + mb + ' MB</strong>';
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.size) {
+          const mb = (d.size / (1024 * 1024)).toFixed(1);
+          const badge = document.getElementById('file-size-badge');
+          if (badge) badge.innerText = 'Instalador oficial verificado (~' + mb + ' MB)';
         }
       })
       .catch(() => {});
