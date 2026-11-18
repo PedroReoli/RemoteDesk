@@ -134,7 +134,11 @@ pub fn run() {
                 .initialize_audit_storage(audit_root);
             #[cfg(debug_assertions)]
             {
-                let _window = app.get_webview_window("main");
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
             }
             Ok(())
         })
