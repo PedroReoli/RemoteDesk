@@ -83,33 +83,29 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     finally { setRevoking((ids) => ids.filter((value) => value !== id)) }
   }
   return <Card as="section" aria-labelledby="host-consent-title">
-    <CardHeader><CardTitle id="host-consent-title">Pedidos de suporte neste computador</CardTitle><CardDescription>Confira operador, ação e validade antes de decidir no diálogo protegido do Windows. Aprovar não inicia transporte.</CardDescription></CardHeader>
-    <CardContent className="space-y-4">
+    <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="host-consent-title">Pedidos de suporte neste computador</CardTitle><div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!native || busy} onClick={() => void run(listHostRequests)}><RefreshCw aria-hidden="true" />Consultar pedidos na API</Button><Button size="sm" variant="ghost" disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</Button></div></div><CardDescription>Confira operador, ação e validade antes de decidir no diálogo protegido do Windows. Aprovar não inicia transporte.</CardDescription></CardHeader>
+    <CardContent className="space-y-3">
     {!native && <Alert role="status" variant="warning">Este fluxo exige o aplicativo Windows instalado.</Alert>}
-    <div className="flex flex-wrap gap-3"><Button disabled={!native || busy} onClick={() => void run(listHostRequests)}><RefreshCw aria-hidden="true" />Consultar pedidos na API</Button>
-    <Button variant="secondary" disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</Button></div>
-    {busy && <p role="status">Aguardando consulta ou decisão na janela nativa…</p>}
+    {busy && <p role="status" className="text-xs">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
-    {entries.length === 0 && <p>Nenhum pedido carregado na memória local. Consulte a API para verificar pendências.</p>}
-    <ul className="space-y-3">{entries.map((entry) => {
+    {entries.length === 0 && <p className="text-xs text-domus-muted">Nenhum pedido pendente neste momento. Ao receber um pedido, ele aparecerá aqui automaticamente.</p>}
+    <ul className="space-y-2.5">{entries.map((entry) => {
       const presentation = statusPresentation[entry.localStatus] ?? { label: 'Estado desconhecido; bloqueado', variant: 'danger' as const }
-      return <li key={entry.request.id} className="space-y-3 rounded-xl border border-domus-border bg-domus-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Pedido de {entry.request.operatorId}</h3><Badge role="status" variant={presentation.variant}>{presentation.label}</Badge></div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div><dt className="text-domus-muted">Dispositivo</dt><dd className="break-all font-medium text-domus-ink">{entry.request.deviceId}</dd></div>
-        <div><dt className="text-domus-muted">Permissão solicitada</dt><dd className="font-medium text-domus-ink">{entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</dd></div>
-        <div><dt className="text-domus-muted">ID do pedido</dt><dd className="break-all font-medium text-domus-ink">{entry.request.id}</dd></div>
-        <div><dt className="text-domus-muted">Válido até</dt><dd className="font-medium text-domus-ink"><time dateTime={entry.request.expiresAt} title={entry.request.expiresAt}>{formatExpiration(entry.request.expiresAt)}</time></dd></div>
+      return <li key={entry.request.id} className="space-y-2.5 rounded-lg border border-domus-border bg-domus-paper/70 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Pedido de {entry.request.operatorId}</h3><Badge role="status" variant={presentation.variant}>{presentation.label}</Badge></div>
+      <dl className="grid gap-2 text-xs sm:grid-cols-2">
+        <div><dt className="text-domus-muted">Permissão solicitada</dt><dd className="font-semibold text-domus-ink">{entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</dd></div>
+        <div><dt className="text-domus-muted">Válido até</dt><dd className="font-medium tabular-nums text-domus-ink"><time dateTime={entry.request.expiresAt} title={entry.request.expiresAt}>{formatExpiration(entry.request.expiresAt)}</time></dd></div>
       </dl>
-      <p>{entry.message}</p>
-      <div className="flex flex-wrap gap-3">
-        <Button disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
-        <Button variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
+      <p className="text-xs text-domus-muted">{entry.message}</p>
+      <div className="flex flex-wrap gap-2.5">
+        <Button size="sm" disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
+        <Button size="sm" variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
         </Button>
       </div>
+      <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Identificadores técnicos</summary><dl className="mt-1.5 grid gap-2 sm:grid-cols-2"><div><dt>Dispositivo</dt><dd className="break-all font-mono text-domus-ink">{entry.request.deviceId}</dd></div><div><dt>ID do pedido</dt><dd className="break-all font-mono text-domus-ink">{entry.request.id}</dd></div></dl></details>
     </li>})}</ul>
-    <p className="text-sm text-domus-muted">Recusas e revogações persistem neste usuário Windows. Reconcilie os bloqueios com a API antes de reconectar; reabrir o app nunca restaura uma aprovação. O relay não libera compartilhamento sozinho: a ponte cifrada exige handshake, prova de vida e uma autorização nativa adicional do monitor.</p>
     </CardContent>
   </Card>
 }

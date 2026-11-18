@@ -8,17 +8,17 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-domus-accent text-white shadow-sm hover:bg-domus-accent-strong',
-        secondary: 'border border-domus-border bg-domus-surface text-domus-ink hover:bg-domus-paper',
+        default: 'bg-domus-accent text-domus-on-accent shadow-sm hover:bg-domus-accent-strong',
+        secondary: 'border border-domus-border bg-domus-paper text-domus-ink hover:bg-domus-border/60',
         ghost: 'text-domus-muted hover:bg-domus-paper hover:text-domus-ink',
         outline: 'border border-domus-border bg-transparent text-domus-ink hover:border-domus-accent hover:bg-domus-accent-soft',
-        danger: 'bg-domus-danger text-white hover:bg-domus-danger-strong',
+        danger: 'bg-domus-danger-strong text-white hover:bg-domus-danger',
       },
       size: {
-        default: 'h-10',
-        sm: 'h-9 min-h-9 px-3 text-xs',
-        lg: 'h-11 px-5',
-        icon: 'size-10 min-h-10 px-0',
+        default: 'h-9 min-h-9',
+        sm: 'h-8 min-h-8 px-3 text-xs',
+        lg: 'h-10 min-h-10 px-5',
+        icon: 'size-9 min-h-9 px-0',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

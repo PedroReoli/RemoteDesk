@@ -25,6 +25,10 @@ it('binds frames and input to the current native generation and clears on end', 
     expect(canvas.width).not.toBe(99)
     await act(async () => listeners.get('session:frame')!({ payload: { requestId: 'r1', generation: 9, frame } }))
     expect(canvas.width).toBe(2)
+    const expand = Array.from(el.querySelectorAll('button')).find(b => b.textContent === 'Expandir visualização')!
+    expect(expand).toBeDefined()
+    await act(async () => expand.click())
+    expect(Array.from(el.querySelectorAll('button')).some(b => b.textContent === 'Recolher visualização')).toBe(true)
     await act(async () => (el.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     expect(canvas.tabIndex).toBe(0)
     await act(async () => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true })))
