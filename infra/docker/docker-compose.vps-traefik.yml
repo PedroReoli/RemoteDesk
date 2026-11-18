@@ -50,6 +50,10 @@ services:
         source: ${SIGNALING_TLS_DIRECTORY:?Defina o diretório TLS externo ao Git}
         target: /run/remotedesk/tls
         read_only: true
+      - type: bind
+        source: ./downloads
+        target: /app/downloads
+        read_only: true
     ports:
       - "127.0.0.1:3001:3001"
       - "${SIGNALING_BIND_ADDRESS:?Defina o IPv4 protegido do relay}:${SIGNALING_PORT:-3002}:3002"

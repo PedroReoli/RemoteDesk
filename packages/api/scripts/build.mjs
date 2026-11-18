@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,6 +15,11 @@ const result = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], {
 })
 if (result.error) throw result.error
 if (result.status !== 0) process.exit(result.status ?? 1)
+
+const buildInfoSrc = join(root, 'src/build-info.json')
+if (existsSync(buildInfoSrc)) {
+  copyFileSync(buildInfoSrc, join(output, 'build-info.json'))
+}
 
 function authoredFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {

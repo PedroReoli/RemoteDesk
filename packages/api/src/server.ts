@@ -17,6 +17,8 @@ import { sessionAuthorizationRoutes } from './routes/session-authorization.js'
 import { sessionRequestRoutes } from './routes/session-requests.js'
 import { operatorIdentityRoutes } from './routes/operator-identity.js'
 import { supportRoutes } from './routes/support.js'
+import { downloadRoutes } from './routes/download.js'
+import { landingRoutes } from './routes/landing.js'
 import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
@@ -128,7 +130,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   })
 
   server.register(async (service) => {
-    service.get('/', async (_request, reply) => reply.redirect('/docs'))
+    service.get('/', async (_request, reply) => reply.redirect('/site'))
     const healthResponse = { type: 'object', properties: { status: { type: 'string' }, service: { type: 'string' }, timestamp: { type: 'string' }, version: { type: 'string' } } }
   service.get('/healthz', { schema: { operationId: 'healthz', summary: 'Liveness check', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: API_VERSION }))
   service.get('/readyz', { schema: { operationId: 'readyz', summary: 'Readiness check', description: 'Checks connectivity to the configured database.', tags: ['service'], response: { 200: { type: 'object', properties: { status: { type: 'string' } } }, 503: { type: 'object', properties: { status: { type: 'string' } } } } } }, async (request, reply) => {
@@ -154,6 +156,8 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   server.register(sessionRequestRoutes, { prisma, prefix: '/api/v1/session-requests' })
   server.register(sessionRoutes, { prisma, prefix: '/api/v1/sessions' })
   server.register(mcpRoutes, { prisma, prefix: '/api/v1/mcp' })
+  server.register(downloadRoutes)
+  server.register(landingRoutes)
 
   server.setErrorHandler((error, request, reply) => {
     const err = error as { statusCode?: number; message?: string; code?: string; validation?: Array<{ keyword?: string; params?: { missingProperty?: string }; message?: string }> }
