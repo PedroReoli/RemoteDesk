@@ -15,16 +15,16 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
   <style>
     :root {
       --color-border: #FFDE59;
-      --color-bg-primary: #001E24;
+      --color-bg-primary: #FFFFFF;
+      --color-bg-alt: #F8FAFC;
+      --color-bg-dark: #001E24;
       --color-bg-secondary: #0F273F;
       --color-surface: #153350;
-      --color-surface-hover: #1c4266;
-      --color-card-border: rgba(255, 222, 89, 0.22);
-      --color-text-primary: #FFFFFF;
-      --color-text-muted: #94A3B8;
+      --color-text-primary: #0F273F;
+      --color-text-muted: #64748B;
       --color-accent: #FFDE59;
       --color-accent-text: #0F273F;
-      --color-success: #10B981;
+      --color-success: #059669;
       --color-danger: #EF4444;
       --font-sora: 'Sora', sans-serif;
       --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -34,7 +34,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     body {
       font-family: var(--font-sans);
       background-color: var(--color-bg-primary);
-      background-image: radial-gradient(circle at 50% 0%, rgba(255, 222, 89, 0.08) 0%, transparent 45%), linear-gradient(180deg, var(--color-bg-primary) 0%, var(--color-bg-secondary) 100%);
       color: var(--color-text-primary);
       min-height: 100vh;
       display: flex;
@@ -46,100 +45,102 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     .icon { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; display: inline-block; vertical-align: middle; flex-shrink: 0; }
     .icon-lg { width: 26px; height: 26px; }
 
-    header { border-bottom: 1px solid rgba(255, 222, 89, 0.16); background: rgba(15, 39, 63, 0.88); backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 100; }
+    header { border-bottom: 1px solid rgba(15, 39, 63, 0.08); background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03); }
     .nav-container { max-width: 1240px; margin: 0 auto; padding: 0.9rem 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
-    .brand { display: flex; align-items: center; gap: 0.85rem; text-decoration: none; color: #fff; }
-    .brand-symbol { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #FFDE59 0%, #E5C33E 100%); display: flex; align-items: center; justify-content: center; color: #0F273F; box-shadow: 0 4px 14px rgba(255, 222, 89, 0.25); }
+    .brand { display: flex; align-items: center; gap: 0.85rem; text-decoration: none; color: var(--color-text-primary); }
+    .brand-symbol { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #FFDE59 0%, #E5C33E 100%); display: flex; align-items: center; justify-content: center; color: #0F273F; box-shadow: 0 4px 14px rgba(255, 222, 89, 0.35); }
     .brand-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
-    .brand-title span { color: var(--color-accent); font-weight: 400; }
+    .brand-title span { color: #8A6D00; font-weight: 600; }
     .nav-links { display: flex; align-items: center; gap: 1.75rem; }
     .nav-link { color: var(--color-text-muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s ease; display: flex; align-items: center; gap: 0.4rem; }
-    .nav-link:hover { color: #fff; }
-    .nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; font-size: 0.88rem; padding: 0.55rem 1.25rem; border-radius: 8px; text-decoration: none; transition: all 0.2s ease; box-shadow: 0 2px 8px rgba(255, 222, 89, 0.2); }
-    .nav-btn:hover { background: #ffe57a; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(255, 222, 89, 0.35); }
+    .nav-link:hover { color: var(--color-text-primary); }
+    .nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; font-size: 0.88rem; padding: 0.55rem 1.25rem; border-radius: 8px; text-decoration: none; transition: all 0.2s ease; box-shadow: 0 2px 8px rgba(255, 222, 89, 0.3); border: 1px solid rgba(220, 175, 10, 0.4); }
+    .nav-btn:hover { background: #ffe57a; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(255, 222, 89, 0.45); }
 
     .container { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem; width: 100%; }
 
-    .hero-section { padding: 4.5rem 0 3.5rem; position: relative; }
+    .hero-section { padding: 4.5rem 0 3.5rem; background: radial-gradient(circle at 50% 0%, rgba(255, 222, 89, 0.15) 0%, transparent 55%), #FFFFFF; position: relative; }
     .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 3.5rem; align-items: center; }
-    .hero-badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.9rem; border-radius: 9999px; background: rgba(255, 222, 89, 0.1); border: 1px solid rgba(255, 222, 89, 0.3); color: var(--color-accent); font-size: 0.82rem; font-weight: 600; margin-bottom: 1.5rem; }
+    .hero-badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.95rem; border-radius: 9999px; background: rgba(255, 222, 89, 0.2); border: 1px solid rgba(230, 185, 20, 0.5); color: #8A6D00; font-size: 0.84rem; font-weight: 700; margin-bottom: 1.5rem; }
     .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background-color: var(--color-success); box-shadow: 0 0 10px var(--color-success); animation: pulseAnimation 2s infinite; }
     @keyframes pulseAnimation { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.85); } }
-    .hero-title { font-family: var(--font-sora); font-size: 3.1rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 1.25rem; }
-    .domus-highlight { position: relative; display: inline-block; color: var(--color-accent); white-space: nowrap; }
-    .domus-brush { position: absolute; left: 0; bottom: -4px; width: 100%; height: 6px; background: var(--color-border); opacity: 0.85; border-radius: 9999px; transform: rotate(-1.5deg); pointer-events: none; }
+    .hero-title { font-family: var(--font-sora); font-size: 3.1rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 1.25rem; color: var(--color-text-primary); }
+    .domus-highlight { position: relative; display: inline-block; color: var(--color-text-primary); white-space: nowrap; }
+    .domus-brush { position: absolute; left: 0; bottom: -4px; width: 100%; height: 7px; background: var(--color-border); opacity: 0.9; border-radius: 9999px; transform: rotate(-1.5deg); pointer-events: none; }
     .hero-desc { font-size: 1.12rem; color: var(--color-text-muted); line-height: 1.65; margin-bottom: 2.2rem; max-width: 580px; }
     .hero-cta-group { display: flex; flex-wrap: wrap; align-items: center; gap: 1.1rem; margin-bottom: 1.8rem; }
-    .btn-hero-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; background: var(--color-accent); color: var(--color-accent-text); font-family: var(--font-sora); font-weight: 700; font-size: 1.05rem; padding: 0.95rem 2.2rem; border-radius: 10px; text-decoration: none; box-shadow: 0 6px 20px rgba(255, 222, 89, 0.28); transition: all 0.22s ease; }
-    .btn-hero-primary:hover { background: #ffe785; transform: translateY(-2px); box-shadow: 0 8px 26px rgba(255, 222, 89, 0.42); }
-    .btn-hero-secondary { display: inline-flex; align-items: center; gap: 0.6rem; border: 1.5px solid rgba(255, 222, 89, 0.35); background: rgba(15, 39, 63, 0.6); color: #fff; font-weight: 600; font-size: 0.98rem; padding: 0.92rem 1.6rem; border-radius: 10px; text-decoration: none; transition: all 0.2s ease; backdrop-filter: blur(8px); }
-    .btn-hero-secondary:hover { border-color: var(--color-accent); color: var(--color-accent); background: rgba(255, 222, 89, 0.08); transform: translateY(-2px); }
+    .btn-hero-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; background: var(--color-accent); color: var(--color-accent-text); font-family: var(--font-sora); font-weight: 700; font-size: 1.05rem; padding: 0.95rem 2.2rem; border-radius: 10px; text-decoration: none; box-shadow: 0 6px 20px rgba(255, 222, 89, 0.4); border: 1px solid rgba(220, 175, 10, 0.4); transition: all 0.22s ease; }
+    .btn-hero-primary:hover { background: #ffe785; transform: translateY(-2px); box-shadow: 0 8px 26px rgba(255, 222, 89, 0.55); }
+    .btn-hero-secondary { display: inline-flex; align-items: center; gap: 0.6rem; border: 1.5px solid #CBD5E1; background: #F8FAFC; color: var(--color-text-primary); font-weight: 600; font-size: 0.98rem; padding: 0.92rem 1.6rem; border-radius: 10px; text-decoration: none; transition: all 0.2s ease; }
+    .btn-hero-secondary:hover { border-color: var(--color-text-primary); background: #FFFFFF; transform: translateY(-2px); }
     .hero-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; color: var(--color-text-muted); font-size: 0.85rem; }
     .hero-meta-item { display: flex; align-items: center; gap: 0.45rem; }
-    .hero-meta-item strong { color: #fff; }
+    .hero-meta-item strong { color: var(--color-text-primary); }
 
-    .mockup-window { background: rgba(15, 39, 63, 0.78); border: 1px solid var(--color-card-border); border-radius: 16px; overflow: hidden; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 30px rgba(255, 222, 89, 0.07); backdrop-filter: blur(16px); position: relative; }
-    .mockup-header { background: rgba(0, 30, 36, 0.85); border-bottom: 1px solid rgba(255, 222, 89, 0.15); padding: 0.75rem 1.1rem; display: flex; justify-content: space-between; align-items: center; }
+    /* Mockup Desktop Window (Dark Showcase) */
+    .mockup-window { background: var(--color-bg-dark); border: 2px solid var(--color-border); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 50px rgba(15, 39, 63, 0.22), 0 0 30px rgba(255, 222, 89, 0.15); position: relative; color: #fff; }
+    .mockup-header { background: rgba(15, 39, 63, 0.95); border-bottom: 1px solid rgba(255, 222, 89, 0.2); padding: 0.75rem 1.1rem; display: flex; justify-content: space-between; align-items: center; }
     .mockup-controls { display: flex; gap: 0.45rem; }
     .mockup-dot { width: 11px; height: 11px; border-radius: 50%; }
     .dot-close { background: #FF5F56; }
     .dot-min { background: #FFBD2E; }
     .dot-max { background: #27C93F; }
-    .mockup-title { font-size: 0.78rem; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.02em; }
-    .mockup-status { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 600; color: var(--color-success); background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.15rem 0.55rem; border-radius: 9999px; }
+    .mockup-title { font-size: 0.78rem; font-weight: 600; color: #94A3B8; letter-spacing: 0.02em; }
+    .mockup-status { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 600; color: #34D399; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 0.15rem 0.55rem; border-radius: 9999px; }
     .mockup-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1.2rem; }
-    .mockup-card { background: var(--color-surface); border: 1px solid rgba(255, 222, 89, 0.15); border-radius: 12px; padding: 1.25rem; }
+    .mockup-card { background: var(--color-surface); border: 1px solid rgba(255, 222, 89, 0.2); border-radius: 12px; padding: 1.25rem; }
     .mockup-card-title { font-size: 0.75rem; font-weight: 700; color: var(--color-accent); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.6rem; display: flex; align-items: center; gap: 0.4rem; }
-    .code-display { display: flex; align-items: center; justify-content: space-between; background: rgba(0, 30, 36, 0.65); border: 1px solid rgba(255, 222, 89, 0.25); border-radius: 8px; padding: 0.6rem 0.9rem; }
+    .code-display { display: flex; align-items: center; justify-content: space-between; background: rgba(0, 30, 36, 0.75); border: 1px solid rgba(255, 222, 89, 0.3); border-radius: 8px; padding: 0.6rem 0.9rem; }
     .code-number { font-family: var(--font-sora); font-size: 1.55rem; font-weight: 700; letter-spacing: 0.16em; color: #fff; }
-    .code-copy-btn { background: rgba(255, 222, 89, 0.15); border: 1px solid rgba(255, 222, 89, 0.3); color: var(--color-accent); padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.3rem; transition: all 0.2s ease; }
+    .code-copy-btn { background: rgba(255, 222, 89, 0.18); border: 1px solid rgba(255, 222, 89, 0.35); color: var(--color-accent); padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.35rem; transition: all 0.2s ease; }
     .code-copy-btn:hover { background: var(--color-accent); color: var(--color-accent-text); }
-    .mockup-footer-note { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 0.5rem; }
+    .mockup-footer-note { font-size: 0.75rem; color: #94A3B8; margin-top: 0.5rem; }
     .mockup-dialog-preview { background: rgba(0, 30, 36, 0.85); border: 1px solid rgba(255, 222, 89, 0.3); border-radius: 10px; padding: 0.9rem 1.1rem; display: flex; align-items: center; gap: 0.9rem; }
-    .dialog-icon { width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 222, 89, 0.12); border: 1px solid rgba(255, 222, 89, 0.25); color: var(--color-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .dialog-icon { width: 36px; height: 36px; border-radius: 8px; background: rgba(255, 222, 89, 0.15); border: 1px solid rgba(255, 222, 89, 0.3); color: var(--color-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .dialog-text { flex: 1; }
     .dialog-heading { font-size: 0.82rem; font-weight: 700; color: #fff; }
-    .dialog-sub { font-size: 0.74rem; color: var(--color-text-muted); }
-    .dialog-badge { font-size: 0.72rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 6px; background: rgba(16, 185, 129, 0.15); color: var(--color-success); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .dialog-sub { font-size: 0.74rem; color: #94A3B8; }
+    .dialog-badge { font-size: 0.72rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 6px; background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.35); }
 
     section { padding: 5rem 0; }
+    .section-alt { background-color: var(--color-bg-alt); }
     .section-header { text-align: center; max-width: 720px; margin: 0 auto 3.5rem; }
-    .section-tag { font-size: 0.82rem; font-weight: 700; color: var(--color-accent); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.6rem; display: inline-flex; align-items: center; gap: 0.4rem; }
-    .section-title { font-family: var(--font-sora); font-size: 2.35rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1rem; line-height: 1.25; }
+    .section-tag { font-size: 0.82rem; font-weight: 700; color: #8A6D00; background: rgba(255, 222, 89, 0.25); border: 1px solid rgba(230, 185, 20, 0.4); padding: 0.3rem 0.8rem; border-radius: 9999px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+    .section-title { font-family: var(--font-sora); font-size: 2.35rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1rem; line-height: 1.25; color: var(--color-text-primary); }
     .section-desc { font-size: 1.05rem; color: var(--color-text-muted); line-height: 1.6; }
 
     .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8rem; }
-    .step-card { background: rgba(15, 39, 63, 0.65); border: 1px solid var(--color-card-border); border-radius: 16px; padding: 2.2rem 1.8rem; position: relative; transition: all 0.25s ease; backdrop-filter: blur(10px); }
-    .step-card:hover { transform: translateY(-4px); border-color: var(--color-accent); background: rgba(21, 51, 80, 0.85); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3); }
-    .step-badge { display: inline-block; font-family: var(--font-sora); font-size: 0.72rem; font-weight: 700; color: var(--color-accent); background: rgba(255, 222, 89, 0.12); border: 1px solid rgba(255, 222, 89, 0.25); padding: 0.25rem 0.65rem; border-radius: 9999px; letter-spacing: 0.05em; margin-bottom: 1.2rem; }
-    .step-icon-wrap { width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(135deg, rgba(255, 222, 89, 0.15) 0%, rgba(255, 222, 89, 0.04) 100%); border: 1px solid rgba(255, 222, 89, 0.25); color: var(--color-accent); display: flex; align-items: center; justify-content: center; margin-bottom: 1.35rem; }
-    .step-title { font-family: var(--font-sora); font-size: 1.25rem; font-weight: 600; margin-bottom: 0.65rem; color: #fff; }
+    .step-card { background: #FFFFFF; border: 2px solid var(--color-border); border-radius: 16px; padding: 2.2rem 1.8rem; position: relative; transition: all 0.25s ease; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04); }
+    .step-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(15, 39, 63, 0.12); }
+    .step-badge { display: inline-block; font-family: var(--font-sora); font-size: 0.72rem; font-weight: 700; color: var(--color-accent); background: var(--color-bg-secondary); padding: 0.25rem 0.65rem; border-radius: 9999px; letter-spacing: 0.05em; margin-bottom: 1.2rem; }
+    .step-icon-wrap { width: 52px; height: 52px; border-radius: 12px; background: rgba(255, 222, 89, 0.2); border: 1px solid rgba(230, 185, 20, 0.4); color: var(--color-text-primary); display: flex; align-items: center; justify-content: center; margin-bottom: 1.35rem; }
+    .step-title { font-family: var(--font-sora); font-size: 1.25rem; font-weight: 700; margin-bottom: 0.65rem; color: var(--color-text-primary); }
     .step-desc { font-size: 0.95rem; color: var(--color-text-muted); line-height: 1.55; }
 
     .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8rem; }
-    .feature-card { background: rgba(15, 39, 63, 0.55); border: 1px solid var(--color-card-border); border-radius: 16px; padding: 2rem 1.65rem; transition: all 0.25s ease; display: flex; flex-direction: column; gap: 0.85rem; }
-    .feature-card:hover { transform: translateY(-3px); border-color: var(--color-accent); background: rgba(21, 51, 80, 0.75); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25); }
-    .feature-icon-box { width: 44px; height: 44px; border-radius: 10px; background: rgba(255, 222, 89, 0.1); border: 1px solid rgba(255, 222, 89, 0.22); color: var(--color-accent); display: flex; align-items: center; justify-content: center; }
-    .feature-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 600; color: #fff; }
+    .feature-card { background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 16px; padding: 2rem 1.65rem; transition: all 0.25s ease; display: flex; flex-direction: column; gap: 0.85rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03); }
+    .feature-card:hover { transform: translateY(-3px); border-color: var(--color-border); box-shadow: 0 10px 24px rgba(15, 39, 63, 0.08); }
+    .feature-icon-box { width: 44px; height: 44px; border-radius: 10px; background: var(--color-bg-secondary); color: var(--color-accent); display: flex; align-items: center; justify-content: center; }
+    .feature-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 700; color: var(--color-text-primary); }
     .feature-desc { font-size: 0.92rem; color: var(--color-text-muted); line-height: 1.55; }
 
-    .comparison-table-wrapper { background: rgba(15, 39, 63, 0.6); border: 1px solid var(--color-card-border); border-radius: 16px; overflow: hidden; backdrop-filter: blur(12px); }
+    .comparison-table-wrapper { background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04); }
     .comparison-table { width: 100%; border-collapse: collapse; text-align: left; }
-    .comparison-table th, .comparison-table td { padding: 1.1rem 1.5rem; border-bottom: 1px solid rgba(255, 222, 89, 0.12); font-size: 0.94rem; }
-    .comparison-table th { background: rgba(0, 30, 36, 0.85); font-family: var(--font-sora); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em; }
-    .comparison-table th.col-highlight { color: var(--color-accent); background: rgba(255, 222, 89, 0.08); border-left: 1px solid rgba(255, 222, 89, 0.2); border-right: 1px solid rgba(255, 222, 89, 0.2); }
-    .comparison-table td.col-highlight { background: rgba(255, 222, 89, 0.04); border-left: 1px solid rgba(255, 222, 89, 0.15); border-right: 1px solid rgba(255, 222, 89, 0.15); font-weight: 600; color: #fff; }
+    .comparison-table th, .comparison-table td { padding: 1.1rem 1.5rem; border-bottom: 1px solid #E2E8F0; font-size: 0.94rem; }
+    .comparison-table th { background: var(--color-bg-secondary); font-family: var(--font-sora); font-weight: 700; color: #FFFFFF; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em; }
+    .comparison-table th.col-highlight { color: var(--color-accent); background: var(--color-bg-dark); border-left: 2px solid var(--color-border); border-right: 2px solid var(--color-border); }
+    .comparison-table td.col-highlight { background: rgba(255, 222, 89, 0.08); border-left: 2px solid var(--color-border); border-right: 2px solid var(--color-border); font-weight: 600; color: var(--color-text-primary); }
     .status-check { color: var(--color-success); display: inline-flex; align-items: center; gap: 0.4rem; }
     .status-cross { color: #94A3B8; display: inline-flex; align-items: center; gap: 0.4rem; }
 
-    .cta-banner { background: linear-gradient(135deg, rgba(15, 39, 63, 0.9) 0%, rgba(0, 30, 36, 0.95) 100%); border: 1px solid var(--color-accent); border-radius: 20px; padding: 3.5rem 2.5rem; text-align: center; position: relative; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), 0 0 24px rgba(255, 222, 89, 0.12); }
+    .cta-banner { background: linear-gradient(135deg, var(--color-bg-dark) 0%, var(--color-bg-secondary) 100%); border: 2px solid var(--color-border); border-radius: 20px; padding: 3.5rem 2.5rem; text-align: center; position: relative; box-shadow: 0 16px 40px rgba(15, 39, 63, 0.2); color: #fff; }
     .cta-banner-title { font-family: var(--font-sora); font-size: 2.2rem; font-weight: 700; margin-bottom: 0.9rem; letter-spacing: -0.02em; }
-    .cta-banner-desc { font-size: 1.05rem; color: var(--color-text-muted); max-width: 620px; margin: 0 auto 2.2rem; }
+    .cta-banner-desc { font-size: 1.05rem; color: #CBD5E1; max-width: 620px; margin: 0 auto 2.2rem; }
 
-    footer { border-top: 1px solid rgba(255, 222, 89, 0.15); background: rgba(0, 30, 36, 0.95); padding: 3rem 0; font-size: 0.88rem; color: var(--color-text-muted); margin-top: auto; }
+    footer { border-top: 1px solid rgba(255, 222, 89, 0.2); background: var(--color-bg-secondary); padding: 3rem 0; font-size: 0.88rem; color: #94A3B8; margin-top: auto; }
     .footer-flex { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem; }
     .footer-links { display: flex; gap: 1.6rem; align-items: center; }
-    .footer-link { color: var(--color-text-muted); text-decoration: none; transition: color 0.2s ease; }
+    .footer-link { color: #94A3B8; text-decoration: none; transition: color 0.2s ease; }
     .footer-link:hover { color: var(--color-accent); }
 
     @media (max-width: 980px) {
@@ -221,7 +222,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
             </div>
           </div>
 
-          <!-- Mockup Janela Desktop -->
+          <!-- Mockup Janela Desktop (Showcase Escuro em Destaque) -->
           <div>
             <div class="mockup-window">
               <div class="mockup-header">
@@ -244,9 +245,9 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
                   </div>
                   <div class="code-display">
                     <span class="code-number">749 · 281</span>
-                    <button class="code-copy-btn" onclick="navigator.clipboard.writeText('749281'); this.innerText='Copiado!'; setTimeout(()=>this.innerHTML='<svg class=\"icon\" style=\"width:14px;height:14px;\" viewBox=\"0 0 24 24\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></svg> Copiar', 1500);">
+                    <button id="copy-code-btn" class="code-copy-btn" type="button">
                       <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                      Copiar
+                      <span>Copiar</span>
                     </button>
                   </div>
                   <div class="mockup-footer-note">Compartilhe este código apenas com o técnico da sua confiança.</div>
@@ -270,7 +271,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     </section>
 
     <!-- Como Funciona Section -->
-    <section id="como-funciona">
+    <section id="como-funciona" class="section-alt">
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
@@ -381,7 +382,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     </section>
 
     <!-- Comparativo Section -->
-    <section id="comparativo">
+    <section id="comparativo" class="section-alt">
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
@@ -446,7 +447,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
               <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Baixar Domus RemoteDesk
             </a>
-            <a href="/docs" class="btn-hero-secondary" target="_blank" rel="noopener">
+            <a href="/docs" class="btn-hero-secondary" target="_blank" rel="noopener" style="color:#fff; border-color:rgba(255,255,255,0.4); background:transparent;">
               <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
               Documentação da API
             </a>
@@ -475,6 +476,19 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
   </footer>
 
   <script>
+    // Gerenciador do botão copiar sem conflito de quotes
+    const copyBtn = document.getElementById('copy-code-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function() {
+        navigator.clipboard.writeText('749281').then(function() {
+          const originalHtml = copyBtn.innerHTML;
+          copyBtn.innerHTML = '<span>Copiado!</span>';
+          setTimeout(function() { copyBtn.innerHTML = originalHtml; }, 1800);
+        }).catch(function() {});
+      });
+    }
+
+    // Carrega tamanho real e detalhes do instalador dinamicamente
     fetch('/download/info')
       .then(r => r.json())
       .then(d => {
