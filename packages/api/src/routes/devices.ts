@@ -5,6 +5,13 @@ import { deviceSchema, errorSchema } from '../schemas/common.js'
 
 const codecs = ['H264', 'VP8', 'VP9', 'AV1'] as const
 type Codec = (typeof codecs)[number]
+export const DEVICE_PRESENCE_TTL_MS = 5 * 60 * 1000
+
+function withEffectivePresence<T extends { isOnline: boolean; lastSeenAt?: Date | string | null }>(device: T): T {
+  const seenAt = device.lastSeenAt ? new Date(device.lastSeenAt).getTime() : NaN
+  const fresh = Number.isFinite(seenAt) && Date.now() - seenAt <= DEVICE_PRESENCE_TTL_MS
+  return { ...device, isOnline: Boolean(device.isOnline && fresh) }
+}
 
 function catalogAccount(request: FastifyRequest) {
   return request.user as { sub?: string; role?: string } | undefined
@@ -48,9 +55,9 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
     const where = catalogScope(request)
     if (!where) return reply.status(403).send({ error: 'An authenticated account is required', code: 'FORBIDDEN' })
     if (query.clientCompanyId) where.clientCompanyId = query.clientCompanyId
-    if (query.isOnline !== undefined) where.isOnline = query.isOnline === 'true'
-    const devices = await db.device.findMany({ where, orderBy: { createdAt: 'desc' } })
-    return reply.header('cache-control', 'no-store').send(devices)
+    const devices = (await db.device.findMany({ where, orderBy: { createdAt: 'desc' } })).map(withEffectivePresence)
+    const filtered = query.isOnline !== undefined ? devices.filter(d => d.isOnline === (query.isOnline === 'true')) : devices
+    return reply.header('cache-control', 'no-store').send(filtered)
   })
 
   fastify.post(rootPath, {
@@ -110,7 +117,7 @@ export const deviceRoutes: FastifyPluginAsync<DeviceRoutesOptions> = async (fast
     if (!where) return reply.status(403).send({ error: 'An authenticated account is required', code: 'FORBIDDEN' })
     const device = await db.device.findFirst({ where: { ...where, id: id.trim() } })
     if (!device) return reply.status(404).send({ error: `Device ${id} not found` })
-    return reply.header('cache-control', 'no-store').send(device)
+    return reply.header('cache-control', 'no-store').send(withEffectivePresence(device))
   })
 
   fastify.post(heartbeatPath, {

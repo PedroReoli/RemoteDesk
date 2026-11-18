@@ -163,11 +163,36 @@ pub(crate) async fn response_limited<T: serde::de::DeserializeOwned>(
     limit: usize,
 ) -> Result<T, String> {
     if !reply.status().is_success() {
+        let status = reply.status().as_u16();
+        let mut reply = reply;
+        let mut body = Zeroizing::new(Vec::new());
+        while let Ok(Some(chunk)) = reply.chunk().await {
+            if body.len() + chunk.len() > 1024 {
+                body.clear();
+                break;
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let code = serde_json::from_slice::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v.get("code").and_then(|c| c.as_str()).map(str::to_owned));
         // Never echo the server body, invitation, signature, URL or bearer token.
-        return Err(format!(
-            "API recusou a operação (HTTP {}). Confira convite, identidade e permissões.",
-            reply.status().as_u16()
-        ));
+        let message = match code.as_deref() {
+            Some("CODE_EXPIRED") => "Este código de suporte expirou. Peça um novo código à pessoa atendida.",
+            Some("CODE_CONSUMED") => "Este código já foi utilizado ou cancelado. Peça um novo código.",
+            Some("CODE_NOT_FOUND") => "Código de suporte não reconhecido. Confira se o código completo foi copiado.",
+            Some("ACTIVE_REQUEST_EXISTS") => "Já existe um pedido ativo para este computador. Aguarde a decisão ou cancele o pedido atual.",
+            Some("CONNECTION_REVOKED") => "Este vínculo recorrente foi revogado ou a identidade mudou. Peça um novo código.",
+            Some("OPERATOR_IDENTITY_REQUIRED") => "A identidade criptográfica da sua conta precisa ser preparada ou revisada antes de atender.",
+            Some("HOST_IDENTITY_INVALID") => "A identidade do computador atendido expirou ou mudou. Peça um novo código.",
+            Some("RATE_LIMITED") => "Muitas tentativas em sequência. Aguarde um minuto antes de tentar novamente.",
+            _ => {
+                return Err(format!(
+                    "API recusou a operação (HTTP {status}). Confira convite, identidade e permissões."
+                ))
+            }
+        };
+        return Err(message.into());
     }
     let mut reply = reply;
     let mut data = Zeroizing::new(Vec::new());
