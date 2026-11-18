@@ -37,6 +37,17 @@ use ipc::commands;
 use tauri::Manager;
 
 pub fn run() {
+    #[cfg(debug_assertions)]
+    {
+        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+            if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+                let dev_folder =
+                    std::path::Path::new(&local_app_data).join("com.domus.remotedesk.dev");
+                std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dev_folder);
+            }
+        }
+    }
+
     let state =
         commands::AppState::new().expect("Falha ao inicializar estado global do Domus RemoteDesk");
 
