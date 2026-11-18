@@ -54,9 +54,9 @@ it.skipIf(!safe)('PostgreSQL: accountless codes, atomic consumption, host consen
       const token = app.jwt.sign({ sub: account.id }, { expiresIn: '15m' })
       return { id: account.id, publicKey, token, headers: { authorization: `Bearer ${token}` } }
     }))
-    const create = async (mode = 'ONCE', scope = 'VIEW', acknowledged = false) => {
+    const create = async (mode = 'ONCE', scope = 'VIEW', acknowledged = false, clientVersion?: string) => {
       const code = `RD1.${publicKey}.${randomBytes(16).toString('base64url')}`
-      const response = await app.inject({ method: 'POST', url: '/api/v1/support/host/codes', headers: agent, payload: { code, mode, scope, acknowledged } })
+      const response = await app.inject({ method: 'POST', url: '/api/v1/support/host/codes', headers: agent, payload: { code, mode, scope, acknowledged, clientVersion } })
       return { code, response, id: response.json().id as string }
     }
     const once = await create(); expect(once.response.statusCode).toBe(201)
@@ -104,6 +104,9 @@ it.skipIf(!safe)('PostgreSQL: accountless codes, atomic consumption, host consen
     expect((await revoke(recurring.id)).statusCode).toBe(200); expect((await requestAgain(winner)).statusCode).toBe(403)
     const expired = await create(); await prisma.supportCode.update({ where: { id: expired.id }, data: { expiresAt: new Date(0) } })
     expect((await redeem(expired.code, winner)).statusCode).toBe(403)
+    const versioned = await create('ONCE', 'VIEW', false, '0.1.1')
+    const mismatched = await app.inject({ method: 'POST', url: '/api/v1/support/redeem', headers: operators[winner].headers, payload: { code: versioned.code, clientVersion: '0.1.2' } })
+    expect(mismatched.statusCode).toBe(403); expect(mismatched.json().code).toBe('VERSION_MISMATCH')
     const snapshot = await app.inject({ method: 'GET', url: '/api/v1/support/host', headers: agent })
     expect(snapshot.statusCode).toBe(200); expect(snapshot.body.includes(once.code)).toBe(false); expect(snapshot.body.includes('tokenHash')).toBe(false)
     await prisma.agentIdentity.update({ where: { deviceId }, data: { revokedAt: new Date() } })

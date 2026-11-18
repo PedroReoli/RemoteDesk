@@ -248,11 +248,16 @@ pub async fn support_operator_call(
     let request = match action.as_str() {
         "redeem" => http
             .post(format!("{base}/api/v1/support/redeem"))
-            .json(&json!({"code":code.trim()})),
+            .json(&json!({
+                "code": code.trim(),
+                "clientVersion": env!("CARGO_PKG_VERSION")
+            })),
         "connections" => http.get(format!("{base}/api/v1/support/connections")),
-        "request" if !id.is_empty() => {
-            http.post(format!("{base}/api/v1/support/connections/{id}/request"))
-        }
+        "request" if !id.is_empty() => http
+            .post(format!("{base}/api/v1/support/connections/{id}/request"))
+            .json(&json!({
+                "clientVersion": env!("CARGO_PKG_VERSION")
+            })),
         "forget" if !id.is_empty() => {
             app.state::<crate::relay_client::RelayState>()
                 .stop_for_request(None);

@@ -44,6 +44,7 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
   }
   // Bounded per-process limit in addition to the server-wide limit; secrets never form keys.
   const attempts = new Map<string, { count: number; until: number }>()
+  const codeVersions = new Map<string, string>()
   const limit = (key: string, max: number) => {
     const now = Date.now()
     for (const [id, value] of attempts) if (value.until <= now) attempts.delete(id)
@@ -94,9 +95,10 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
   app.post('/host/codes', { preHandler: host, schema: { operationId: 'createSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
     body: { type: 'object', additionalProperties: false, required: ['code', 'mode', 'scope', 'acknowledged'], properties: {
       code: { type: 'string', minLength: 86, maxLength: 86 }, mode: { type: 'string', enum: ['ONCE', 'RECURRING'] }, scope: scopeSchema, acknowledged: { type: 'boolean' },
+      clientVersion: { type: 'string', minLength: 1, maxLength: 32 },
     } }, response: { 201: record, ...errors } } }, async (request, reply) => {
     const claims = await readAgentClaims(request); if (!claims) return denied(reply)
-    const b = request.body as { code: string; mode: 'ONCE' | 'RECURRING'; scope: 'VIEW' | 'CONTROL'; acknowledged: boolean }
+    const b = request.body as { code: string; mode: 'ONCE' | 'RECURRING'; scope: 'VIEW' | 'CONTROL'; acknowledged: boolean; clientVersion?: string }
     const parsed = parseSupportCode(b.code)
     if (!parsed || (b.mode === 'RECURRING' && !b.acknowledged)) return denied(reply)
     const entry = await db.$transaction(async tx => {
@@ -108,9 +110,13 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
       const code = await tx.supportCode.create({ data: { deviceId: claims.sub, tokenHash: parsed.hash, mode: b.mode, scope: b.scope,
         // Both invitations expire. A recurring authorization becomes durable only once bound.
         expiresAt: new Date(Date.now() + 600000) } })
-      await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: 'support:code_created', target: claims.sub, payload: { codeId: code.id, mode: code.mode, scope: code.scope } } })
+      await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: 'support:code_created', target: claims.sub, payload: { codeId: code.id, mode: code.mode, scope: code.scope, clientVersion: b.clientVersion } } })
       return code
     })
+    if (entry && b.clientVersion) {
+      if (codeVersions.size >= 10000) codeVersions.clear()
+      codeVersions.set(entry.id, b.clientVersion.slice(0, 32))
+    }
     return entry ? reply.code(201).send(codeView(entry)) : denied(reply)
   })
 
@@ -140,11 +146,26 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
   })
 
   app.post('/redeem', { preHandler: user, schema: { operationId: 'redeemSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
-    body: { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', minLength: 86, maxLength: 86 } } }, response: { 201: record, ...errors } } }, async (request, reply) => {
-    const operatorId = actor(request)!; const parsed = parseSupportCode((request.body as { code: string }).code)
+    body: { type: 'object', additionalProperties: false, required: ['code'], properties: {
+      code: { type: 'string', minLength: 86, maxLength: 86 },
+      clientVersion: { type: 'string', minLength: 1, maxLength: 32 },
+    } }, response: { 201: record, ...errors } } }, async (request, reply) => {
+    const operatorId = actor(request)!; const body = request.body as { code: string; clientVersion?: string }; const parsed = parseSupportCode(body.code)
     if (!limit(`redeem:${operatorId}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
     if (!parsed) return denied(reply)
     const first = await db.supportCode.findUnique({ where: { tokenHash: parsed.hash } }); if (!first) return denied(reply, 'CODE_NOT_FOUND', 'Support code not found')
+    let hostVersion = codeVersions.get(first.id)
+    if (!hostVersion) {
+      const creation = await db.aiAction.findFirst({ where: { target: first.deviceId, action: 'support:code_created' }, orderBy: { createdAt: 'desc' } })
+      const payload = creation?.payload as { codeId?: string; clientVersion?: string } | null
+      if (payload?.codeId === first.id && payload.clientVersion) hostVersion = payload.clientVersion
+    }
+    if (hostVersion && body.clientVersion && hostVersion !== body.clientVersion) {
+      return reply.code(403).send({
+        error: `Incompatibilidade de versão: Host na v${hostVersion} e Operador na v${body.clientVersion}. Atualize ambos para a mesma versão.`,
+        code: 'VERSION_MISMATCH',
+      })
+    }
     const outcome = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM devices WHERE id = ${first.deviceId} FOR UPDATE`
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${operatorId} FOR UPDATE`

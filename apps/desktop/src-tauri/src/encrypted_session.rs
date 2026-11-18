@@ -96,7 +96,10 @@ impl EncryptedSession {
         Ok(text)
     }
     pub fn confirmation(&mut self) -> Result<String, String> {
-        self.seal(serde_json::json!({"type":"key-confirm"}))
+        self.seal(serde_json::json!({
+            "type": "key-confirm",
+            "version": env!("CARGO_PKG_VERSION")
+        }))
     }
     pub fn confirmed(&self) -> bool {
         self.confirmed
@@ -154,8 +157,21 @@ impl EncryptedSession {
             return Err("Pacote fora do pedido, ação ou nonce local.".into());
         }
         if !self.confirmed {
-            if content.message != serde_json::json!({"type":"key-confirm"}) {
+            let msg_type = content.message.get("type").and_then(|v| v.as_str());
+            if msg_type != Some("key-confirm") {
                 return Err("Confirmação de chaves ausente.".into());
+            }
+            let own_version = env!("CARGO_PKG_VERSION");
+            let peer_version = content
+                .message
+                .get("version")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if peer_version != own_version {
+                return Err(format!(
+                    "Incompatibilidade de versão do Domus RemoteDesk: versão local {} vs versão remota {}. Ambas as pontas devem estar na mesma versão.",
+                    own_version, peer_version
+                ));
             }
             self.confirmed = true;
             return Ok(Received::Confirmed);

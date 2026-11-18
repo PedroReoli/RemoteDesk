@@ -212,7 +212,16 @@ pub async fn support_host_call(
                 agent_identity::public_key(&key)?,
                 random(16)?
             ));
-            let body = Zeroizing::new(json!({"code":code.as_str(),"mode":mode,"scope":scope,"acknowledged":acknowledged.unwrap_or(false)}).to_string());
+            let body = Zeroizing::new(
+                json!({
+                    "code": code.as_str(),
+                    "mode": mode,
+                    "scope": scope,
+                    "acknowledged": acknowledged.unwrap_or(false),
+                    "clientVersion": env!("CARGO_PKG_VERSION")
+                })
+                .to_string(),
+            );
             plain_code = Some(code);
             http.post(format!("{base}/api/v1/support/host/codes"))
                 .header("content-type", "application/json")
