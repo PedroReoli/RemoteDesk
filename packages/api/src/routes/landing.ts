@@ -143,6 +143,23 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     .footer-link { color: #94A3B8; text-decoration: none; transition: color 0.2s ease; }
     .footer-link:hover { color: var(--color-accent); }
 
+    .faq-grid { display: flex; flex-direction: column; gap: 0.85rem; max-width: 820px; margin: 0 auto; }
+    .faq-item { background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 12px; overflow: hidden; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
+    .faq-item[open] { border-color: var(--color-border); box-shadow: 0 4px 16px rgba(15,39,63,0.06); }
+    .faq-summary { padding: 1.15rem 1.4rem; font-family: var(--font-sora); font-weight: 600; font-size: 1.02rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; list-style: none; color: var(--color-text-primary); }
+    .faq-summary::-webkit-details-marker { display: none; }
+    .faq-chevron { width: 18px; height: 18px; transition: transform 0.2s ease; stroke: var(--color-text-muted); }
+    .faq-item[open] .faq-chevron { transform: rotate(180deg); stroke: var(--color-text-primary); }
+    .faq-content { padding: 0 1.4rem 1.2rem; font-size: 0.94rem; color: var(--color-text-muted); line-height: 1.6; border-top: 1px solid #F1F5F9; margin-top: 0.4rem; padding-top: 0.8rem; }
+
+    /* Modal de Pós-Download */
+    .download-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 30, 36, 0.82); backdrop-filter: blur(8px); z-index: 999; display: flex; align-items: center; justify-content: center; padding: 1rem; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+    .download-modal-backdrop.active { opacity: 1; pointer-events: auto; }
+    .download-modal-card { background: #FFFFFF; border: 2px solid var(--color-border); border-radius: 20px; max-width: 520px; width: 100%; padding: 2.2rem; box-shadow: 0 25px 60px rgba(0,0,0,0.3); transform: scale(0.95); transition: transform 0.25s ease; color: var(--color-text-primary); }
+    .download-modal-backdrop.active .download-modal-card { transform: scale(1); }
+    .modal-step-row { display: flex; align-items: flex-start; gap: 0.9rem; margin-top: 1rem; }
+    .modal-step-num { width: 26px; height: 26px; border-radius: 50%; background: var(--color-bg-secondary); color: var(--color-accent); font-weight: 700; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 0.15rem; }
+
     @media (max-width: 980px) {
       .hero-grid { grid-template-columns: 1fr; gap: 2.5rem; }
       .steps-grid, .features-grid { grid-template-columns: 1fr; }
@@ -166,6 +183,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
         <a href="#como-funciona" class="nav-link">Como Funciona</a>
         <a href="#seguranca" class="nav-link">Segurança & Performance</a>
         <a href="#comparativo" class="nav-link">Comparativo</a>
+        <a href="#faq" class="nav-link">Dúvidas</a>
         <a href="/docs" class="nav-link" target="_blank" rel="noopener">
           API Docs
           <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -436,6 +454,74 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
       </div>
     </section>
 
+    <!-- FAQ Section -->
+    <section id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-tag">
+            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Tire Suas Dúvidas
+          </div>
+          <h2 class="section-title">
+            Perguntas <span class="domus-highlight">Frequentes<span class="domus-brush"></span></span>
+          </h2>
+          <p class="section-desc">Entenda como garantimos transparência, segurança soberana e suporte descomplicado.</p>
+        </div>
+
+        <div class="faq-grid">
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>É seguro permitir o acesso remoto ao meu computador?</span>
+              <svg class="icon faq-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-content">
+              Sim, totalmente. Todo o canal é protegido com criptografia ponta a ponta X25519 e cifra simétrica ChaCha20-Poly1305. A transmissão só é iniciada após você confirmar a identidade do técnico e selecionar explicitamente o monitor na janela protegida oficial do Windows.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>O técnico pode acessar sem minha presença ou autorização?</span>
+              <svg class="icon faq-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-content">
+              Não. O Domus RemoteDesk segue o princípio fail-closed soberano: não há acesso desassistido secreto. Toda sessão requer um código temporário ou autorização ativa, e cada conexão exige confirmação no diálogo oficial do Windows.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Quem precisa de ajuda precisa criar conta ou pagar?</span>
+              <svg class="icon faq-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-content">
+              Nenhuma conta é exigida para quem recebe suporte. Basta baixar o executável leve (~3.3 MB), abri-lo e compartilhar o código temporário com o seu técnico de confiança.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Quais são os sistemas operacionais compatíveis?</span>
+              <svg class="icon faq-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-content">
+              O Domus RemoteDesk é otimizado nativamente para computadores com Windows 10 e Windows 11 (64-bit), operando com altíssima taxa de quadros e consumo mínimo de memória.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Como encerro a sessão a qualquer momento?</span>
+              <svg class="icon faq-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-content">
+              Você está no controle a cada segundo. Clique em 'Encerrar Atendimento' no aplicativo ou simplesmente feche a janela do RemoteDesk. O corte de entrada de mouse, teclado e tela é imediato e irrecuperável.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <!-- Final CTA Banner -->
     <section>
       <div class="container">
@@ -499,7 +585,72 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
         }
       })
       .catch(() => {});
+
+    // Modal de pós-download interativo
+    const modal = document.getElementById('download-modal');
+    const closeBtn = document.getElementById('close-modal-btn');
+    const okBtn = document.getElementById('ok-modal-btn');
+    function closeModal() { if (modal) modal.classList.remove('active'); }
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (okBtn) okBtn.addEventListener('click', closeModal);
+    if (modal) modal.addEventListener('click', function(e) { if (e.target === modal) closeModal(); });
+    document.querySelectorAll('a[href="/download"]').forEach(function(link) {
+      link.addEventListener('click', function() {
+        setTimeout(function() { if (modal) modal.classList.add('active'); }, 500);
+      });
+    });
   </script>
+
+  <!-- Modal de Pós-Download -->
+  <div id="download-modal" class="download-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="download-modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <span class="section-tag" style="margin-bottom:0;">Download Iniciado</span>
+        <button id="close-modal-btn" type="button" style="background:transparent; border:none; cursor:pointer; color:var(--color-text-muted); padding:0.25rem;">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <h3 id="modal-title" style="font-family:var(--font-sora); font-size:1.45rem; font-weight:700; margin-bottom:0.5rem; color:var(--color-text-primary);">
+        Pronto! Veja como se conectar:
+      </h3>
+      <p style="font-size:0.92rem; color:var(--color-text-muted); line-height:1.5;">
+        O instalador oficial já está sendo baixado no seu navegador. São 3 passos simples para receber ajuda:
+      </p>
+
+      <div class="modal-step-row">
+        <div class="modal-step-num">1</div>
+        <div>
+          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Abra o instalador baixado</strong>
+          <span style="font-size:0.84rem; color:var(--color-text-muted);">Clique no arquivo na pasta Downloads ou na barra de downloads do navegador.</span>
+        </div>
+      </div>
+
+      <div class="modal-step-row">
+        <div class="modal-step-num">2</div>
+        <div>
+          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Compartilhe seu código</strong>
+          <span style="font-size:0.84rem; color:var(--color-text-muted);">Copie o código temporário e envie para o técnico pelo WhatsApp ou telefone.</span>
+        </div>
+      </div>
+
+      <div class="modal-step-row">
+        <div class="modal-step-num">3</div>
+        <div>
+          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Confirme no Windows</strong>
+          <span style="font-size:0.84rem; color:var(--color-text-muted);">Autorize a transmissão na janela oficial do sistema e pronto!</span>
+        </div>
+      </div>
+
+      <div style="margin-top:1.8rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <button id="ok-modal-btn" type="button" class="btn-hero-primary" style="padding:0.75rem 1.6rem; font-size:0.94rem; width:100%; justify-content:center;">
+          Entendi, fechar
+        </button>
+        <span style="font-size:0.78rem; color:var(--color-text-muted); text-align:center; width:100%;">
+          O download não iniciou? <a href="/download" style="color:var(--color-text-primary); font-weight:600; text-decoration:underline;">Clique aqui para reiniciar</a>
+        </span>
+      </div>
+    </div>
+  </div>
 </body>
 </html>`
 
