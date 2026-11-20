@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Power, Scaling } from 'lucide-react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
 import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
@@ -15,6 +16,7 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const [frame, setFrame] = useState<FramePayload | null>(null)
   const [control, setControl] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [scaleMode, setScaleMode] = useState<'fit' | 'original'>('fit')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
@@ -25,6 +27,14 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
   const autoOpened = useRef<string | null>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && expanded) setExpanded(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [expanded])
   const fail = useCallback((e: unknown) => {
     setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Operação não confirmada.')
     setControl(false)
@@ -105,12 +115,22 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
     void sendSessionInput(status.requestId, generation, event).catch(e => { fail(e); void closeNativeSession(status.requestId, generation).catch(() => {}) })
   }
   if (generation === undefined) return null
-  return <section aria-labelledby="native-session-title" className={expanded && view ? 'fixed inset-2 z-50 flex flex-col gap-3 rounded-xl border border-domus-accent/50 bg-domus-bg p-4 shadow-2xl' : 'space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4'}>
+  return <section aria-labelledby="native-session-title" className={expanded && view ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-domus-bg p-3 shadow-2xl' : 'space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4'}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 id="native-session-title" className="text-sm font-bold">Tela e entrada experimental</h3><p className="text-xs text-domus-muted">Uma falha encerra o acesso; não há retomada automática. O monitor só é autorizado no diálogo Windows depois da identidade e das chaves confirmadas.</p></div>
+      <div>
+        <h3 id="native-session-title" className="text-sm font-bold">Tela e entrada experimental</h3>
+        <p className="text-xs text-domus-muted">Canal cifrado ponto a ponto (X25519 + ChaCha20-Poly1305). O monitor só é liberado após consentimento no diálogo do Windows.</p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status.role === 'operator' && view && <Button size="sm" variant="secondary" onClick={() => setExpanded(v => !v)}>{expanded ? 'Recolher visualização' : 'Expandir visualização'}</Button>}
-        <Button size="sm" variant="danger" onClick={() => { setControl(false); setFrame(null); setExpanded(false); void closeNativeSession(status.requestId, generation).catch(fail) }}>Encerrar esta sessão agora</Button>
+        {status.role === 'operator' && view && (
+          <Button size="sm" variant="secondary" onClick={() => setExpanded(v => !v)}>
+            {expanded ? 'Recolher visualização' : 'Expandir visualização'}
+          </Button>
+        )}
+        <Button size="sm" variant="danger" onClick={() => { setControl(false); setFrame(null); setExpanded(false); void closeNativeSession(status.requestId, generation).catch(fail) }} className="gap-1.5 text-xs">
+          <Power className="size-3.5" />
+          Encerrar sessão agora
+        </Button>
       </div>
     </div>
     {status.role === 'agent' ? <>
@@ -125,14 +145,34 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
       <Button disabled={!status.live || !status.cipherReady || display === null || status.nativeActive || busy} onClick={() => void run(() => startNativeSession(status.requestId, generation, display!))}>Autorizar no Windows e iniciar compartilhamento</Button>
       {status.nativeActive && <p role="status" className="text-xs font-medium text-domus-success">Monitor autorizado em compartilhamento · {status.scope === 'CONTROL' ? 'Controle remoto permitido' : 'Somente visualização'}</p>}
     </> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-domus-border bg-domus-surface/90 px-3 py-2 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
-          <Label className="flex items-center gap-2 text-xs"><Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />Enviar entrada à máquina remota</Label>
+          <Label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />
+            <span className={control ? 'text-domus-accent font-semibold' : 'text-domus-ink'}>
+              {control ? 'Controle ativo (mouse e teclado)' : 'Enviar entrada à máquina remota'}
+            </span>
+          </Label>
         </div>
-        <span className="text-xs text-domus-muted">Tab mantém a navegação local; sair do canvas libera a entrada.</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {view && frame && (
+            <span className="rounded bg-domus-paper/90 px-2 py-0.5 font-mono text-[11px] text-domus-muted">
+              {frame.width} × {frame.height}
+            </span>
+          )}
+          {view && (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setScaleMode(m => m === 'fit' ? 'original' : 'fit')} title={scaleMode === 'fit' ? 'Alternar para resolução original 1:1' : 'Alternar para ajustar à tela'} className="gap-1.5 text-xs">
+              <Scaling className="size-3.5" />
+              {scaleMode === 'fit' ? 'Ajustado' : 'Original 1:1'}
+            </Button>
+          )}
+          <span className="text-[11px] text-domus-muted hidden lg:inline">Tab mantém navegação local; sair do canvas libera a entrada.</span>
+        </div>
       </div>
-      <div className={expanded && view ? 'min-h-0 flex-1 overflow-hidden rounded-lg border border-domus-border' : 'aspect-video min-h-56 overflow-hidden rounded-lg border border-domus-border'}><RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} /></div>
+      <div className={expanded && view ? 'min-h-0 flex-1 overflow-hidden rounded-lg border border-domus-border bg-domus-bg' : 'aspect-video min-h-56 overflow-hidden rounded-lg border border-domus-border bg-domus-bg'}>
+        <RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} scaleMode={scaleMode} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} />
+      </div>
     </>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
     {status.nativeError && <Alert role="alert" variant="danger">IO encerrado: {status.nativeError}</Alert>}
