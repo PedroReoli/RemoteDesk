@@ -116,11 +116,13 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
         {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4" role="status">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge variant="info" className="tabular-nums">Válido por {Math.floor(seconds / 60)} min {seconds % 60} s</Badge>
+              <Badge variant={seconds < 60 ? 'danger' : 'info'} className="tabular-nums">
+                {seconds < 60 ? `Expirando em ${seconds}s` : `Válido por ${Math.floor(seconds / 60)} min ${seconds % 60} s`}
+              </Badge>
               <span className="text-xs font-medium text-domus-muted">{scopeLabel(code.scope)} · Uso único</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-domus-border/40">
-              <div className="h-full bg-domus-accent transition-all duration-1000 ease-linear" style={{ width: `${progressPercent}%` }} />
+              <div className={`h-full transition-all duration-1000 ease-linear ${seconds < 60 ? 'bg-domus-danger' : 'bg-domus-accent'}`} style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
           <Label htmlFor="generated-support-code">Código para enviar ao prestador<Input id="generated-support-code" readOnly value={code.code} onFocus={e => e.currentTarget.select()} className="font-mono text-xs tracking-wider" /></Label>
