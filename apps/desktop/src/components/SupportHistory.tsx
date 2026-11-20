@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Activity, Clock, RefreshCw, ShieldCheck } from 'lucide-react'
 import { operatorCall, hostCall, eventLabel, errorMessage, type OperatorSession, type HostSnapshot, type SupportEvent } from '../services/support'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
@@ -43,5 +44,31 @@ export function SupportHistory({ apiUrl, session, snapshot, prepared, requestId 
     } catch (error) { if (attempt === generation.current) setError(errorMessage(error)) } finally { setBusy(false) }
   }
   const events = operatorEvents ?? hostEvents ?? snapshot?.events ?? []
-  return <Card><CardHeader><CardTitle>Histórico de suporte</CardTitle><CardDescription>{operatorEvents ? 'Eventos do último pedido do prestador.' : 'Eventos deste computador.'} São registros de pedidos e operações, sem conteúdo de tela ou teclas.</CardDescription></CardHeader><CardContent className="space-y-4"><Button variant="secondary" disabled={busy || (!prepared && !(session && requestId))} onClick={() => void refresh()}>{busy ? 'Consultando…' : 'Atualizar histórico'}</Button>{!events.length && <p className="text-sm text-domus-muted">Nenhum evento carregado. Gere um convite ou acompanhe um pedido para consultar o histórico.</p>}<ol className="divide-y divide-domus-border">{events.map(e => <li key={e.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{eventLabel(e.action)}</span><time className="text-domus-muted" dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time></li>)}</ol>{error && <Alert role="alert" variant="danger">{error}</Alert>}<p className="text-sm text-domus-muted">Um evento de conexão não comprova, sozinho, que a outra pessoa recebeu imagem ou executou uma ação.</p></CardContent></Card>
+  return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Histórico e auditoria de suporte</CardTitle><CardDescription>{operatorEvents ? 'Eventos do último pedido do prestador.' : 'Eventos deste computador.'} São registros de pedidos e operações, sem conteúdo de tela ou teclas.</CardDescription></div><Button variant="secondary" size="sm" disabled={busy || (!prepared && !(session && requestId))} onClick={() => void refresh()} className="gap-1.5"><RefreshCw className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />{busy ? 'Consultando…' : 'Atualizar histórico'}</Button></div></CardHeader><CardContent className="space-y-4">
+    {!events.length && (
+      <div className="rounded-xl border border-dashed border-domus-border p-6 text-center">
+        <Activity className="mx-auto size-8 text-domus-muted/60 mb-2" />
+        <p className="text-sm font-semibold text-domus-ink">Nenhum evento registrado recentemente</p>
+        <p className="text-xs text-domus-muted mt-1 max-w-md mx-auto">Gere um convite ou acompanhe um pedido para consultar o histórico estruturado de autorizações e conexões.</p>
+      </div>
+    )}
+    {events.length > 0 && (
+      <ol className="divide-y divide-domus-border/60">
+        {events.map(e => (
+          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="size-4 text-domus-accent shrink-0" />
+              <span className="font-medium text-domus-ink">{eventLabel(e.action)}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-domus-muted">
+              <Clock className="size-3 text-domus-muted/70" />
+              <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
+            </div>
+          </li>
+        ))}
+      </ol>
+    )}
+    {error && <Alert role="alert" variant="danger">{error}</Alert>}
+    <p className="text-xs text-domus-muted">O registro de conexões audita os atos de autorização e protocolo sem jamais armazenar ou inspecionar pixels de tela.</p>
+  </CardContent></Card>
 }
