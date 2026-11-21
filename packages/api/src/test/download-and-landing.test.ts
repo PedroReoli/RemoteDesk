@@ -3,9 +3,20 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { buildServer } from '../server.js'
+import {
+  LANDING_CANONICAL_PATH,
+  LANDING_DEMO_CODE,
+  LANDING_DEMO_CODE_RAW,
+  LANDING_DESCRIPTION,
+  LANDING_LOCALE,
+  LANDING_OG_TYPE,
+  LANDING_THEME_COLOR,
+  LANDING_TITLE,
+} from '../routes/landing/constants.js'
+import { landingStyles } from '../routes/landing/styles.js'
 
 describe('Landing Page and Installer Download', () => {
-  it('serves the single-page LP-Domus inspired site at /site', async () => {
+  it('serves the single-page LP-Domus inspired site at /site with the integrated contract', async () => {
     const app = buildServer({ logger: false })
     try {
       const res = await app.inject({
@@ -15,12 +26,20 @@ describe('Landing Page and Installer Download', () => {
       expect(res.statusCode).toBe(200)
       expect(res.headers['content-type']).toContain('text/html')
       const body = res.body
-      expect(body).toContain('Domus RemoteDesk')
-      expect(body).toContain('Acesso Remoto Seguro e Descomplicado')
+      expect(body).toContain(`<html lang="${LANDING_LOCALE}">`)
+      expect(body).toContain(`<title>${LANDING_TITLE}</title>`)
+      expect(body).toContain(`<meta name="description" content="${LANDING_DESCRIPTION}">`)
+      expect(body).toContain(`<link rel="canonical" href="${LANDING_CANONICAL_PATH}">`)
+      expect(body).toContain(`<meta name="theme-color" content="${LANDING_THEME_COLOR}">`)
+      expect(body).toContain(`<meta property="og:type" content="${LANDING_OG_TYPE}">`)
+      expect(body).toContain(`<meta property="og:title" content="${LANDING_TITLE}">`)
+      expect(body).toContain(`<meta property="og:url" content="${LANDING_CANONICAL_PATH}">`)
+      expect(body).toContain(landingStyles.trim())
+      expect(body).toContain('@media (prefers-reduced-motion: reduce)')
+      expect(body).toContain(LANDING_DEMO_CODE)
+      expect(body).toContain(`writeText('${LANDING_DEMO_CODE_RAW}')`)
       expect(body).toContain('href="/download"')
       expect(body).toContain('Baixar Domus RemoteDesk')
-      expect(body).toContain('#FFDE59')
-      expect(body).toContain('#001E24')
     } finally {
       await app.close()
     }
