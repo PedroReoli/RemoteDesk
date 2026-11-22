@@ -37,7 +37,9 @@ describe('Landing Page and Installer Download', () => {
       expect(body).toContain(landingStyles.trim())
       expect(body).toContain('@media (prefers-reduced-motion: reduce)')
       expect(body).toContain(LANDING_DEMO_CODE)
-      expect(body).toContain(`writeText('${LANDING_DEMO_CODE_RAW}')`)
+      expect(body).toContain(`data-demo-code="${LANDING_DEMO_CODE_RAW}"`)
+      expect(body).not.toContain('<script>')
+      expect(body).toMatch(/<script src="\/assets\/landing\.js" nonce="[A-Za-z0-9+/=]+"><\/script>/)
       expect(body).toContain('href="/download"')
       expect(body).toContain('Baixar Domus RemoteDesk')
     } finally {
