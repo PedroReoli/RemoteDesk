@@ -12,7 +12,7 @@ import {
 } from './landing/constants.js'
 import { landingStyles } from './landing/styles.js'
 
-function buildLandingHtml(): string {
+function buildLandingHtml(nonce: string): string {
   return `<!DOCTYPE html>
 <html lang="${LANDING_LOCALE}">
 <head>
@@ -264,7 +264,7 @@ function buildLandingHtml(): string {
                   </div>
                   <div class="code-display">
                     <span class="code-number">${LANDING_DEMO_CODE}</span>
-                    <button id="copy-code-btn" class="code-copy-btn" type="button">
+                    <button id="copy-code-btn" class="code-copy-btn" type="button" data-demo-code="${LANDING_DEMO_CODE_RAW}">
                       <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                       <span>Copiar</span>
                     </button>
@@ -494,31 +494,7 @@ function buildLandingHtml(): string {
     </div>
   </footer>
 
-  <script>
-    // Gerenciador do botão copiar sem conflito de quotes
-    const copyBtn = document.getElementById('copy-code-btn');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function() {
-        navigator.clipboard.writeText('${LANDING_DEMO_CODE_RAW}').then(function() {
-          const originalHtml = copyBtn.innerHTML;
-          copyBtn.innerHTML = '<span>Copiado!</span>';
-          setTimeout(function() { copyBtn.innerHTML = originalHtml; }, 1800);
-        }).catch(function() {});
-      });
-    }
-
-    // Carrega tamanho real e detalhes do instalador dinamicamente
-    fetch('/download/info')
-      .then(r => r.json())
-      .then(d => {
-        if (d && d.size) {
-          const mb = (d.size / (1024 * 1024)).toFixed(1);
-          const badge = document.getElementById('file-size-badge');
-          if (badge) badge.innerText = 'Instalador oficial verificado (~' + mb + ' MB)';
-        }
-      })
-      .catch(() => {});
-  </script>
+  <script src="/assets/landing.js" nonce="${nonce}"></script>
 </body>
 </html>`
 }
@@ -534,6 +510,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     return reply
       .header('content-type', 'text/html; charset=utf-8')
       .header('cache-control', 'public, max-age=60')
-      .send(buildLandingHtml())
+      .send(buildLandingHtml(String(reply.cspNonce?.script ?? '')))
   })
 }
