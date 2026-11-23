@@ -1,17 +1,32 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { API_VERSION } from '../server.js'
+import {
+  LANDING_CANONICAL_PATH,
+  LANDING_DEMO_CODE,
+  LANDING_DEMO_CODE_RAW,
+  LANDING_DESCRIPTION,
+  LANDING_LOCALE,
+  LANDING_OG_TYPE,
+  LANDING_THEME_COLOR,
+  LANDING_TITLE,
+} from './landing/constants.js'
+import { landingStyles } from './landing/styles.js'
 
-export const landingRoutes: FastifyPluginAsync = async (app) => {
-  const landingHtml = `<!DOCTYPE html>
-<html lang="pt-BR">
+function buildLandingHtml(nonce: string): string {
+  return `<!DOCTYPE html>
+<html lang="${LANDING_LOCALE}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Domus RemoteDesk — Acesso Remoto Seguro e Descomplicado</title>
-  <meta name="description" content="Plataforma corporativa de suporte e acesso remoto da Domus. Criptografia ponta a ponta X25519, consentimento nativo no Windows e alta performance.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="${LANDING_THEME_COLOR}">
+  <title>${LANDING_TITLE}</title>
+  <meta name="description" content="${LANDING_DESCRIPTION}">
+  <link rel="canonical" href="${LANDING_CANONICAL_PATH}">
+  <meta property="og:type" content="${LANDING_OG_TYPE}">
+  <meta property="og:locale" content="${LANDING_LOCALE}">
+  <meta property="og:title" content="${LANDING_TITLE}">
+  <meta property="og:description" content="${LANDING_DESCRIPTION}">
+  <meta property="og:url" content="${LANDING_CANONICAL_PATH}">
   <style>
     :root {
       --color-border: #FFDE59;
@@ -47,15 +62,19 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
 
     header { border-bottom: 1px solid rgba(15, 39, 63, 0.08); background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03); }
     .nav-container { max-width: 1240px; margin: 0 auto; padding: 0.9rem 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
-    .brand { display: flex; align-items: center; gap: 0.85rem; text-decoration: none; color: var(--color-text-primary); }
+    .brand { display: inline-flex; align-items: center; gap: 0.85rem; text-decoration: none; color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 12px; padding: 0.3rem 0.7rem; background: rgba(255, 222, 89, 0.1); }
     .brand-symbol { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(135deg, #FFDE59 0%, #E5C33E 100%); display: flex; align-items: center; justify-content: center; color: #0F273F; box-shadow: 0 4px 14px rgba(255, 222, 89, 0.35); }
     .brand-title { font-family: var(--font-sora); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
     .brand-title span { color: #8A6D00; font-weight: 600; }
     .nav-links { display: flex; align-items: center; gap: 1.75rem; }
     .nav-link { color: var(--color-text-muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s ease; display: flex; align-items: center; gap: 0.4rem; }
-    .nav-link:hover { color: var(--color-text-primary); }
+    .nav-link:hover, .nav-link:focus-visible { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 4px; }
     .nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--color-accent); color: var(--color-accent-text); font-weight: 700; font-size: 0.88rem; padding: 0.55rem 1.25rem; border-radius: 8px; text-decoration: none; transition: all 0.2s ease; box-shadow: 0 2px 8px rgba(255, 222, 89, 0.3); border: 1px solid rgba(220, 175, 10, 0.4); }
     .nav-btn:hover { background: #ffe57a; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(255, 222, 89, 0.45); }
+    .nav-btn:focus-visible { outline: 3px solid #0b63ce; outline-offset: 3px; }
+
+
+    ${landingStyles}
 
     .container { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem; width: 100%; }
 
@@ -262,8 +281,8 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
                     Código de Conexão Temporário
                   </div>
                   <div class="code-display">
-                    <span class="code-number">749 · 281</span>
-                    <button id="copy-code-btn" class="code-copy-btn" type="button">
+                    <span class="code-number">${LANDING_DEMO_CODE}</span>
+                    <button id="copy-code-btn" class="code-copy-btn" type="button" data-demo-code="${LANDING_DEMO_CODE_RAW}">
                       <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                       <span>Copiar</span>
                     </button>
@@ -561,52 +580,11 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     </div>
   </footer>
 
-  <script>
-    // Gerenciador do botão copiar sem conflito de quotes
-    const copyBtn = document.getElementById('copy-code-btn');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function() {
-        navigator.clipboard.writeText('749281').then(function() {
-          const originalHtml = copyBtn.innerHTML;
-          copyBtn.innerHTML = '<span>Copiado!</span>';
-          setTimeout(function() { copyBtn.innerHTML = originalHtml; }, 1800);
-        }).catch(function() {});
-      });
-    }
-
-    // Carrega tamanho real e detalhes do instalador dinamicamente
-    fetch('/download/info')
-      .then(r => r.json())
-      .then(d => {
-        if (d && d.size) {
-          const mb = (d.size / (1024 * 1024)).toFixed(1);
-          const badge = document.getElementById('file-size-badge');
-          if (badge) badge.innerText = 'Instalador oficial verificado (~' + mb + ' MB)';
-        }
-      })
-      .catch(() => {});
-
-    // Modal de pós-download interativo
-    const modal = document.getElementById('download-modal');
-    const closeBtn = document.getElementById('close-modal-btn');
-    const okBtn = document.getElementById('ok-modal-btn');
-    function closeModal() { if (modal) modal.classList.remove('active'); }
-    if (closeBtn) closeBtn.addEventListener('click', closeModal);
-    if (okBtn) okBtn.addEventListener('click', closeModal);
-    if (modal) modal.addEventListener('click', function(e) { if (e.target === modal) closeModal(); });
-    document.querySelectorAll('a[href="/download"]').forEach(function(link) {
-      link.addEventListener('click', function() {
-        setTimeout(function() { if (modal) modal.classList.add('active'); }, 500);
-      });
-    });
-  </script>
-
-  <!-- Modal de Pós-Download -->
   <div id="download-modal" class="download-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="download-modal-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
         <span class="section-tag" style="margin-bottom:0;">Download Iniciado</span>
-        <button id="close-modal-btn" type="button" style="background:transparent; border:none; cursor:pointer; color:var(--color-text-muted); padding:0.25rem;">
+        <button id="close-modal-btn" type="button" style="background:transparent; border:none; cursor:pointer; color:var(--color-text-muted); padding:0.25rem;" aria-label="Fechar aviso de download">
           <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -616,7 +594,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
       <p style="font-size:0.92rem; color:var(--color-text-muted); line-height:1.5;">
         O instalador oficial já está sendo baixado no seu navegador. São 3 passos simples para receber ajuda:
       </p>
-
       <div class="modal-step-row">
         <div class="modal-step-num">1</div>
         <div>
@@ -624,7 +601,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
           <span style="font-size:0.84rem; color:var(--color-text-muted);">Clique no arquivo na pasta Downloads ou na barra de downloads do navegador.</span>
         </div>
       </div>
-
       <div class="modal-step-row">
         <div class="modal-step-num">2</div>
         <div>
@@ -632,7 +608,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
           <span style="font-size:0.84rem; color:var(--color-text-muted);">Copie o código temporário e envie para o técnico pelo WhatsApp ou telefone.</span>
         </div>
       </div>
-
       <div class="modal-step-row">
         <div class="modal-step-num">3</div>
         <div>
@@ -640,7 +615,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
           <span style="font-size:0.84rem; color:var(--color-text-muted);">Autorize a transmissão na janela oficial do sistema e pronto!</span>
         </div>
       </div>
-
       <div style="margin-top:1.8rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
         <button id="ok-modal-btn" type="button" class="btn-hero-primary" style="padding:0.75rem 1.6rem; font-size:0.94rem; width:100%; justify-content:center;">
           Entendi, fechar
@@ -651,9 +625,13 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
       </div>
     </div>
   </div>
+
+  <script src="/assets/landing.js" nonce="${nonce}"></script>
 </body>
 </html>`
+}
 
+export const landingRoutes: FastifyPluginAsync = async (app) => {
   app.get('/site', {
     schema: {
       operationId: 'getLandingPage',
@@ -664,6 +642,6 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
     return reply
       .header('content-type', 'text/html; charset=utf-8')
       .header('cache-control', 'public, max-age=60')
-      .send(landingHtml)
+      .send(buildLandingHtml(String(reply.cspNonce?.script ?? '')))
   })
 }

@@ -23,6 +23,7 @@ import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
+import { landingScript } from './routes/landing/assets.js'
 import { apiListenHost, corsOrigin, logLevel } from './services/runtime-config.js'
 import { createGracefulShutdown } from './services/graceful-shutdown.js'
 import { requestIdFromHeader } from './services/request-id.js'
@@ -65,6 +66,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN) })
   server.register(helmet, {
+    enableCSPNonces: true,
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   })
@@ -78,6 +80,20 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     verify: { algorithms: ['HS256'], cache: false },
   })
   registerIdempotencyHooks(server)
+
+  server.get('/assets/landing.js', {
+    schema: {
+      operationId: 'getLandingScript',
+      summary: 'JavaScript local da landing page oficial',
+      tags: ['landing'],
+    },
+  }, async (_request, reply) => {
+    return reply
+      .type('application/javascript; charset=utf-8')
+      .header('cache-control', 'public, max-age=3600')
+      .header('x-content-type-options', 'nosniff')
+      .send(landingScript)
+  })
 
   server.register(swagger, {
     openapi: {
