@@ -13,6 +13,11 @@ const VPS_REMOTE_DIR = '/opt/services/remotedesk'
 const VPS_SSH_KEY = `${process.env.USERPROFILE || process.env.HOME}/.ssh/id_ed25519_hostinger`
 const COFRE_ENV = 'E:\\AI_HUB\\cofre\\remotedesk.env'
 const BACKUPS_DIR = path.resolve(projectRoot, 'data/backups')
+const DEPLOY_COMPOSE = 'infra/docker/docker-compose.vps-traefik.yml'
+const READY_URL = 'https://desk.reolicodeapi.com/readyz'
+const SAFE_IMAGE_NAME = /^[a-z0-9][a-z0-9._/-]*:[a-z0-9][a-z0-9._-]*$/i
+const DOCKER_COMPOSE_BIN =
+  process.env.REMOTEDESK_VPS_DOCKER_COMPOSE_BIN || 'docker'
 
 function prompt(question) {
   const rl = readline.createInterface({
@@ -30,6 +35,44 @@ function prompt(question) {
 
 function run(command, label, { dryRun = false } = {}) {
   return executeCommand(command, label, { cwd: projectRoot, dryRun })
+}
+
+function ssh(command, label, options = {}) {
+  return run(
+    `ssh -i "${VPS_SSH_KEY}" root@2.25.255.147 ${JSON.stringify(`cd ${VPS_REMOTE_DIR} && ${command}`)}`,
+    label,
+    options
+  )
+}
+
+export function buildDeployCommands({
+  composeFile = DEPLOY_COMPOSE,
+  url = READY_URL,
+} = {}) {
+  return [
+    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} build api migrate`,
+    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} up -d postgres`,
+    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} up -d --no-restart api`,
+    readinessCommand(url),
+  ]
+}
+
+export function buildRollbackCommands({ image = '', url = READY_URL } = {}) {
+  const target = image.trim()
+  if (!target) throw new Error('rollback exige imagem explícita')
+  if (!SAFE_IMAGE_NAME.test(target) || target.includes('..')) {
+    throw new Error(`unsafe image reference: ${target}`)
+  }
+
+  return [
+    `${DOCKER_COMPOSE_BIN} tag ${target} remotedesk-api:latest`,
+    `${DOCKER_COMPOSE_BIN} compose up -d --no-restart api`,
+    readinessCommand(url),
+  ]
+}
+
+function readinessCommand(url) {
+  return `curl -fsS --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors "${url}" >/dev/null`
 }
 
 export function vpsStatus({ dryRun = false } = {}) {
@@ -66,21 +109,45 @@ export function vpsDeploy({ dryRun = false } = {}) {
   if (!existsSync(tempDir)) mkdirSync(tempDir, { recursive: true })
   const tarFile = path.resolve(tempDir, 'remotedesk-deploy.tar.gz')
 
-  console.log(`\n  ${c.cyan}▸${c.reset} 1/4 Compactando pacotes para deploy (excluindo node_modules/dist)...`)
-  const packCmd = `tar -czf "${tarFile}" --exclude="node_modules" --exclude="dist" --exclude=".git" package.json pnpm-lock.yaml pnpm-workspace.yaml packages/api packages/database packages/shared infra/docker/docker-compose.vps-traefik.yml`
+  console.log(`\n  ${c.cyan}▸${c.reset} 1/5 Compactando pacotes para deploy (excluindo node_modules/dist)...`)
+  const packCmd = `tar -czf "${tarFile}" --exclude="node_modules" --exclude="dist" --exclude=".git" package.json pnpm-lock.yaml pnpm-workspace.yaml packages/api packages/database packages/shared ${DEPLOY_COMPOSE}`
   if (!run(packCmd, 'Gerar pacote compactado', { dryRun })) return false
 
-  console.log(`\n  ${c.cyan}▸${c.reset} 2/4 Enviando arquivos para a VPS via SCP...`)
+  console.log(`\n  ${c.cyan}▸${c.reset} 2/5 Enviando arquivos para a VPS via SCP...`)
   const scpCmd = `scp -i "${VPS_SSH_KEY}" "${tarFile}" root@2.25.255.147:${VPS_REMOTE_DIR}/`
   if (!run(scpCmd, 'Upload do pacote via SCP', { dryRun })) return false
 
-  console.log(`\n  ${c.cyan}▸${c.reset} 3/4 Extraindo arquivos na VPS...`)
-  const extractCmd = `ssh -i "${VPS_SSH_KEY}" root@2.25.255.147 "cd ${VPS_REMOTE_DIR} && tar -xzf remotedesk-deploy.tar.gz && cp infra/docker/docker-compose.vps-traefik.yml docker-compose.yml"`
-  if (!run(extractCmd, 'Extração na VPS', { dryRun })) return false
+  console.log(`\n  ${c.cyan}▸${c.reset} 3/5 Extraindo arquivos na VPS...`)
+  if (!ssh('tar -xzf remotedesk-deploy.tar.gz', 'Extração na VPS', { dryRun })) return false
 
-  console.log(`\n  ${c.cyan}▸${c.reset} 4/4 Construindo imagem Docker e reiniciando serviço na VPS...`)
-  const buildCmd = `ssh -i "${VPS_SSH_KEY}" root@2.25.255.147 "cd ${VPS_REMOTE_DIR} && docker compose build api migrate && docker compose up -d postgres api"`
-  return run(buildCmd, 'Build Docker & Reinício na VPS', { dryRun })
+  console.log(`\n  ${c.cyan}▸${c.reset} 4/5 Construindo imagem e validando prontidão...`)
+  const [buildCmd, dependenciesCmd, apiCmd, healthCmd] = buildDeployCommands()
+  if (!ssh(buildCmd, 'Build Docker', { dryRun })) return false
+  if (!ssh(dependenciesCmd, 'Garantir dependências', { dryRun })) return false
+  if (!ssh(apiCmd, 'Subir API', { dryRun })) return false
+  if (!run(healthCmd, 'Healthcheck /readyz', { dryRun })) return false
+
+  console.log(`\n  ${c.cyan}▸${c.reset} 5/5 Deploy pronto para fiscalização.${c.reset}`)
+  return true
+}
+
+export function vpsRollback({ image = process.env.REMOTEDESK_ROLLBACK_IMAGE || '', dryRun = false } = {}) {
+  let commands
+  try {
+    commands = buildRollbackCommands({ image })
+  } catch (error) {
+    console.log(`\n  ${c.red}✖ ${error.message}${c.reset}`)
+    process.exitCode = 1
+    return false
+  }
+
+  console.log(`\n  ${c.yellow}▸ Rollback explícito para ${image.trim()} (banco preservado).${c.reset}`)
+  for (const [index, command] of commands.entries()) {
+    const label = ['Retag da imagem', 'Reiniciar API', 'Healthcheck /readyz'][index]
+    const runner = index === commands.length - 1 ? run : ssh
+    if (!runner(command, label, { dryRun })) return false
+  }
+  return true
 }
 
 export function vpsMigrate({ dryRun = false } = {}) {
@@ -159,6 +226,7 @@ export async function handleVpsSubmenu() {
   console.log(`  ${c.bold}[6]${c.reset} Ver logs da API em tempo real (docker logs)`)
   console.log(`  ${c.bold}[7]${c.reset} Reiniciar serviço da API`)
   console.log(`  ${c.bold}[8]${c.reset} Enviar instalador .exe mais recente para VPS (/downloads)`)
+  console.log(`  ${c.bold}[9]${c.reset} Rollback da API para imagem explícita (banco preservado)`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
 
@@ -187,6 +255,9 @@ export async function handleVpsSubmenu() {
       break
     case '8':
       vpsUploadInstaller()
+      break
+    case '9':
+      vpsRollback()
       break
     default:
       break
