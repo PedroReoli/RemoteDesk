@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ClipboardCheck, RefreshCw, ShieldAlert } from 'lucide-react'
+import { ClipboardCheck, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { hostConsentStatus, listHostRequests, reviewHostRequest, revokeHostRequest, reconcileHostRevocations, type HostEntry } from '../services/hostConsent'
 import { Alert } from './ui/alert'
@@ -89,10 +89,16 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     {busy && <p role="status" className="text-xs">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
     {entries.length === 0 && <p className="text-xs text-domus-muted">Nenhum pedido pendente neste momento. Ao receber um pedido, ele aparecerá aqui automaticamente.</p>}
-    <ul className="space-y-2.5">{entries.map((entry) => {
+    <ul className="space-y-3">{entries.map((entry) => {
       const presentation = statusPresentation[entry.localStatus] ?? { label: 'Estado desconhecido; bloqueado', variant: 'danger' as const }
-      return <li key={entry.request.id} className="space-y-2.5 rounded-lg border border-domus-border bg-domus-paper/70 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Pedido de {entry.request.operatorId}</h3><Badge role="status" variant={presentation.variant}>{presentation.label}</Badge></div>
+      return <li key={entry.request.id} className="space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4 transition-colors hover:border-domus-accent/40 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <UserCheck className="size-4 text-domus-accent" />
+          <h3 className="text-sm font-semibold">Pedido de {entry.request.operatorId}</h3>
+        </div>
+        <Badge role="status" variant={presentation.variant}>{presentation.label}</Badge>
+      </div>
       <dl className="grid gap-2 text-xs sm:grid-cols-2">
         <div><dt className="text-domus-muted">Permissão solicitada</dt><dd className="font-semibold text-domus-ink">{entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</dd></div>
         <div><dt className="text-domus-muted">Válido até</dt><dd className="font-medium tabular-nums text-domus-ink"><time dateTime={entry.request.expiresAt} title={entry.request.expiresAt}>{formatExpiration(entry.request.expiresAt)}</time></dd></div>
@@ -104,7 +110,7 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
         </Button>
       </div>
-      <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Identificadores técnicos</summary><dl className="mt-1.5 grid gap-2 sm:grid-cols-2"><div><dt>Dispositivo</dt><dd className="break-all font-mono text-domus-ink">{entry.request.deviceId}</dd></div><div><dt>ID do pedido</dt><dd className="break-all font-mono text-domus-ink">{entry.request.id}</dd></div></dl></details>
+      <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Identificadores técnicos</summary><dl className="mt-1.5 grid gap-2 sm:grid-cols-2"><div><dt>Dispositivo</dt><dd className="break-all font-mono text-domus-ink">{entry.request.deviceId}</dd></div><div><dt>ID do pedido</dt><dd className="break-all font-mono text-domus-ink">{entry.request.id}</dd></div></dl></details>
     </li>})}</ul>
     </CardContent>
   </Card>

@@ -30,5 +30,17 @@ export const landingScript = `(() => {
     .catch(() => {
       // O badge permanece com o texto padrão se os metadados não estiverem disponíveis.
     })
+  const modal = document.getElementById('download-modal')
+  const closeModal = () => modal?.classList.remove('active')
+  document.getElementById('close-modal-btn')?.addEventListener('click', closeModal)
+  document.getElementById('ok-modal-btn')?.addEventListener('click', closeModal)
+  modal?.addEventListener('click', (event) => {
+    if (event.target === modal) closeModal()
+  })
+  document.querySelectorAll('a[href="/download"]').forEach((link) => {
+    link.addEventListener('click', () => {
+      window.setTimeout(() => modal?.classList.add('active'), 500)
+    })
+  })
 })()
 `

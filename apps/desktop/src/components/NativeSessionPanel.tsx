@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronDown, Keyboard, Power, Scaling, ShieldCheck } from 'lucide-react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
 import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
@@ -15,6 +16,8 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const [frame, setFrame] = useState<FramePayload | null>(null)
   const [control, setControl] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [scaleMode, setScaleMode] = useState<'fit' | 'original'>('fit')
+  const [showKeys, setShowKeys] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
@@ -25,6 +28,36 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
   const autoOpened = useRef<string | null>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && expanded) setExpanded(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [expanded])
+
+  async function sendSpecialKey(combo: 'ctrl_alt_del' | 'win_l' | 'alt_tab' | 'esc') {
+    if (!current.current.view || !current.current.control || status.scope !== 'CONTROL' || generation === undefined) return
+    setShowKeys(false)
+    try {
+      if (combo === 'ctrl_alt_del') {
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'down', key: 'Delete', code: 'Delete', ctrl: true, alt: true, shift: false, meta: false })
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'up', key: 'Delete', code: 'Delete', ctrl: true, alt: true, shift: false, meta: false })
+      } else if (combo === 'win_l') {
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'down', key: 'l', code: 'KeyL', ctrl: false, alt: false, shift: false, meta: true })
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'up', key: 'l', code: 'KeyL', ctrl: false, alt: false, shift: false, meta: true })
+      } else if (combo === 'alt_tab') {
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'down', key: 'Tab', code: 'Tab', ctrl: false, alt: true, shift: false, meta: false })
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'up', key: 'Tab', code: 'Tab', ctrl: false, alt: true, shift: false, meta: false })
+      } else if (combo === 'esc') {
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'down', key: 'Escape', code: 'Escape', ctrl: false, alt: false, shift: false, meta: false })
+        await sendSessionInput(status.requestId, generation, { device: 'keyboard', kind: 'up', key: 'Escape', code: 'Escape', ctrl: false, alt: false, shift: false, meta: false })
+      }
+    } catch (e) {
+      fail(e)
+    }
+  }
   const fail = useCallback((e: unknown) => {
     setError(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Operação não confirmada.')
     setControl(false)
@@ -105,12 +138,22 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
     void sendSessionInput(status.requestId, generation, event).catch(e => { fail(e); void closeNativeSession(status.requestId, generation).catch(() => {}) })
   }
   if (generation === undefined) return null
-  return <section aria-labelledby="native-session-title" className={expanded && view ? 'fixed inset-2 z-50 flex flex-col gap-3 rounded-xl border border-domus-accent/50 bg-domus-bg p-4 shadow-2xl' : 'space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4'}>
+  return <section aria-labelledby="native-session-title" className={expanded && view ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-domus-bg p-3 shadow-2xl' : 'space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4'}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 id="native-session-title" className="text-sm font-bold">Tela e entrada experimental</h3><p className="text-xs text-domus-muted">Uma falha encerra o acesso; não há retomada automática. O monitor só é autorizado no diálogo Windows depois da identidade e das chaves confirmadas.</p></div>
+      <div>
+        <h3 id="native-session-title" className="text-sm font-bold">Tela e entrada experimental</h3>
+        <p className="text-xs text-domus-muted">Canal cifrado ponto a ponto (X25519 + ChaCha20-Poly1305). O monitor só é liberado após consentimento no diálogo do Windows.</p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status.role === 'operator' && view && <Button size="sm" variant="secondary" onClick={() => setExpanded(v => !v)}>{expanded ? 'Recolher visualização' : 'Expandir visualização'}</Button>}
-        <Button size="sm" variant="danger" onClick={() => { setControl(false); setFrame(null); setExpanded(false); void closeNativeSession(status.requestId, generation).catch(fail) }}>Encerrar esta sessão agora</Button>
+        {status.role === 'operator' && view && (
+          <Button size="sm" variant="secondary" onClick={() => setExpanded(v => !v)}>
+            {expanded ? 'Recolher visualização' : 'Expandir visualização'}
+          </Button>
+        )}
+        <Button size="sm" variant="danger" onClick={() => { setControl(false); setFrame(null); setExpanded(false); void closeNativeSession(status.requestId, generation).catch(fail) }} className="gap-1.5 text-xs">
+          <Power className="size-3.5" />
+          Encerrar sessão agora
+        </Button>
       </div>
     </div>
     {status.role === 'agent' ? <>
@@ -125,14 +168,96 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
       <Button disabled={!status.live || !status.cipherReady || display === null || status.nativeActive || busy} onClick={() => void run(() => startNativeSession(status.requestId, generation, display!))}>Autorizar no Windows e iniciar compartilhamento</Button>
       {status.nativeActive && <p role="status" className="text-xs font-medium text-domus-success">Monitor autorizado em compartilhamento · {status.scope === 'CONTROL' ? 'Controle remoto permitido' : 'Somente visualização'}</p>}
     </> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-domus-border bg-domus-surface/90 px-3 py-2 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
-          <Label className="flex items-center gap-2 text-xs"><Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />Enviar entrada à máquina remota</Label>
+          <Label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+            <Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />
+            <span className={control ? 'text-domus-accent font-semibold' : 'text-domus-ink'}>
+              {control ? 'Controle ativo (mouse e teclado)' : 'Enviar entrada à máquina remota'}
+            </span>
+          </Label>
+          {view && control && (
+            <div className="relative">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowKeys(s => !s)}
+                className="gap-1 text-xs"
+                title="Enviar atalhos de sistema ao computador remoto"
+              >
+                <Keyboard className="size-3.5" />
+                <span>Atalhos</span>
+                <ChevronDown className="size-3 text-domus-muted" />
+              </Button>
+              {showKeys && (
+                <div
+                  role="menu"
+                  aria-label="Atalhos remotos"
+                  className="absolute left-0 top-full z-50 mt-1 flex min-w-44 flex-col rounded-lg border border-domus-border bg-domus-surface p-1 shadow-2xl backdrop-blur-md"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void sendSpecialKey('ctrl_alt_del')}
+                    className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs font-medium text-domus-ink hover:bg-domus-paper hover:text-domus-accent transition-colors"
+                  >
+                    <span>Ctrl + Alt + Del</span>
+                    <span className="text-[10px] text-domus-muted">Segurança</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void sendSpecialKey('win_l')}
+                    className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs font-medium text-domus-ink hover:bg-domus-paper hover:text-domus-accent transition-colors"
+                  >
+                    <span>Win + L</span>
+                    <span className="text-[10px] text-domus-muted">Bloquear</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void sendSpecialKey('alt_tab')}
+                    className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs font-medium text-domus-ink hover:bg-domus-paper hover:text-domus-accent transition-colors"
+                  >
+                    <span>Alt + Tab</span>
+                    <span className="text-[10px] text-domus-muted">Alternar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void sendSpecialKey('esc')}
+                    className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs font-medium text-domus-ink hover:bg-domus-paper hover:text-domus-accent transition-colors"
+                  >
+                    <span>Esc</span>
+                    <span className="text-[10px] text-domus-muted">Cancelar</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        <span className="text-xs text-domus-muted">Tab mantém a navegação local; sair do canvas libera a entrada.</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {view && (
+            <span className="flex items-center gap-1.5 rounded bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+              <ShieldCheck className="size-3 text-emerald-400" />
+              Cifrado X25519
+            </span>
+          )}
+          {view && frame && (
+            <span className="rounded bg-domus-paper/90 px-2 py-0.5 font-mono text-[11px] text-domus-muted">
+              {frame.width} × {frame.height}
+            </span>
+          )}
+          {view && (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setScaleMode(m => m === 'fit' ? 'original' : 'fit')} title={scaleMode === 'fit' ? 'Alternar para resolução original 1:1' : 'Alternar para ajustar à tela'} className="gap-1.5 text-xs">
+              <Scaling className="size-3.5" />
+              {scaleMode === 'fit' ? 'Ajustado' : 'Original 1:1'}
+            </Button>
+          )}
+          <span className="text-[11px] text-domus-muted hidden lg:inline">Tab mantém navegação local; Esc recolhe.</span>
+        </div>
       </div>
-      <div className={expanded && view ? 'min-h-0 flex-1 overflow-hidden rounded-lg border border-domus-border' : 'aspect-video min-h-56 overflow-hidden rounded-lg border border-domus-border'}><RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} /></div>
+      <div className={expanded && view ? 'min-h-0 flex-1 overflow-hidden rounded-lg border border-domus-border bg-domus-bg' : 'aspect-video min-h-56 overflow-hidden rounded-lg border border-domus-border bg-domus-bg'}>
+        <RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} scaleMode={scaleMode} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} />
+      </div>
     </>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
     {status.nativeError && <Alert role="alert" variant="danger">IO encerrado: {status.nativeError}</Alert>}

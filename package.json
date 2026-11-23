@@ -29,7 +29,7 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm test:ops && pnpm -r run test",
-    "test:ops": "node --test scripts/cli/run-command.test.js scripts/e2e/cli.test.js scripts/ops/vps-ops.test.js",
+    "test:ops": "node --test scripts/cli/run-command.test.js scripts/e2e/cli.test.js scripts/ops/desktop-launcher.test.js scripts/ops/vps-ops.test.js",
     "check:versions": "node scripts/quality/check-versions.js",
     "check:lines": "node scripts/quality/check-lines.js",
     "check:bundle": "node scripts/quality/check-public-bundle.js",
