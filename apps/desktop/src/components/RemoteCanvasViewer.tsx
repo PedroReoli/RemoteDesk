@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, useState, useTransition } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { cn } from '../lib/utils'
 import { calculateCoordinateMapping } from '../hooks/useCoordinateMapper'
 import { normalizeWheelDelta, createWheelAccumulator, type WheelAccumulator } from '../hooks/useWheelAccumulator'
 import { createFpsHarness, type FpsHarness, type FpsSample } from '../hooks/useFpsHarness'
@@ -42,6 +43,7 @@ export interface RemoteCanvasViewerProps {
   currentFrame?: FrameData | null
   status: ViewerState
   isReducedQuality?: boolean
+  scaleMode?: 'fit' | 'original'
   errorMessage?: string
   onMouseEvent?: (event: { kind: string; xNorm: number; yNorm: number }) => void
   onKeyboardEvent?: (event: KeyboardInputPayload) => void
@@ -55,6 +57,7 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
   currentFrame,
   status,
   isReducedQuality = false,
+  scaleMode = 'fit',
   errorMessage,
   onMouseEvent,
   onKeyboardEvent,
@@ -335,7 +338,11 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
     <div
       role="region"
       aria-label="Transmissão Remota de Tela"
-      className={`relative flex items-center justify-center w-full h-full bg-domus-bg overflow-hidden select-none ${className}`}
+      className={cn(
+        'relative flex w-full h-full bg-domus-bg select-none',
+        scaleMode === 'original' ? 'overflow-auto items-start justify-start p-2' : 'overflow-hidden items-center justify-center',
+        className
+      )}
     >
       {/* Live accessibility announcements — cobre todos os 6 ViewerStates (idle incluído) */}
       <div
@@ -370,7 +377,10 @@ export const RemoteCanvasViewer: React.FC<RemoteCanvasViewerProps> = ({
         onBlur={onSessionBlur}
         onMouseLeave={onSessionBlur}
         onKeyUp={handleKeyUp}
-        className="max-w-full max-h-full object-contain cursor-crosshair shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent"
+        className={cn(
+          'cursor-crosshair shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent',
+          scaleMode === 'original' ? 'object-none shrink-0' : 'max-w-full max-h-full object-contain'
+        )}
       />
 
       {/* FPS monitor — médias reais de frames recebidos, sem medição inventada */}

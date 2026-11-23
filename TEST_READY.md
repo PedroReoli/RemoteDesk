@@ -1,7 +1,21 @@
 # Estado dos testes
 
-Atualizado em 17/11/2026. O checkout e a CI do commit escolhido são a fonte de
+Atualizado em 18/11/2026. O checkout e a CI do commit escolhido são a fonte de
 verdade; este resumo não substitui a execução dos comandos.
+
+## Inicialização Windows — rodada mais recente
+
+- Commits `1677de5` e `e72ccc1`: launcher sem encerramento/exclusão automática,
+  worker para armazenamento, gate de readiness nativo e tela de espera fail-closed.
+- Aprovados: 95 frontend, 108 unitários Rust, 14 adversariais debug, oito Ops,
+  typecheck/build, lint, rustfmt/Clippy e gates de versão/linhas/bundle/capability.
+  Cinco testes físicos permaneceram ignorados. Houve ruído AbortError de teardown
+  do fetch em Happy DOM, mas a suíte concluiu sem testes reprovados.
+- Novo NSIS reconstruído e NotSigned; hash em `docs/AI-CONTINUITY.md`.
+- Não houve abertura/instalação do aplicativo, Playwright ou sessão remota. Não
+  afirmar que o defeito visual foi reproduzido/resolvido apenas pelos testes ou build.
+  Os marcadores documentados em `docs/INICIALIZACAO-WINDOWS.md` permitem localizar
+  a etapa na próxima execução autorizada.
 
 ## Jornada por código — rodada mais recente
 
