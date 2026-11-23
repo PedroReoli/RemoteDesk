@@ -45,10 +45,6 @@ function ssh(command, label, options = {}) {
   )
 }
 
-function compose(command, label, options = {}) {
-  return ssh(`${DOCKER_COMPOSE_BIN} compose ${command}`, label, options)
-}
-
 export function buildDeployCommands({
   composeFile = DEPLOY_COMPOSE,
   url = READY_URL,
