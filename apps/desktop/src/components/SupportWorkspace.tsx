@@ -45,11 +45,11 @@ export function SupportWorkspace({ initial }: { initial: RelayStatus }) {
               {stateLabels[status.state] || 'Conferindo a conexão'}
             </Badge>
           </div>
-          <CardDescription>Aprovação do pedido não inicia compartilhamento sozinha. O monitor só é liberado pelo Windows.</CardDescription>
+          <CardDescription id="tutorial-session">Aprovação do pedido não inicia compartilhamento sozinha. O monitor só é liberado pelo Windows.</CardDescription>
         </div>
         <Button size="sm" variant="danger" disabled={busy} onClick={() => { setBusy(true); void closeRelay().then(setStatus).catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }} className="gap-1.5 font-semibold">
           <Square className="size-3.5" />
-          Encerrar atendimento agora
+          <span id="session-stop">Encerrar atendimento agora</span>
         </Button>
       </div>
     </CardHeader>
