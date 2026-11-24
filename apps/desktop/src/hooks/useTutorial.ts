@@ -29,16 +29,20 @@ export function useTutorial() {
 
   const previous = useCallback(() => goTo(state.index - 1), [goTo, state.index])
 
-  const skip = useCallback(() => {
-    setState(current => ({ ...current, active: false }))
+  const close = useCallback((resetIndex: boolean) => {
+    setState(current => {
+      current.trigger?.focus({ preventScroll: true })
+      return { ...current, active: false, index: resetIndex ? 0 : current.index }
+    })
     focused.current = false
   }, [])
 
+  const skip = useCallback(() => close(false), [close])
+
   const finish = useCallback(() => {
     clearTutorialProgress()
-    focused.current = false
-    setState(current => ({ ...current, active: false, index: 0 }))
-  }, [])
+    close(true)
+  }, [close])
 
   useEffect(() => {
     if (!state.active || focused.current) return

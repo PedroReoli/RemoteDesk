@@ -25,11 +25,11 @@ export function TutorialCoachmark({ active, index, onNext, onPrevious, onGoTo, o
           <p className="text-[10px] font-semibold uppercase tracking-wider text-domus-accent">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
           <h2 ref={heading} tabIndex={-1} className="rounded text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{step.title}</h2>
         </div>
-        <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Sair</button>
+        <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Pular</button>
       </div>
       <p className="mt-2 text-xs leading-5 text-domus-muted">{step.instruction}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" className="domus-control" disabled={index === 0} onClick={onPrevious}>Voltar</Button>
+        <Button type="button" size="sm" variant="outline" className="domus-control" disabled={index === 0} onClick={onPrevious}>Anterior</Button>
         <Button type="button" size="sm" className="domus-control" onClick={last ? onFinish : onNext}>{last ? 'Concluir' : 'Próximo'}</Button>
         <div className="ml-auto flex gap-1" aria-label="Escolher passo">
           {TUTORIAL_STEPS.map((item, itemIndex) => (
