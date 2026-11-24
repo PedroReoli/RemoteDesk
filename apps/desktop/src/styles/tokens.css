@@ -1,0 +1,15 @@
+:root {
+  --domus-visual-amber: var(--domus-accent);
+  --domus-visual-amber-strong: var(--domus-accent-strong);
+  --domus-visual-jade: var(--domus-jade);
+  --domus-visual-cyan: var(--domus-cyan);
+  --domus-visual-shell: hsl(var(--domus-graphite));
+  --domus-visual-radius: 12px;
+  --domus-visual-border: hsl(var(--domus-border) / 0.65);
+  --domus-visual-shadow: 0 6px 24px hsl(var(--domus-graphite) / 0.35);
+}
+
+.domus-visual-accent {
+  background-image: linear-gradient(110deg, hsl(var(--domus-visual-amber) / 0.16), transparent 45%),
+    linear-gradient(280deg, hsl(var(--domus-visual-cyan) / 0.12), transparent 40%);
+}
