@@ -1,0 +1,98 @@
+.domus-shell {
+  min-height: 100vh;
+  background: radial-gradient(circle at 18% 0%, hsl(var(--domus-cyan-soft) / 0.34), transparent 36%),
+    radial-gradient(circle at 92% 12%, hsl(var(--domus-accent-soft) / 0.3), transparent 32%),
+    hsl(var(--domus-bg));
+}
+
+.domus-sidebar {
+  background: linear-gradient(180deg, hsl(var(--domus-graphite)), hsl(var(--domus-surface)));
+  border-color: var(--domus-visual-border);
+  box-shadow: var(--domus-visual-shadow);
+}
+
+.domus-sidebar--right {
+  border-left: 1px solid var(--domus-visual-border);
+}
+
+.domus-sidebar__brand {
+  border-bottom: 1px solid var(--domus-visual-border);
+  background-image: linear-gradient(110deg, hsl(var(--domus-visual-amber) / 0.14), transparent 60%);
+}
+
+.domus-sidebar__nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--domus-cyan) / 0.55) hsl(var(--domus-graphite) / 0.45);
+}
+
+.domus-sidebar__item {
+  border-radius: var(--domus-visual-radius);
+  transition: background-color var(--domus-motion-normal) var(--domus-motion-ease),
+    color var(--domus-motion-normal) var(--domus-motion-ease);
+}
+
+.domus-sidebar__item[aria-current='page'] {
+  background: linear-gradient(90deg, hsl(var(--domus-visual-amber) / 0.18), hsl(var(--domus-cyan) / 0.08));
+  box-shadow: inset 2px 0 0 hsl(var(--domus-visual-amber));
+}
+
+.domus-sidebar__item:focus-visible {
+  outline: 2px solid hsl(var(--domus-visual-amber));
+  outline-offset: 2px;
+}
+
+.domus-context-badge {
+  border-color: hsl(var(--domus-visual-jade) / 0.45);
+  background: hsl(var(--domus-success-soft));
+  color: hsl(var(--domus-ink));
+}
+
+.domus-coachmark {
+  position: fixed;
+  z-index: 50;
+  max-width: min(22rem, calc(100vw - 2rem));
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid hsl(var(--domus-visual-amber) / 0.55);
+  border-radius: var(--domus-visual-radius);
+  background: hsl(var(--domus-graphite) / 0.98);
+  box-shadow: var(--domus-visual-shadow);
+  animation: domus-enter var(--domus-motion-normal) var(--domus-motion-ease) both;
+}
+
+.domus-coachmark__ring {
+  box-shadow: 0 0 0 2px hsl(var(--domus-visual-amber)), 0 0 0 6px hsl(var(--domus-cyan) / 0.24);
+}
+
+.domus-coachmark button:focus-visible {
+  outline: 2px solid hsl(var(--domus-visual-amber));
+  outline-offset: 2px;
+}
+
+@media (max-width: 1023px) {
+  .domus-sidebar--right {
+    border-top: 1px solid var(--domus-visual-border);
+  }
+}
+
+.domus-shell__grid {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 256px;
+  min-height: 100vh;
+}
+
+.domus-shell__content {
+  min-width: 0;
+}
+
+.domus-shell__grid--no-context {
+  grid-template-columns: 224px minmax(0, 1fr);
+}
+
+@media (max-width: 1023px) {
+  .domus-shell__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

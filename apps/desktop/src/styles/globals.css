@@ -1,3 +1,8 @@
+@import './tokens.css';
+@import './motion.css';
+@import './controls.css';
+@import './sidebars.css';
+@import './toasts.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -21,6 +26,11 @@
   --domus-danger: 0 84% 66%;
   --domus-danger-strong: 0 74% 50%;
   --domus-danger-soft: 0 62% 20%;
+  --domus-jade: var(--domus-success);
+  --domus-jade-soft: var(--domus-success-soft);
+  --domus-cyan: 187 92% 62%;
+  --domus-cyan-soft: 187 62% 18%;
+  --domus-graphite: 210 62% 12%;
   accent-color: hsl(var(--domus-accent));
   scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
 }

@@ -1,0 +1,27 @@
+:root {
+  --domus-motion-fast: 120ms;
+  --domus-motion-normal: 200ms;
+  --domus-motion-max: 240ms;
+  --domus-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.domus-motion {
+  transition-duration: var(--domus-motion-normal);
+  transition-timing-function: var(--domus-motion-ease);
+}
+
+.domus-motion-enter {
+  animation: domus-enter var(--domus-motion-normal) var(--domus-motion-ease) both;
+}
+
+@keyframes domus-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .domus-motion, .domus-motion-enter {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
