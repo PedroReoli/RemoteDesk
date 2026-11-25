@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
-import { History, Laptop, LifeBuoy, Settings, ShieldCheck, Users } from 'lucide-react'
 import { getApiUrl, configureApi } from './services/apiClient'
 import { hasNativeAgent } from './services/agentPairing'
 import { closeRelayIfNative, type RelayStatus } from './services/relay'
@@ -13,19 +12,23 @@ import { SupportWorkspace } from './components/SupportWorkspace'
 import { SupportHistory } from './components/SupportHistory'
 import { UpdateNotification } from './components/UpdateNotification'
 import { Alert } from './components/ui/alert'
-import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card'
 import { Checkbox } from './components/ui/checkbox'
 import { Input } from './components/ui/input'
-import { Label } from './components/ui/label'
 import { cn } from './lib/utils'
+import { AppShell } from './components/AppShell'
+import { useOperationLog } from './hooks/useOperationLog'
+import { useSidebarLayout } from './hooks/useSidebarLayout'
+import { useTutorial } from './hooks/useTutorial'
+import { useToasts } from './hooks/useToasts'
+import type { ToastInput } from './types/toast'
+import { Label } from './components/ui/label'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
 const APP_VERSION = '0.1.1'
 type Page = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'advanced'
-const titles: Record<Page, string> = { receive: 'Receber suporte', provide: 'Prestar suporte', connections: 'Computadores autorizados', history: 'Histórico', settings: 'Configurações', advanced: 'Ferramentas avançadas' }
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
 function apiOrigin(input: string) {
@@ -101,15 +104,55 @@ export default function SupportApp() {
       setWorkspace(status)
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
-  function navigate(destination: Page) { setPage(destination); setError(''); setNotice('') }
   const activeRequest = !!result && ['PENDING', 'APPROVED'].includes(result.request.status) && Date.parse(result.request.expiresAt) > Date.now()
-  const nav = (id: Page, Icon: typeof Laptop) => <Button key={id} variant="ghost" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)} className={cn('h-8 justify-start gap-2 px-3 text-xs font-medium', page === id && 'bg-domus-paper text-domus-accent')}><Icon aria-hidden="true" />{titles[id]}</Button>
+  const shellLog = useOperationLog()
+  const shellToasts = useToasts()
+  const shellEvent = useCallback((action: Parameters<typeof shellLog.record>[0]['action'], outcome: Parameters<typeof shellLog.record>[0]['outcome'], detail?: Record<string, string | number | boolean | null>) => {
+    shellLog.record({ screen: pageRef.current, action, outcome, detail })
+  }, [shellLog])
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const shellTutorial = useTutorial(shellEvent)
+  const shellSidebar = useSidebarLayout()
+  const openLogged = useRef(false)
+  useEffect(() => {
+    if (openLogged.current) return
+    openLogged.current = true
+    shellEvent('open_app', 'started', { version: APP_VERSION })
+  }, [shellEvent])
+  const navigate = useCallback((destination: Page) => {
+    if (destination === page) return
+    shellEvent('navigate', 'succeeded', { from: page, to: destination })
+    setPage(destination); setError(''); setNotice('')
+  }, [shellEvent, page])
+  const notify = useCallback((input: ToastInput) => {
+    const event = shellLog.record({ screen: page, action: 'toast_show', outcome: input.kind === 'error' ? 'failed' : 'succeeded', detail: { message: input.message } })
+    shellToasts.push({ ...input, correlationId: event.correlationId })
+  }, [shellLog, page, shellToasts])
+  const notifyRef = useRef(notify)
+  notifyRef.current = notify
+  useEffect(() => {
+    if (error) notifyRef.current({ kind: 'error', message: error })
+  }, [error])
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
-  return <div className={cn('min-h-screen bg-domus-bg', provider && 'md:grid md:grid-cols-[216px_minmax(0,1fr)]')}>
-    {provider ? <aside className="flex flex-col justify-between border-b border-domus-border bg-domus-surface md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r"><div><div className="border-b border-domus-border px-4 py-3.5"><p className="text-sm font-bold tracking-tight text-domus-ink">Domus RemoteDesk</p><p className="text-[11px] text-domus-muted">Console de Suporte Técnico</p></div><nav aria-label="Navegação principal" className="flex flex-col gap-1 p-2.5"><p className="px-2.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-domus-muted">Atendimento</p>{nav('provide', ShieldCheck)}{nav('connections', Users)}<p className="px-2.5 pt-3 text-[10px] font-semibold uppercase tracking-wider text-domus-muted">Local</p>{nav('receive', LifeBuoy)}{nav('history', History)}{nav('settings', Settings)}</nav></div><p className="border-t border-domus-border px-4 py-3 text-[11px] text-domus-muted">v{APP_VERSION} · Aprovação local obrigatória</p></aside>
-      : <header className="border-b border-domus-border bg-domus-surface px-4 py-2.5"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="inline-flex size-2.5 rounded-full bg-domus-accent" aria-hidden="true" /><span className="text-sm font-bold tracking-tight">Domus RemoteDesk</span><span className="text-xs text-domus-muted">v{APP_VERSION}</span></div><nav aria-label="Navegação principal" className="flex flex-wrap items-center gap-1">{nav('receive', LifeBuoy)}{nav('history', History)}{nav('settings', Settings)}</nav></div></header>}
-    <div className="min-w-0"><header className="border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6"><div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2"><h1 ref={heading} tabIndex={-1} className="rounded text-base font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{titles[page]}</h1><div className="flex flex-wrap items-center gap-2">{session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}<Badge variant={provider ? 'info' : 'neutral'}>{provider ? 'Modo prestador ativado' : 'Modo receber suporte'}</Badge>{session && <Button variant="outline" size="sm" disabled={busy} onClick={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}>Sair e encerrar acesso</Button>}</div></div></header>
-      <main className={cn('mx-auto space-y-4 p-4 md:p-5', provider ? 'max-w-5xl' : 'max-w-4xl')} aria-busy={busy}>
+  return <AppShell
+    version={APP_VERSION}
+    page={page as 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'advanced'}
+    provider={provider}
+    navigate={destination => navigate(destination as Page)}
+    layout={shellSidebar.layout}
+    onToggleContext={shellSidebar.toggleContext}
+    onNavigate={destination => navigate(destination as Page)}
+    tutorial={shellTutorial}
+    toasts={shellToasts}
+    cipherReady={workspace?.state === 'ready' ? workspace.cipherReady ?? null : null}
+    correlationId={shellLog.correlationId.current}
+    eventCount={shellLog.events.length}
+    session={session}
+    busy={busy}
+    onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}
+  >
+      <main className={cn('domus-scroll mx-auto min-w-0 space-y-4 p-4 md:p-5', provider ? 'max-w-5xl' : 'max-w-4xl')} aria-busy={busy}>
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><Alert variant="danger" role="alert">{error}</Alert>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
@@ -122,6 +165,5 @@ export default function SupportApp() {
           void (async () => { const next = apiOrigin(draftApi); await clearAccess(); setPrepared(false); setSnapshot(null); consent.setEntries([]); setApiUrl(next); configureApi(next, '', 'bearer'); savePreference('remotedesk.apiOrigin', next); setNotice('Destino da API alterado. Prepare novamente este computador ou entre com sua conta.') })().catch(error => setError(errorMessage(error))).finally(() => setBusy(false))
         }}><Label htmlFor="support-api">Origem HTTPS da API<Input id="support-api" type="url" value={draftApi} disabled={busy} required onChange={e => setDraftApi(e.target.value)} /></Label><p className="text-xs text-domus-muted">Altere somente se o administrador indicar outro servidor confiável. A mudança encerra o acesso atual; nenhuma senha será enviada automaticamente.</p><Button disabled={busy}>Aplicar servidor e encerrar acesso atual</Button></form></details>{provider && <Button variant="outline" size="sm" onClick={() => navigate('advanced')}>Abrir ferramentas avançadas de compatibilidade</Button>}</CardContent></Card>}
       </main>
-    </div>
-  </div>
+  </AppShell>
 }
