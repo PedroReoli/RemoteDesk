@@ -1,8 +1,13 @@
+@import './tokens.css';
+@import './motion.css';
+@import './controls.css';
+@import './sidebars.css';
+@import './toasts.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 :root {
-  color-scheme: dark;
+  color-scheme: dark light;
   --color-bg: #0F273F;
   --domus-bg: 210 62% 15%;
   --domus-surface: 209 58% 20%;
@@ -21,8 +26,42 @@
   --domus-danger: 0 84% 66%;
   --domus-danger-strong: 0 74% 50%;
   --domus-danger-soft: 0 62% 20%;
+  --domus-jade: var(--domus-success);
+  --domus-jade-soft: var(--domus-success-soft);
+  --domus-cyan: 187 92% 62%;
+  --domus-cyan-soft: 187 62% 18%;
+  --domus-graphite: 210 62% 12%;
   accent-color: hsl(var(--domus-accent));
   scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --color-bg: #F4F1EA;
+    --domus-bg: 40 33% 96%;
+    --domus-surface: 40 30% 92%;
+    --domus-paper: 40 28% 88%;
+    --domus-border: 214 18% 72%;
+    --domus-ink: 213 55% 13%;
+    --domus-muted: 213 22% 34%;
+    --domus-accent: 39 91% 26%;
+    --domus-accent-strong: 37 94% 21%;
+    --domus-accent-soft: 44 82% 82%;
+    --domus-on-accent: 40 33% 96%;
+    --domus-success: 160 78% 25%;
+    --domus-success-soft: 156 62% 86%;
+    --domus-warning: 31 88% 32%;
+    --domus-warning-soft: 42 94% 84%;
+    --domus-danger: 0 72% 40%;
+    --domus-danger-strong: 0 76% 32%;
+    --domus-danger-soft: 0 82% 91%;
+    --domus-jade: var(--domus-success);
+    --domus-jade-soft: var(--domus-success-soft);
+    --domus-cyan: 193 84% 27%;
+    --domus-cyan-soft: 190 70% 85%;
+    --domus-graphite: 40 30% 91%;
+    scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }

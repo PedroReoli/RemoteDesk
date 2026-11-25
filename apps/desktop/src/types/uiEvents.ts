@@ -1,0 +1,55 @@
+export type UiScreen =
+  | 'app'
+  | 'receive'
+  | 'provide'
+  | 'connections'
+  | 'history'
+  | 'settings'
+  | 'advanced'
+
+export type UiAction =
+  | 'open_app'
+  | 'navigate'
+  | 'tutorial_start'
+  | 'tutorial_step'
+  | 'tutorial_skip'
+  | 'tutorial_restart'
+  | 'tutorial_finish'
+  | 'code_generate'
+  | 'code_paste'
+  | 'request_send'
+  | 'approve'
+  | 'deny'
+  | 'expire'
+  | 'relay_start'
+  | 'relay_stop'
+  | 'cipher_confirm'
+  | 'permission_revoke'
+  | 'api_error'
+  | 'ipc_error'
+  | 'toast_show'
+  | 'toast_dismiss'
+
+export type UiOutcome = 'started' | 'succeeded' | 'failed' | 'cancelled' | 'expired'
+
+export interface UiEvent {
+  eventId: string
+  correlationId: string
+  timestamp: string
+  screen: UiScreen
+  action: UiAction
+  outcome: UiOutcome
+  durationMs: number
+  version: string
+  detail?: Record<string, string | number | boolean | null>
+}
+
+export interface UiEventInput {
+  correlationId?: string
+  screen: UiScreen
+  action: UiAction
+  outcome: UiOutcome
+  startedAt?: number
+  version?: string
+  detail?: Record<string, string | number | boolean | null>
+}

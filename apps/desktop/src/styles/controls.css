@@ -1,0 +1,102 @@
+.domus-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--domus-cyan) / 0.55) hsl(var(--domus-graphite) / 0.45);
+}
+
+.domus-scroll::-webkit-scrollbar,
+.domus-scroll *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.domus-scroll::-webkit-scrollbar-track,
+.domus-scroll *::-webkit-scrollbar-track {
+  background: hsl(var(--domus-graphite) / 0.45);
+  border-radius: 999px;
+}
+
+.domus-scroll::-webkit-scrollbar-thumb,
+.domus-scroll *::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, hsl(var(--domus-visual-amber) / 0.8), hsl(var(--domus-cyan) / 0.8));
+  border-radius: 999px;
+}
+
+select.domus-select {
+  appearance: none;
+  border: 1px solid var(--domus-visual-border);
+  border-radius: var(--domus-visual-radius);
+  background-color: hsl(var(--domus-paper));
+  background-image: linear-gradient(45deg, transparent 50%, hsl(var(--domus-visual-amber)) 50%),
+    linear-gradient(135deg, hsl(var(--domus-visual-amber)) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: hsl(var(--domus-ink));
+  padding-right: 2rem;
+}
+
+select.domus-select:hover:not(:disabled) {
+  border-color: hsl(var(--domus-cyan) / 0.7);
+}
+
+select.domus-select:focus-visible {
+  outline: 2px solid hsl(var(--domus-visual-amber));
+  outline-offset: 2px;
+}
+
+input.domus-checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid hsl(var(--domus-cyan) / 0.7);
+  border-radius: 4px;
+  background: hsl(var(--domus-graphite) / 0.55);
+  color: hsl(var(--domus-on-accent));
+  transition: background-color var(--domus-motion-fast) var(--domus-motion-ease),
+    border-color var(--domus-motion-fast) var(--domus-motion-ease);
+}
+
+input.domus-checkbox::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  transform: scale(0);
+  transition: transform var(--domus-motion-fast) var(--domus-motion-ease);
+  background: currentColor;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+}
+
+input.domus-checkbox:checked {
+  background: hsl(var(--domus-visual-jade));
+  border-color: hsl(var(--domus-visual-jade));
+}
+
+input.domus-checkbox:checked::before {
+  transform: scale(1);
+}
+
+input.domus-checkbox:focus-visible {
+  outline: 2px solid hsl(var(--domus-visual-amber));
+  outline-offset: 2px;
+}
+
+button.domus-control,
+a.domus-control {
+  transition: background-color var(--domus-motion-normal) var(--domus-motion-ease),
+    border-color var(--domus-motion-normal) var(--domus-motion-ease),
+    color var(--domus-motion-normal) var(--domus-motion-ease),
+    transform var(--domus-motion-normal) var(--domus-motion-ease);
+}
+
+button.domus-control:hover:not(:disabled),
+a.domus-control:hover {
+  transform: translateY(-1px);
+}
+
+button.domus-control:focus-visible,
+a.domus-control:focus-visible {
+  outline: 2px solid hsl(var(--domus-visual-amber));
+  outline-offset: 2px;
+}
