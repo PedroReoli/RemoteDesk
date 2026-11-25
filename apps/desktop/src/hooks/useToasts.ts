@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { enqueueToast, toastExpired } from '../services/toastDispatcher'
+import { createToast, enqueueToast, toastExpired } from '../services/toastDispatcher'
 import type { ToastInput, ToastItem } from '../types/toast'
 import { TOAST_DURATION_MS } from '../types/toast'
 
@@ -15,15 +15,7 @@ export function useToasts() {
   }, [])
 
   const push = useCallback((input: ToastInput) => {
-    const toast: ToastItem = {
-      id: `toast_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
-      message: input.message,
-      detail: input.detail,
-      operationId: input.operationId,
-      correlationId: input.correlationId,
-      kind: input.kind || 'info',
-      createdAt: Date.now(),
-    }
+    const toast: ToastItem = createToast(input, Date.now, () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`)
     setVisible(current => {
       const next = enqueueToast({ visible: current, grouped }, toast)
       setGrouped(next.grouped)

@@ -104,12 +104,27 @@ export default function SupportApp() {
       setWorkspace(status)
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
-  function navigate(destination: Page) { setPage(destination); setError(''); setNotice('') }
   const activeRequest = !!result && ['PENDING', 'APPROVED'].includes(result.request.status) && Date.parse(result.request.expiresAt) > Date.now()
   const shellLog = useOperationLog()
   const shellToasts = useToasts()
-  const shellTutorial = useTutorial()
+  const shellEvent = useCallback((action: Parameters<typeof shellLog.record>[0]['action'], outcome: Parameters<typeof shellLog.record>[0]['outcome'], detail?: Record<string, string | number | boolean | null>) => {
+    shellLog.record({ screen: pageRef.current, action, outcome, detail })
+  }, [shellLog])
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const shellTutorial = useTutorial(shellEvent)
   const shellSidebar = useSidebarLayout()
+  const openLogged = useRef(false)
+  useEffect(() => {
+    if (openLogged.current) return
+    openLogged.current = true
+    shellEvent('open_app', 'started', { version: APP_VERSION })
+  }, [shellEvent])
+  const navigate = useCallback((destination: Page) => {
+    if (destination === page) return
+    shellEvent('navigate', 'succeeded', { from: page, to: destination })
+    setPage(destination); setError(''); setNotice('')
+  }, [shellEvent, page])
   const notify = useCallback((input: ToastInput) => {
     const event = shellLog.record({ screen: page, action: 'toast_show', outcome: input.kind === 'error' ? 'failed' : 'succeeded', detail: { message: input.message } })
     shellToasts.push({ ...input, correlationId: event.correlationId })
@@ -127,6 +142,7 @@ export default function SupportApp() {
     navigate={destination => navigate(destination as Page)}
     layout={shellSidebar.layout}
     onToggleContext={shellSidebar.toggleContext}
+    onNavigate={destination => navigate(destination as Page)}
     tutorial={shellTutorial}
     toasts={shellToasts}
     cipherReady={workspace?.state === 'ready' ? workspace.cipherReady ?? null : null}
