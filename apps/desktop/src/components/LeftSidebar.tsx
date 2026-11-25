@@ -10,9 +10,10 @@ export interface LeftSidebarProps {
   version: string
   navigate: (page: NavPage) => void
   onStartTutorial: (trigger: HTMLElement | null) => void
+  onNavigate?: (page: NavPage) => void
 }
 
-export function LeftSidebar({ provider, page, version, navigate, onStartTutorial }: LeftSidebarProps) {
+export function LeftSidebar({ provider, page, version, navigate, onStartTutorial, onNavigate }: LeftSidebarProps) {
   const nav = (id: NavPage, Icon: LucideIcon) => {
     const hidden = !provider && (id === 'provide' || id === 'connections')
     if (hidden) return null
@@ -21,7 +22,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
         key={id}
         variant="ghost"
         aria-current={page === id ? 'page' : undefined}
-        onClick={() => navigate(id)}
+        onClick={() => { onNavigate?.(id); navigate(id) }}
         className={cn('domus-control domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium', page === id && 'bg-domus-paper text-domus-accent')}
       >
         <Icon aria-hidden="true" />
@@ -44,6 +45,16 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
           {nav('receive', LifeBuoy)}
           {nav('history', History)}
           {nav('settings', Settings)}
+          <Button
+            id="tutorial-mode-item"
+            type="button"
+            variant="ghost"
+            className="domus-control domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium"
+            onClick={event => onStartTutorial(event.currentTarget)}
+          >
+            <LifeBuoy aria-hidden="true" />
+            Modo tutorial
+          </Button>
           {!provider && <p className="px-2.5 pt-2 text-[10px] text-domus-muted">Ative o modo prestador nas configurações para atender.</p>}
         </nav>
       </div>

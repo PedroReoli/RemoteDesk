@@ -9,6 +9,7 @@
   background: linear-gradient(180deg, hsl(var(--domus-graphite)), hsl(var(--domus-surface)));
   border-color: var(--domus-visual-border);
   box-shadow: var(--domus-visual-shadow);
+  color: hsl(var(--domus-ink));
 }
 
 .domus-sidebar--right {
@@ -57,7 +58,8 @@
   transform: translateX(-50%);
   border: 1px solid hsl(var(--domus-visual-amber) / 0.55);
   border-radius: var(--domus-visual-radius);
-  background: hsl(var(--domus-graphite) / 0.98);
+  background: hsl(var(--domus-surface) / 0.98);
+  color: hsl(var(--domus-ink));
   box-shadow: var(--domus-visual-shadow);
   animation: domus-enter var(--domus-motion-normal) var(--domus-motion-ease) both;
 }

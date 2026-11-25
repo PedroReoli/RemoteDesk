@@ -13,7 +13,8 @@
   border: 1px solid var(--domus-visual-border);
   border-left-width: 3px;
   border-radius: var(--domus-visual-radius);
-  background: hsl(var(--domus-graphite) / 0.98);
+  background: hsl(var(--domus-surface) / 0.98);
+  color: hsl(var(--domus-ink));
   box-shadow: var(--domus-visual-shadow);
   animation: domus-enter var(--domus-motion-normal) var(--domus-motion-ease) both;
 }
@@ -35,4 +36,18 @@
 .domus-toast__close:focus-visible {
   outline: 2px solid hsl(var(--domus-visual-amber));
   outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .domus-toast-viewport {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-width: none;
+    border-top: 1px solid var(--domus-visual-border);
+  }
+
+  .domus-toast {
+    border-radius: 0;
+  }
 }
