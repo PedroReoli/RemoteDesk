@@ -30,12 +30,20 @@ export interface AppShellProps {
 
 export function AppShell({ version, page, provider, navigate, layout, onToggleContext, onNavigate, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const contextPanel = useRef<HTMLElement>(null)
+  const contextToggle = useRef<HTMLButtonElement>(null)
+  const focusContext = useRef(false)
   useEffect(() => { heading.current?.focus() }, [page])
-  const cipherAnchor = (
-    <span className="domus-context-badge rounded-full border px-2 py-0.5 text-[11px] font-semibold">
-      {provider ? 'Modo prestador ativado' : 'Modo receber suporte'}
-    </span>
-  )
+  useEffect(() => {
+    if (!focusContext.current) return
+    focusContext.current = false
+    if (layout.contextOpen) contextPanel.current?.focus()
+    else contextToggle.current?.focus({ preventScroll: true })
+  }, [layout.contextOpen])
+  const toggleContext = () => {
+    focusContext.current = true
+    onToggleContext()
+  }
   return (
     <div className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
@@ -47,28 +55,28 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
               <div className="flex flex-wrap items-center gap-2">
                 <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Abrir tutorial guiado" className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
                 {session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}
-                {cipherAnchor}
+                <Button ref={contextToggle} type="button" variant="outline" size="sm" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" onClick={toggleContext}>Contexto</Button>
                 {session && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onExit}>Sair e encerrar acesso</Button>}
               </div>
             </div>
           </header>
+          <ToastViewport toasts={toasts.visible} grouped={toasts.grouped} dismiss={toasts.dismiss} />
+          {tutorial.state.active && (
+            <TutorialCoachmark
+              active={tutorial.state.active}
+              index={tutorial.state.index}
+              contextKey={page + ':' + layout.contextOpen}
+              onNext={tutorial.next}
+              onPrevious={tutorial.previous}
+              onGoTo={tutorial.goTo}
+              onSkip={tutorial.skip}
+              onFinish={tutorial.finish}
+            />
+          )}
           {children}
         </div>
-        <RightSidebar open={layout.contextOpen} provider={provider} cipherReady={cipherReady} correlationId={correlationId} eventCount={eventCount} onToggle={onToggleContext} />
+        <RightSidebar panelRef={contextPanel} open={layout.contextOpen} provider={provider} cipherReady={cipherReady} correlationId={correlationId} eventCount={eventCount} onClose={toggleContext} />
       </div>
-      <ToastViewport toasts={toasts.visible} grouped={toasts.grouped} dismiss={toasts.dismiss} />
-      {tutorial.state.active && (
-        <TutorialCoachmark
-          active={tutorial.state.active}
-          index={tutorial.state.index}
-          contextKey={page + ':' + layout.contextOpen}
-          onNext={tutorial.next}
-          onPrevious={tutorial.previous}
-          onGoTo={tutorial.goTo}
-          onSkip={tutorial.skip}
-          onFinish={tutorial.finish}
-        />
-      )}
     </div>
   )
 }
