@@ -3,10 +3,11 @@ import { expect, it } from 'vitest'
 import { PrismaClient } from '@remotedesk/database'
 import { buildServer } from '../server.js'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
 
-it.skipIf(!safe)('real PostgreSQL: login, audit rollback, grant and single-use pairing races', async () => {
+const url = getConfiguredPostgresTestUrl()
+
+it.skipIf(!url)('real PostgreSQL: login, audit rollback, grant and single-use pairing races', async () => {
   const prisma = new PrismaClient({ datasources: { db: { url } } })
   let failAudit = false
   const db = new Proxy(prisma, { get(target, property) {
@@ -50,7 +51,7 @@ it.skipIf(!safe)('real PostgreSQL: login, audit rollback, grant and single-use p
 }, 20000)
 
 
-it.skipIf(!safe)('PostgreSQL serializes grant revocation against pairing in both lock orders', async () => {
+it.skipIf(!url)('PostgreSQL serializes grant revocation against pairing in both lock orders', async () => {
   const prisma = new PrismaClient({ datasources: { db: { url } } })
   let holdAction = ''; let afterLock = () => {}; let unlock = () => {}; let attempted = () => {}
   let locked = Promise.resolve(); let release = Promise.resolve(); let competing = Promise.resolve()

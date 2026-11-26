@@ -4,9 +4,10 @@ import { expect, it } from 'vitest'
 import { buildServer } from '../server.js'
 import { hashPassword } from '../plugins/password.js'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
-it.skipIf(!safe)('limits concurrent login attempts per account and restores access after the window', async () => {
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
+
+const url = getConfiguredPostgresTestUrl()
+it.skipIf(!url)('limits concurrent login attempts per account and restores access after the window', async () => {
   const db = new PrismaClient({ datasources: { db: { url } } }); const app = buildServer({ prisma: db, logger: false }); await app.ready()
   try {
     const id = randomUUID(); const email = `${id}@example.invalid`; const password: string = randomUUID()

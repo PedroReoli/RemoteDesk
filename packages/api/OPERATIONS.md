@@ -45,6 +45,15 @@ processo; múltiplas instâncias exigem limitação distribuída no proxy ou inf
 O Compose não fornece proxy HTTPS, firewall, armazenamento de logs, alertas nem
 rotação de segredos.
 
+## Testes de integração PostgreSQL
+
+O gate de integração usa um PostgreSQL descartável local, com o banco
+`remotedesk_validation` em `127.0.0.1` e schema `public`. A URL deve vir de
+`REMOTEDESK_TEST_DATABASE_URL`. Configure `REMOTEDESK_REQUIRE_POSTGRES_TESTS=1`
+para tornar a URL obrigatória, como na CI. Uma URL inválida falha mesmo no modo
+opcional. Prepare migrations, seed e o administrador de validação conforme
+`.github/workflows/database.yml` antes de executar a suíte.
+
 ## Imagens do container
 
 O Dockerfile possui alvos distintos. `runtime` contém somente a API compilada,
