@@ -64,7 +64,14 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
   })
 
-  server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN) })
+  const desktopOrigin = corsOrigin(process.env.CORS_ORIGIN)
+  server.register(cors, {
+    origin: desktopOrigin && ((origin, done) => done(null, origin === desktopOrigin)),
+    methods: ['GET', 'HEAD', 'POST'],
+    allowedHeaders: ['authorization', 'content-type', 'idempotency-key', 'x-api-key', 'x-request-id'],
+    credentials: false,
+    strictPreflight: true,
+  })
   server.register(helmet, {
     enableCSPNonces: true,
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {

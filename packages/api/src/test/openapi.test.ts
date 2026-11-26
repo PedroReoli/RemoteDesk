@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { API_VERSION, buildServer, listenPort, signalingListenHost } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
@@ -14,27 +14,71 @@ it('validates operational API configuration without permissive fallbacks', () =>
   expect(corsOrigin()).toBe(false)
   expect(corsOrigin('https://support.example.com')).toBe('https://support.example.com')
   expect(corsOrigin('http://tauri.localhost')).toBe('http://tauri.localhost')
-  for (const origin of ['*', 'http://example.com', 'https://example.com/path', 'https://user@example.com']) {
+  expect(corsOrigin('http://localhost:1420')).toBe('http://localhost:1420')
+  expect(corsOrigin('http://127.0.0.1:1420')).toBe('http://127.0.0.1:1420')
+  expect(corsOrigin('http://[::1]:1420')).toBe('http://[::1]:1420')
+  for (const origin of [
+    '*', 'https://*.example.com', 'null', 'http://example.com', 'http://tauri.localhost.example.com',
+    'https://example.com/path', 'https://example.com?query=1', 'https://example.com#hash',
+    'https://user@example.com', 'http://localhost:65536', 'https://example.com,https://other.example.com',
+  ]) {
     expect(() => corsOrigin(origin)).toThrow('CORS_ORIGIN')
   }
 })
 
 it('allows the configured desktop origin without enabling browser credentials', async () => {
-  const previous = process.env.CORS_ORIGIN
-  process.env.CORS_ORIGIN = 'http://tauri.localhost'
+  vi.stubEnv('CORS_ORIGIN', 'http://tauri.localhost')
   const app = buildServer({ prisma: createMockPrisma(), logger: false })
   try {
     const response = await app.inject({
-      method: 'OPTIONS', url: '/healthz',
-      headers: { origin: 'http://tauri.localhost', 'access-control-request-method': 'GET' },
+      method: 'OPTIONS', url: '/api/v1/session-requests/',
+      headers: {
+        origin: 'http://tauri.localhost',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'authorization,content-type,idempotency-key,x-unlisted',
+      },
     })
     expect(response.statusCode).toBe(204)
     expect(response.headers['access-control-allow-origin']).toBe('http://tauri.localhost')
     expect(response.headers['access-control-allow-credentials']).toBeUndefined()
+    expect(response.headers['access-control-allow-methods']).toBe('GET, HEAD, POST')
+    expect(String(response.headers['access-control-allow-headers']).split(',').map(header => header.trim())).toEqual([
+      'authorization', 'content-type', 'idempotency-key', 'x-api-key', 'x-request-id',
+    ])
+    expect(response.headers.vary).toContain('Origin')
+    const allowed = await app.inject({ url: '/healthz', headers: { origin: 'http://tauri.localhost' } })
+    expect(allowed.statusCode).toBe(200)
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://tauri.localhost')
+    expect(allowed.headers.vary).toContain('Origin')
+    for (const origin of ['http://tauri.localhost:1420', 'https://tauri.localhost', 'http://localhost:1420', 'https://unlisted.example.invalid', 'null']) {
+      const headers = { origin, 'access-control-request-method': 'GET' }
+      const preflight = await app.inject({ method: 'OPTIONS', url: '/healthz', headers })
+      expect(preflight.headers['access-control-allow-origin']).toBeUndefined()
+      expect(preflight.headers['access-control-allow-credentials']).toBeUndefined()
+      const actual = await app.inject({ url: '/healthz', headers: { origin } })
+      expect(actual.statusCode).toBe(200)
+      expect(actual.headers['access-control-allow-origin']).toBeUndefined()
+      expect(actual.headers.vary).toContain('Origin')
+    }
+    const publicResponse = await app.inject({ url: '/healthz' })
+    expect(publicResponse.statusCode).toBe(200)
+    expect(publicResponse.headers['access-control-allow-origin']).toBeUndefined()
   } finally {
     await app.close()
-    if (previous === undefined) delete process.env.CORS_ORIGIN
-    else process.env.CORS_ORIGIN = previous
+    vi.unstubAllEnvs()
+  }
+})
+
+it('does not authorize a browser origin when CORS is unconfigured', async () => {
+  vi.stubEnv('CORS_ORIGIN', undefined)
+  const app = buildServer({ prisma: createMockPrisma(), logger: false })
+  try {
+    const response = await app.inject({ url: '/healthz', headers: { origin: 'http://tauri.localhost' } })
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+  } finally {
+    await app.close()
+    vi.unstubAllEnvs()
   }
 })
 
