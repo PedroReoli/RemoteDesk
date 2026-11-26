@@ -98,11 +98,11 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
         <ol id="tutorial-code" className="domus-scroll grid gap-2 text-xs text-domus-muted sm:grid-cols-3"><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">1. Gerar convite</strong> · Crie e copie o código seguro.</li><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">2. Aprovar técnico</strong> · Confira o nome no diálogo Windows.</li><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">3. Autorizar tela</strong> · Confirme o monitor e encerre quando quiser.</li></ol>
-        <div id="tutorial-decision" className="grid gap-3 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
+        <div className="grid gap-3 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
           <Label htmlFor="support-scope">O que poderá ser solicitado<Select id="support-scope" disabled={busy} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="VIEW">Somente visualização</option><option value="CONTROL">Tela, mouse e teclado</option></Select></Label></div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
         <div className="flex flex-wrap items-center gap-3"><Button disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
-        {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4" role="status">
+        {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant={seconds < 60 ? 'danger' : 'info'} className="tabular-nums">
@@ -133,8 +133,11 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
             <span><strong>Aguardando o pedido de suporte.</strong> Quando ele chegar, revise a identidade do prestador e decida no Windows.</span>
           </div>
         </div>}
-        {code && seconds === 0 && <Alert>Código expirado. Gere outro para receber suporte.</Alert>}
-        {notice && <p role="status" className="text-xs text-domus-accent font-medium">{notice}</p>}{error && <Alert role="alert" variant="danger">{error}</Alert>}
+        <div role="status" className="empty:absolute">
+          {code && seconds === 0 && <Alert>Código expirado. Gere outro para receber suporte.</Alert>}
+          {notice && <p className="text-xs text-domus-accent font-medium">{notice}</p>}
+        </div>
+        {error && <Alert role="alert" variant="danger">{error}</Alert>}
       </CardContent></Card>
     {prepared && <>
       {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => (

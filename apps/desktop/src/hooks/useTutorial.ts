@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { clearTutorialProgress, lastTutorialStep, saveTutorialStep } from '../services/tutorialProgress'
-import { TUTORIAL_STEPS, type TutorialState } from '../types/tutorial'
+import { TUTORIAL_STEPS, type TutorialState, type TutorialStepId } from '../types/tutorial'
 import type { UiAction, UiOutcome } from '../types/uiEvents'
 
 type TutorialEvent = (action: UiAction, outcome: UiOutcome, detail?: Record<string, string | number | boolean | null>) => void
@@ -28,6 +28,16 @@ export function useTutorial(onEvent?: TutorialEvent) {
 
   const previous = useCallback(() => goTo(state.index - 1), [goTo, state.index])
 
+  const restart = useCallback(() => {
+    clearTutorialProgress()
+    setState(current => ({ ...current, index: 0 }))
+    onEvent?.('tutorial_restart', 'started', { step: TUTORIAL_STEPS[0].id })
+  }, [onEvent])
+
+  const targetUnavailable = useCallback((step: TutorialStepId) => {
+    onEvent?.('tutorial_step', 'failed', { step, reason: 'target_unavailable' })
+  }, [onEvent])
+
   const close = useCallback((resetIndex: boolean) => {
     state.trigger?.focus({ preventScroll: true })
     setState(current => ({ active: false, index: resetIndex ? 0 : current.index, trigger: null }))
@@ -44,5 +54,5 @@ export function useTutorial(onEvent?: TutorialEvent) {
     close(true)
   }, [close, onEvent, state.index])
 
-  return { state, start, next, previous, goTo, skip, finish }
+  return { state, start, next, previous, goTo, restart, targetUnavailable, skip, finish }
 }
