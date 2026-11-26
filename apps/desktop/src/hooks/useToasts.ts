@@ -1,40 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createToast, enqueueToast, toastExpired } from '../services/toastDispatcher'
-import type { ToastInput, ToastItem } from '../types/toast'
-import { TOAST_DURATION_MS } from '../types/toast'
+import { useCallback, useEffect, useState } from 'react'
+import { createToast, enqueueToast, toastDeadline } from '../services/toastDispatcher'
+import { MAX_VISIBLE_TOASTS, type ToastInput, type ToastItem } from '../types/toast'
 
 export function useToasts() {
-  const [visible, setVisible] = useState<ToastItem[]>([])
-  const [grouped, setGrouped] = useState(0)
-  const timers = useRef<number[]>([])
-
-  useEffect(() => () => timers.current.forEach(timer => window.clearTimeout(timer)), [])
-
+  const [queue, setQueue] = useState<ToastItem[]>([])
   const dismiss = useCallback((id: string) => {
-    setVisible(current => current.filter(toast => toast.id !== id))
+    setQueue(current => current.filter(toast => toast.id !== id))
   }, [])
 
   const push = useCallback((input: ToastInput) => {
-    const toast: ToastItem = createToast(input, Date.now, () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`)
-    setVisible(current => {
-      const next = enqueueToast({ visible: current, grouped }, toast)
-      setGrouped(next.grouped)
-      return next.visible
-    })
-    const duration = TOAST_DURATION_MS[toast.kind]
-    if (duration > 0) {
-      timers.current.push(window.setTimeout(() => dismiss(toast.id), duration))
-    }
+    const toast = createToast(input, Date.now, () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2))
+    setQueue(current => enqueueToast(current, toast))
     return toast
-  }, [dismiss, grouped])
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const now = Date.now()
-      setVisible(current => current.filter(toast => !toastExpired(toast.kind, toast.createdAt, now)))
-    }, 1000)
-    return () => window.clearInterval(timer)
   }, [])
 
-  return { visible, grouped, push, dismiss }
+  const deadline = queue.reduce((soonest, toast) => Math.min(soonest, toastDeadline(toast)), Infinity)
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return
+    const timer = window.setTimeout(() => {
+      const now = Date.now()
+      setQueue(current => current.filter(toast => toastDeadline(toast) > now))
+    }, Math.max(0, deadline - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [deadline])
+
+  return {
+    visible: queue.slice(0, MAX_VISIBLE_TOASTS),
+    grouped: Math.max(0, queue.length - MAX_VISIBLE_TOASTS),
+    push,
+    dismiss,
+  }
 }

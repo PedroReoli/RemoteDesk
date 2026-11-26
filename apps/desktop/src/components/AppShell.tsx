@@ -5,7 +5,7 @@ import { LeftSidebar, type NavPage } from './LeftSidebar'
 import { RightSidebar } from './RightSidebar'
 import { ToastViewport } from './ToastViewport'
 import { TutorialCoachmark } from './TutorialCoachmark'
-import { useToasts } from '../hooks/useToasts'
+import type { ToastItem } from '../types/toast'
 import { useTutorial } from '../hooks/useTutorial'
 import type { SidebarLayout } from '../types/layout'
 
@@ -18,7 +18,7 @@ export interface AppShellProps {
   onToggleContext: () => void
   onNavigate: (page: NavPage) => void
   tutorial: ReturnType<typeof useTutorial>
-  toasts: ReturnType<typeof useToasts>
+  toasts: { visible: ToastItem[]; grouped: number; dismiss: (toast: ToastItem) => void }
   cipherReady: boolean | null
   correlationId: string
   eventCount: number

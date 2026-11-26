@@ -53,8 +53,8 @@ describe('visual foundations', () => {
   it('redacts all sensitive fields and complete email addresses', () => {
     expect(redact('password=hunter2')).toBe('[REDACTED]')
     expect(redact('user@example.com')).toBe('[REDACTED]')
-    expect(redactDetail({ accessToken: 'secret', jwt: 'x', authorization: 'Bearer y', safe: 'ok' })).toMatchObject({
-      accessToken: '[REDACTED]', jwt: '[REDACTED]', authorization: '[REDACTED]', safe: 'ok',
+    expect(redactDetail({ accessToken: 'secret', jwt: 'x', authorization: 'Bearer y', code: 123456, safe: 'ok' })).toMatchObject({
+      accessToken: '[REDACTED]', jwt: '[REDACTED]', authorization: '[REDACTED]', code: '[REDACTED]', safe: 'ok',
     })
   })
 })
