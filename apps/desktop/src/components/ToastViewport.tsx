@@ -5,7 +5,7 @@ import { cn } from '../lib/utils'
 export interface ToastViewportProps {
   toasts: ToastItem[]
   grouped: number
-  dismiss: (id: string) => void
+  dismiss: (toast: ToastItem) => void
 }
 
 export function ToastViewport({ toasts, grouped, dismiss }: ToastViewportProps) {
@@ -26,7 +26,7 @@ export function ToastViewport({ toasts, grouped, dismiss }: ToastViewportProps) 
               {toast.detail && <p className="text-[11px] text-domus-muted">{toast.detail}</p>}
               {toast.correlationId && <p className="font-mono text-[10px] text-domus-muted">Correlação: {toast.correlationId}</p>}
             </div>
-            <button type="button" className="domus-toast__close grid size-7 shrink-0 place-items-center rounded text-domus-muted" aria-label="Fechar notificação" onClick={() => dismiss(toast.id)}>
+            <button type="button" className="domus-toast__close grid size-7 shrink-0 place-items-center rounded text-domus-muted" aria-label="Fechar notificação" onClick={() => dismiss(toast)}>
               <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>

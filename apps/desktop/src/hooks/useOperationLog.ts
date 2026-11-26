@@ -7,13 +7,10 @@ export function useOperationLog(version?: string) {
   const correlationId = useRef(createCorrelationId())
 
   const record = useCallback((input: Omit<UiEventInput, 'correlationId'> & { correlationId?: string }) => {
-    return log.current.append({ ...input, correlationId: input.correlationId || correlationId.current })
+    const event = log.current.append(input)
+    correlationId.current = event.correlationId
+    return event
   }, [])
 
-  const startOperation = useCallback(() => {
-    correlationId.current = createCorrelationId()
-    return correlationId.current
-  }, [])
-
-  return { record, startOperation, correlationId, events: log.current.list() }
+  return { record, correlationId, events: log.current.list() }
 }

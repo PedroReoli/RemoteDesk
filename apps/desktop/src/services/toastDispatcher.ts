@@ -1,10 +1,4 @@
-import type { ToastInput, ToastItem, ToastKind } from '../types/toast'
-import { MAX_VISIBLE_TOASTS } from '../types/toast'
-
-export interface ToastQueue {
-  visible: ToastItem[]
-  grouped: number
-}
+import { TOAST_DURATION_MS, type ToastInput, type ToastItem } from '../types/toast'
 
 export function createToast(input: ToastInput, now: () => number, random: () => string): ToastItem {
   return {
@@ -18,20 +12,11 @@ export function createToast(input: ToastInput, now: () => number, random: () => 
   }
 }
 
-export function enqueueToast(state: ToastQueue, toast: ToastItem): ToastQueue {
-  const rest = state.visible.filter(visible => !toast.operationId || visible.operationId !== toast.operationId)
-  const candidates = [toast, ...rest]
-  const visible = candidates.slice(0, MAX_VISIBLE_TOASTS)
-  const grouped = state.grouped + Math.max(0, candidates.length - visible.length)
-  return { visible, grouped }
+export function enqueueToast(queue: ToastItem[], toast: ToastItem): ToastItem[] {
+  return [toast, ...queue.filter(item => !toast.operationId || item.operationId !== toast.operationId)]
 }
 
-export function dismissToast(state: ToastQueue, id: string): ToastQueue {
-  return { visible: state.visible.filter(toast => toast.id !== id), grouped: state.grouped }
-}
-
-export function toastExpired(kind: ToastKind, createdAt: number, now: number): boolean {
-  if (kind === 'error' || kind === 'loading') return false
-  if (kind === 'warning') return now - createdAt >= 6000
-  return now - createdAt >= 4000
+export function toastDeadline(toast: ToastItem): number {
+  const duration = TOAST_DURATION_MS[toast.kind]
+  return duration > 0 ? toast.createdAt + duration : Infinity
 }

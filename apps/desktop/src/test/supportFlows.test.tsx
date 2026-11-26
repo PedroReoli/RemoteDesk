@@ -23,7 +23,7 @@ async function render() {
   const root = createRoot(container)
   await act(async () => root.render(<SupportApp />))
   const click = async (label: string) => {
-    const button = Array.from(container.querySelectorAll('button')).find(b => b.textContent === label)
+    const button = Array.from(container.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent) === label)
     expect(button).toBeDefined(); await act(async () => button!.click())
   }
   const fill = async (id: string, value: string) => {
@@ -110,6 +110,7 @@ it('generates a code through the native boundary without host email/password and
 it('keeps the request across navigation, polls decisions, and clears provider access when local close fails', async () => {
   vi.useFakeTimers(); native(); localStorage.setItem('remotedesk.supportMode', 'true')
   let status = 'PENDING'
+  let finishConnect: ((value: unknown) => void) | undefined
   const request = () => ({ id: 'request-test', deviceId: 'host-test', operatorId: 'operator-test', scope: 'VIEW', status, expiresAt: new Date(Date.now() + 120000).toISOString() })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'restore_support_host') return null
@@ -120,6 +121,7 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
       return []
     }
     if (command === 'host_consent_status') return []
+    if (command === 'connect_support_operator') return new Promise(resolve => { finishConnect = resolve })
     if (command === 'close_relay') throw new Error('fixture-close-failure')
     return closed
   })
@@ -141,6 +143,18 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
     status = 'APPROVED'; await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
     expect(view.container.textContent).toContain('Aprovado pela pessoa atendida')
     expect(Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Conectar atendimento aprovado')?.disabled).toBe(false)
+    await view.click('Conectar atendimento aprovado')
+    const notifications = view.container.querySelector('[aria-label="Notificações"]')
+    expect(notifications?.textContent).toContain('Preparando a conexão')
+    const loadingCorrelation = notifications?.querySelector('.font-mono')?.textContent
+    expect(loadingCorrelation).toMatch(/Correlação: corr_/)
+    expect(finishConnect).toBeTypeOf('function')
+    await act(async () => finishConnect?.({ ...closed, state: 'connecting' }))
+    expect(notifications?.textContent).toContain('Conexão iniciada')
+    expect(notifications?.textContent).not.toContain('Preparando a conexão')
+    expect(notifications?.querySelector('.font-mono')?.textContent).toBe(loadingCorrelation)
+    await view.click('Fechar notificação')
+    expect(view.container.querySelector('[aria-label="Notificações"]')).toBeNull()
     expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
     expect(JSON.stringify(Object.values(localStorage))).not.toContain('test-only-operator-access')
     await view.click('Sair e encerrar acesso')

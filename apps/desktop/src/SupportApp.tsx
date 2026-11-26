@@ -22,7 +22,9 @@ import { useOperationLog } from './hooks/useOperationLog'
 import { useSidebarLayout } from './hooks/useSidebarLayout'
 import { useTutorial } from './hooks/useTutorial'
 import { useToasts } from './hooks/useToasts'
-import type { ToastInput } from './types/toast'
+import type { ToastInput, ToastItem } from './types/toast'
+import { createCorrelationId } from './services/uiEventLog'
+import type { UiAction, UiOutcome } from './types/uiEvents'
 import { Label } from './components/ui/label'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
@@ -53,11 +55,24 @@ export default function SupportApp() {
   const [notice, setNotice] = useState('')
   const [updateTrigger, setUpdateTrigger] = useState(0)
   const consent = useHostConsentStatus()
-  const heading = useRef<HTMLHeadingElement>(null)
+  const { record, correlationId, events } = useOperationLog()
+  const { push, dismiss, visible, grouped } = useToasts()
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const shellEvent = useCallback((action: UiAction, outcome: UiOutcome, detail?: Record<string, string | number | boolean | null>) => {
+    record({ screen: pageRef.current, action, outcome, detail })
+  }, [record])
+  const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
+    const event = record({ screen: pageRef.current, action: 'toast_show', outcome, correlationId: input.correlationId, detail: { kind: input.kind ?? 'info' } })
+    return push({ ...input, correlationId: event.correlationId })
+  }, [record, push])
+  const dismissToast = (toast: ToastItem) => {
+    dismiss(toast.id)
+    record({ screen: page, action: 'toast_dismiss', outcome: 'succeeded', correlationId: toast.correlationId, detail: { kind: toast.kind } })
+  }
   const current = useRef({ provider, apiUrl, token: session?.accessToken }); current.current = { provider, apiUrl, token: session?.accessToken }
   const epoch = useRef(0)
   const renderedEpoch = epoch.current
-  useEffect(() => { heading.current?.focus() }, [page])
   useEffect(() => () => { epoch.current++ }, [])
   useEffect(() => {
     if (!hasNativeAgent()) return
@@ -73,10 +88,13 @@ export default function SupportApp() {
       setSession(null); setResult(null); setWorkspace(null); configureApi(apiUrl, '', 'bearer'); epoch.current++
       const expiredEpoch = epoch.current
       setNotice('Seu acesso de prestador expirou. Entre novamente para continuar.')
+      const id = createCorrelationId()
+      record({ screen: pageRef.current, action: 'expire', outcome: 'expired', correlationId: id })
+      notify({ kind: 'warning', message: 'Acesso de prestador expirado. Entre novamente para continuar.', correlationId: id }, 'expired')
       void closeRelayIfNative().catch(() => { if (epoch.current === expiredEpoch) setError('Acesso removido, mas o fechamento local não foi confirmado. Use a parada pela bandeja do Windows.') })
     }, Math.max(0, session.expiresAt - Date.now()))
     return () => { window.clearTimeout(timer) }
-  }, [session, apiUrl])
+  }, [session, apiUrl, notify, record])
   async function clearAccess() {
     // Retaining the old token is never necessary to retry a native local stop.
     epoch.current++; setSession(null); setResult(null); setWorkspace(null); configureApi(apiUrl, '', 'bearer')
@@ -88,6 +106,7 @@ export default function SupportApp() {
       if (!enabled) await clearAccess()
       setProvider(enabled); savePreference('remotedesk.supportMode', String(enabled)); if (!enabled) setPage('receive')
       setNotice(enabled ? 'Modo prestador ativado. Entre em Prestar suporte com sua conta.' : 'Modo prestador desativado. Este computador ainda pode receber pedidos com sua aprovação.')
+      notify({ kind: 'info', message: enabled ? 'Modo prestador ativado.' : 'Modo prestador desativado.' }, 'succeeded')
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
   const acceptResult = useCallback((next: SupportResult) => {
@@ -96,22 +115,39 @@ export default function SupportApp() {
     return true
   }, [])
   async function connect(id: string, role: 'host' | 'operator') {
-    if (busy) return; setBusy(true); setError(''); const attempt = epoch.current
+    if (busy) return
+    setBusy(true)
+    setError('')
+    const attempt = epoch.current
+    const operationId = createCorrelationId()
+    const startedAt = Date.now()
+    const report = (outcome: UiOutcome) => record({
+      screen: page, action: 'relay_start', outcome, correlationId: operationId, startedAt,
+    })
+    report('started')
+    const loading = notify({ kind: 'loading', message: 'Preparando a conexão de suporte.', operationId, correlationId: operationId }, 'started')
     try {
       const status = role === 'host' ? await connectSupportHost(apiUrl, id) : session ? await connectSupportOperator(apiUrl, id, session.accessToken) : null
       if (attempt !== epoch.current) { await closeRelayIfNative(); return }
       if (!status) throw new Error('Entre como prestador antes de conectar.')
       setWorkspace(status)
-    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+      report('succeeded')
+      notify({ kind: 'success', message: 'Conexão iniciada. Acompanhe o estado em Atendimento atual.', operationId, correlationId: operationId }, 'succeeded')
+    } catch (error) {
+      if (attempt === epoch.current) {
+        setError(errorMessage(error))
+        report('failed')
+        notify({ kind: 'error', message: 'A conexão de suporte não pôde ser iniciada.', operationId, correlationId: operationId }, 'failed')
+      }
+    } finally {
+      if (attempt !== epoch.current) {
+        dismiss(loading.id)
+        report('cancelled')
+      }
+      setBusy(false)
+    }
   }
   const activeRequest = !!result && ['PENDING', 'APPROVED'].includes(result.request.status) && Date.parse(result.request.expiresAt) > Date.now()
-  const shellLog = useOperationLog()
-  const shellToasts = useToasts()
-  const shellEvent = useCallback((action: Parameters<typeof shellLog.record>[0]['action'], outcome: Parameters<typeof shellLog.record>[0]['outcome'], detail?: Record<string, string | number | boolean | null>) => {
-    shellLog.record({ screen: pageRef.current, action, outcome, detail })
-  }, [shellLog])
-  const pageRef = useRef(page)
-  pageRef.current = page
   const shellTutorial = useTutorial(shellEvent)
   const shellSidebar = useSidebarLayout()
   const openLogged = useRef(false)
@@ -125,15 +161,6 @@ export default function SupportApp() {
     shellEvent('navigate', 'succeeded', { from: page, to: destination })
     setPage(destination); setError(''); setNotice('')
   }, [shellEvent, page])
-  const notify = useCallback((input: ToastInput) => {
-    const event = shellLog.record({ screen: page, action: 'toast_show', outcome: input.kind === 'error' ? 'failed' : 'succeeded', detail: { message: input.message } })
-    shellToasts.push({ ...input, correlationId: event.correlationId })
-  }, [shellLog, page, shellToasts])
-  const notifyRef = useRef(notify)
-  notifyRef.current = notify
-  useEffect(() => {
-    if (error) notifyRef.current({ kind: 'error', message: error })
-  }, [error])
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
   return <AppShell
     version={APP_VERSION}
@@ -144,10 +171,10 @@ export default function SupportApp() {
     onToggleContext={shellSidebar.toggleContext}
     onNavigate={destination => navigate(destination as Page)}
     tutorial={shellTutorial}
-    toasts={shellToasts}
+    toasts={{ visible, grouped, dismiss: dismissToast }}
     cipherReady={workspace?.state === 'ready' ? workspace.cipherReady ?? null : null}
-    correlationId={shellLog.correlationId.current}
-    eventCount={shellLog.events.length}
+    correlationId={correlationId.current}
+    eventCount={events.length}
     session={session}
     busy={busy}
     onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}

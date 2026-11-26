@@ -16,9 +16,8 @@ export function redactDetail(detail: UiEventInput['detail']): UiEventInput['deta
   if (!detail) return detail
   const output: Record<string, string | number | boolean | null> = {}
   for (const [key, value] of Object.entries(detail)) {
-    output[key] = SENSITIVE_KEYS.has(key.toLowerCase()) || typeof value !== 'string'
-      ? (typeof value === 'string' ? REDACTED : value)
-      : redact(value)
+    if (SENSITIVE_KEYS.has(key.toLowerCase())) output[key] = REDACTED
+    else output[key] = typeof value === 'string' ? redact(value) : value
   }
   return output
 }

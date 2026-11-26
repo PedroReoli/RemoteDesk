@@ -131,16 +131,15 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
         {status === 'PENDING' && (
           <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
             <span className="relative flex size-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
               <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
             </span>
-            <span><strong>Aguardando aprovação do cliente.</strong> A janela oficial do Windows está aberta no computador remoto para confirmação da identidade e escolha do monitor.</span>
+            <span><strong>Aguardando aprovação da pessoa atendida.</strong> Ela precisa revisar o pedido no Windows.</span>
           </div>
         )}
         {status === 'APPROVED' && (
           <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">
             <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
-            <span><strong>Aprovado pelo cliente!</strong> Monitor autorizado e chaves de segurança confirmadas. Clique em Conectar abaixo para iniciar a transmissão.</span>
+            <span><strong>Pedido aprovado.</strong> Ao conectar, o aplicativo confere o canal. A pessoa atendida ainda precisa autorizar o monitor no Windows.</span>
           </div>
         )}
         {active && <p className="text-xs text-domus-muted">Tempo restante para aprovação: <strong>{Math.max(0, Math.ceil((Date.parse(result.request.expiresAt) - clock) / 1000))}s</strong></p>}
