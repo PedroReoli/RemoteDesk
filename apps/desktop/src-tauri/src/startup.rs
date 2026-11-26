@@ -82,7 +82,7 @@ mod tests {
             "connect_support_host",
             "start_native_session",
             "send_session_input",
-            "install_app_update",
+            "check_for_app_update",
         ] {
             assert!(!state.allows(name));
         }
