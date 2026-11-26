@@ -67,7 +67,13 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   server.register(cors, { origin: corsOrigin(process.env.CORS_ORIGIN) })
   server.register(helmet, {
     enableCSPNonces: true,
-    contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
+    contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
+      directives: {
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'"],
+        styleSrcAttr: ["'none'"],
+      },
+    } : false,
     hsts: process.env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
   })
   const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'remotedesk-dev-secret-change-me')
@@ -121,6 +127,11 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   server.register(swaggerUi, {
     routePrefix: '/docs',
     uiConfig: { deepLinking: true, filter: true, displayRequestDuration: true, docExpansion: 'list' },
+    // Swagger UI injects the static CSS for its SVG logo. Verify this hash when upgrading it.
+    transformStaticCSP: (header) => header.replace(
+      /(^|;\s*)style-src\s+/,
+      "$&'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w=' ",
+    ),
   })
 
   // Per-IP limit before authentication; bounded per-process storage.

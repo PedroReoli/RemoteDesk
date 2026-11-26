@@ -10,9 +10,9 @@ import {
   LANDING_THEME_COLOR,
   LANDING_TITLE,
 } from './landing/constants.js'
-import { landingStyles } from './landing/styles.js'
+import { landingComponentStyles, landingStyles } from './landing/styles.js'
 
-function buildLandingHtml(nonce: string): string {
+function buildLandingHtml(nonce: { script: string; style: string }): string {
   return `<!DOCTYPE html>
 <html lang="${LANDING_LOCALE}">
 <head>
@@ -27,7 +27,7 @@ function buildLandingHtml(nonce: string): string {
   <meta property="og:title" content="${LANDING_TITLE}">
   <meta property="og:description" content="${LANDING_DESCRIPTION}">
   <meta property="og:url" content="${LANDING_CANONICAL_PATH}">
-  <style>
+  <style nonce="${nonce.style}">
     :root {
       --color-border: #FFDE59;
       --color-bg-primary: #FFFFFF;
@@ -185,6 +185,7 @@ function buildLandingHtml(nonce: string): string {
       .hero-title { font-size: 2.3rem; }
       .nav-links { display: none; }
     }
+    ${landingComponentStyles}
   </style>
 </head>
 <body>
@@ -205,7 +206,7 @@ function buildLandingHtml(nonce: string): string {
         <a href="#faq" class="nav-link">Dúvidas</a>
         <a href="/docs" class="nav-link" target="_blank" rel="noopener">
           API Docs
-          <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <svg class="icon icon-compact" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </a>
       </div>
       <a href="/download" class="nav-btn">
@@ -270,20 +271,20 @@ function buildLandingHtml(nonce: string): string {
                 </div>
                 <div class="mockup-title">Domus RemoteDesk v${API_VERSION}</div>
                 <div class="mockup-status">
-                  <span class="pulse-dot" style="width:6px;height:6px;"></span>
+                  <span class="pulse-dot pulse-dot-compact"></span>
                   TLS 1.3 Ativo
                 </div>
               </div>
               <div class="mockup-body">
                 <div class="mockup-card">
                   <div class="mockup-card-title">
-                    <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                    <svg class="icon icon-medium" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
                     Código de Conexão Temporário
                   </div>
                   <div class="code-display">
                     <span class="code-number">${LANDING_DEMO_CODE}</span>
                     <button id="copy-code-btn" class="code-copy-btn" type="button" data-demo-code="${LANDING_DEMO_CODE_RAW}">
-                      <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <svg class="icon icon-compact" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                       <span>Copiar</span>
                     </button>
                   </div>
@@ -312,7 +313,7 @@ function buildLandingHtml(nonce: string): string {
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
-            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <svg class="icon icon-medium" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             Fluxo Descomplicado
           </div>
           <h2 class="section-title">
@@ -357,7 +358,7 @@ function buildLandingHtml(nonce: string): string {
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
-            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg class="icon icon-medium" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             Arquitetura Soberana
           </div>
           <h2 class="section-title">
@@ -423,7 +424,7 @@ function buildLandingHtml(nonce: string): string {
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
-            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            <svg class="icon icon-medium" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
             Transparência Absoluta
           </div>
           <h2 class="section-title">
@@ -478,7 +479,7 @@ function buildLandingHtml(nonce: string): string {
       <div class="container">
         <div class="section-header">
           <div class="section-tag">
-            <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <svg class="icon icon-medium" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             Tire Suas Dúvidas
           </div>
           <h2 class="section-title">
@@ -547,12 +548,12 @@ function buildLandingHtml(nonce: string): string {
         <div class="cta-banner">
           <h2 class="cta-banner-title">Pronto para ter suporte remoto seguro e sem atritos?</h2>
           <p class="cta-banner-desc">Baixe agora o instalador oficial para Windows ou explore nossa API para automações e integrações corporativas.</p>
-          <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
+          <div class="final-actions">
             <a href="/download" class="btn-hero-primary">
               <svg class="icon icon-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Baixar Domus RemoteDesk
             </a>
-            <a href="/docs" class="btn-hero-secondary" target="_blank" rel="noopener" style="color:#fff; border-color:rgba(255,255,255,0.4); background:transparent;">
+            <a href="/docs" class="btn-hero-secondary btn-on-dark" target="_blank" rel="noopener">
               <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
               Documentação da API
             </a>
@@ -567,8 +568,8 @@ function buildLandingHtml(nonce: string): string {
     <div class="container">
       <div class="footer-flex">
         <div>
-          <strong style="color:#fff; font-family:var(--font-sora);">DOMUS RemoteDesk</strong> — Tecnologia sob medida para transformar seu negócio.
-          <div style="font-size:0.8rem; margin-top:0.35rem;">© 2026 Domus Desenvolvimento de Software. Todos os direitos reservados.</div>
+          <strong class="footer-brand">DOMUS RemoteDesk</strong> — Tecnologia sob medida para transformar seu negócio.
+          <div class="footer-copyright">© 2026 Domus Desenvolvimento de Software. Todos os direitos reservados.</div>
         </div>
         <div class="footer-links">
           <a href="/download" class="footer-link">Download Direto</a>
@@ -582,51 +583,51 @@ function buildLandingHtml(nonce: string): string {
 
   <div id="download-modal" class="download-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="download-modal-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <span class="section-tag" style="margin-bottom:0;">Download Iniciado</span>
-        <button id="close-modal-btn" type="button" style="background:transparent; border:none; cursor:pointer; color:var(--color-text-muted); padding:0.25rem;" aria-label="Fechar aviso de download">
+      <div class="download-modal-header">
+        <span class="section-tag section-tag-flush">Download Iniciado</span>
+        <button id="close-modal-btn" type="button" class="download-modal-close" aria-label="Fechar aviso de download">
           <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <h3 id="modal-title" style="font-family:var(--font-sora); font-size:1.45rem; font-weight:700; margin-bottom:0.5rem; color:var(--color-text-primary);">
+      <h3 id="modal-title" class="download-modal-title">
         Pronto! Veja como se conectar:
       </h3>
-      <p style="font-size:0.92rem; color:var(--color-text-muted); line-height:1.5;">
+      <p class="download-modal-description">
         O instalador oficial já está sendo baixado no seu navegador. São 3 passos simples para receber ajuda:
       </p>
       <div class="modal-step-row">
         <div class="modal-step-num">1</div>
         <div>
-          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Abra o instalador baixado</strong>
-          <span style="font-size:0.84rem; color:var(--color-text-muted);">Clique no arquivo na pasta Downloads ou na barra de downloads do navegador.</span>
+          <strong class="modal-step-title">Abra o instalador baixado</strong>
+          <span class="modal-step-description">Clique no arquivo na pasta Downloads ou na barra de downloads do navegador.</span>
         </div>
       </div>
       <div class="modal-step-row">
         <div class="modal-step-num">2</div>
         <div>
-          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Compartilhe seu código</strong>
-          <span style="font-size:0.84rem; color:var(--color-text-muted);">Copie o código temporário e envie para o técnico pelo WhatsApp ou telefone.</span>
+          <strong class="modal-step-title">Compartilhe seu código</strong>
+          <span class="modal-step-description">Copie o código temporário e envie para o técnico pelo WhatsApp ou telefone.</span>
         </div>
       </div>
       <div class="modal-step-row">
         <div class="modal-step-num">3</div>
         <div>
-          <strong style="display:block; font-size:0.92rem; color:var(--color-text-primary);">Confirme no Windows</strong>
-          <span style="font-size:0.84rem; color:var(--color-text-muted);">Autorize a transmissão na janela oficial do sistema e pronto!</span>
+          <strong class="modal-step-title">Confirme no Windows</strong>
+          <span class="modal-step-description">Autorize a transmissão na janela oficial do sistema e pronto!</span>
         </div>
       </div>
-      <div style="margin-top:1.8rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-        <button id="ok-modal-btn" type="button" class="btn-hero-primary" style="padding:0.75rem 1.6rem; font-size:0.94rem; width:100%; justify-content:center;">
+      <div class="download-modal-actions">
+        <button id="ok-modal-btn" type="button" class="btn-hero-primary download-modal-confirm">
           Entendi, fechar
         </button>
-        <span style="font-size:0.78rem; color:var(--color-text-muted); text-align:center; width:100%;">
-          O download não iniciou? <a href="/download" style="color:var(--color-text-primary); font-weight:600; text-decoration:underline;">Clique aqui para reiniciar</a>
+        <span class="download-retry">
+          O download não iniciou? <a href="/download" class="download-retry-link">Clique aqui para reiniciar</a>
         </span>
       </div>
     </div>
   </div>
 
-  <script src="/assets/landing.js" nonce="${nonce}"></script>
+  <script src="/assets/landing.js" nonce="${nonce.script}"></script>
 </body>
 </html>`
 }
@@ -641,7 +642,7 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
   }, async (_request, reply) => {
     return reply
       .header('content-type', 'text/html; charset=utf-8')
-      .header('cache-control', 'public, max-age=60')
-      .send(buildLandingHtml(String(reply.cspNonce?.script ?? '')))
+      .header('cache-control', 'no-store')
+      .send(buildLandingHtml(reply.cspNonce))
   })
 }
