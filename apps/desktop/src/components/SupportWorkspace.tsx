@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Square } from 'lucide-react'
 import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
 import { errorMessage } from '../services/support'
@@ -8,21 +8,41 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
-export function SupportWorkspace({ initial }: { initial: RelayStatus }) {
+export function SupportWorkspace({ initial, onCipherChange }: {
+  initial: RelayStatus
+  onCipherChange: (value: boolean | null) => void
+}) {
   const [status, setStatus] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [stopRequested, setStopRequested] = useState(false)
+  const stopRevision = useRef(0)
   useEffect(() => {
     setStatus(initial); setError(''); let live = true; let pending = false
     const poll = async () => {
       if (pending) return; pending = true
-      try { const current = await relayStatus(); if (live) { setStatus(current); setError('') } }
-      catch (error) { if (live) { setError(errorMessage(error)); void closeRelay().catch(() => {}) } } finally { pending = false }
+      const revision = stopRevision.current
+      try {
+        const current = await relayStatus()
+        if (live && revision === stopRevision.current) {
+          setStatus(current)
+          if (revision === 0 || current.state === 'closed') setError('')
+        }
+      } catch (error) {
+        if (live && revision === stopRevision.current) {
+          setError(errorMessage(error))
+          void closeRelay().catch(() => {})
+        }
+      } finally { pending = false }
     }
     void poll(); const t = window.setInterval(() => void poll(), 1000)
     return () => { live = false; window.clearInterval(t) }
   }, [initial])
-  const stateLabels: Record<string, string> = {
+  const isReady = !error && !stopRequested && status.state === 'ready' && status.cipherReady === true
+  const connecting = !error && !stopRequested && (status.state === 'connecting' || status.state === 'handshaking' || status.state === 'ready')
+  const cipherState = isReady ? true : connecting ? false : null
+  useEffect(() => onCipherChange(cipherState), [cipherState, onCipherChange])
+  const stateLabels: Record<RelayStatus['state'], string> = {
     connecting: 'Aguardando a outra ponta',
     handshaking: 'Conferindo as identidades',
     ready: status.cipherReady ? 'Canal cifrado confirmado' : 'Preparando o canal cifrado',
@@ -30,7 +50,21 @@ export function SupportWorkspace({ initial }: { initial: RelayStatus }) {
     closed: 'Atendimento encerrado',
     error: 'Conexão interrompida',
   }
-  const isReady = status.state === 'ready' && status.cipherReady
+  const label = error ? 'Conexão não confirmada' : stopRequested && status.state !== 'closed' ? 'Encerrando atendimento' : stateLabels[status.state]
+  const stopAvailable = !!error || status.state !== 'closed'
+  async function stop() {
+    setStopRequested(true)
+    setBusy(true)
+    setError('')
+    stopRevision.current++
+    try {
+      setStatus(await closeRelay())
+    } catch (error) {
+      setError(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
   return <Card as="section" aria-labelledby="support-workspace-title" className="domus-motion-enter border-domus-accent/40 shadow-md">
     <CardHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -40,13 +74,13 @@ export function SupportWorkspace({ initial }: { initial: RelayStatus }) {
               <span className={`relative inline-flex size-2.5 rounded-full ${isReady ? 'bg-domus-success' : 'bg-domus-warning'}`} />
             </span>
             <CardTitle id="support-workspace-title">Atendimento atual</CardTitle>
-            <Badge id="tutorial-session" variant={isReady ? 'success' : 'warning'}>
-              {stateLabels[status.state] || 'Conferindo a conexão'}
+            <Badge id="tutorial-session" role="status" variant={isReady ? 'success' : error ? 'danger' : stopAvailable ? 'warning' : 'neutral'}>
+              {label}
             </Badge>
           </div>
           <CardDescription>Aprovação do pedido não inicia compartilhamento sozinha. O monitor só é liberado pelo Windows.</CardDescription>
         </div>
-        <Button id="session-stop" size="sm" variant="danger" disabled={busy} onClick={() => { setBusy(true); void closeRelay().then(setStatus).catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }} className="gap-1.5 font-semibold">
+        <Button id="session-stop" size="sm" variant="danger" disabled={busy || !stopAvailable} onClick={() => void stop()} className="gap-1.5 font-semibold">
           <Square className="size-3.5" />
           Encerrar atendimento agora
         </Button>

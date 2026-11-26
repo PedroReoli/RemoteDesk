@@ -107,6 +107,27 @@ it('generates a code through the native boundary without host email/password and
   } finally { await view.cleanup() }
 })
 
+it('waits for explicit host connection after an approved request', async () => {
+  native()
+  const entry = {
+    localStatus: 'APPROVED_TRANSPORT_BLOCKED',
+    message: '',
+    request: { id: 'approved-host-fixture', operatorId: 'fixture-operator', deviceId: 'fixture-device', scope: 'VIEW', status: 'APPROVED', expiresAt: new Date(Date.now() + 60000).toISOString() },
+  }
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'restore_support_host') return { deviceId: 'fixture-device' }
+    if (command === 'support_host_call') return { deviceId: 'fixture-device', codes: [], events: [] }
+    if (command === 'host_consent_status' || command === 'list_host_requests') return [entry]
+    return closed
+  })
+  const view = await render()
+  try {
+    expect(invoke).not.toHaveBeenCalledWith('connect_support_host', expect.anything())
+    await view.click('Conectar atendimento aprovado')
+    expect(invoke).toHaveBeenCalledWith('connect_support_host', expect.objectContaining({ requestId: entry.request.id }))
+  } finally { await view.cleanup() }
+})
+
 it('keeps the request across navigation, polls decisions, and clears provider access when local close fails', async () => {
   vi.useFakeTimers(); native(); localStorage.setItem('remotedesk.supportMode', 'true')
   let status = 'PENDING'
@@ -141,9 +162,11 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
     await view.click('Prestar suporte')
     expect(vi.mocked(invoke).mock.calls.filter(([name, args]) => name === 'support_operator_call' && (args as { action: string }).action === 'redeem')).toHaveLength(1)
     status = 'APPROVED'; await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(invoke).not.toHaveBeenCalledWith('connect_support_operator', expect.anything())
     expect(view.container.textContent).toContain('Aprovado pela pessoa atendida')
     expect(Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Conectar atendimento aprovado')?.disabled).toBe(false)
     await view.click('Conectar atendimento aprovado')
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'connect_support_operator')).toHaveLength(1)
     const notifications = view.container.querySelector('[aria-label="Notificações"]')
     expect(notifications?.textContent).toContain('Preparando a conexão')
     const loadingCorrelation = notifications?.querySelector('.font-mono')?.textContent
