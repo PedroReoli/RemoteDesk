@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
+import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import swagger from '@fastify/swagger'
@@ -21,10 +21,9 @@ import { downloadRoutes } from './routes/download.js'
 import { landingRoutes } from './routes/landing.js'
 import { createSignalingRelay } from './services/signaling-relay.js'
 import { prisma as defaultPrisma } from '@remotedesk/database'
-import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { landingScript } from './routes/landing/assets.js'
-import { apiListenHost, corsOrigin, logLevel } from './services/runtime-config.js'
+import { apiListenHost, corsOrigin, logLevel, readRelayTlsFile, RuntimeConfigError } from './services/runtime-config.js'
 import { createGracefulShutdown } from './services/graceful-shutdown.js'
 import { requestIdFromHeader } from './services/request-id.js'
 
@@ -36,17 +35,17 @@ export const API_VERSION = '0.1.1'
 
 export function signalingListenHost(value?: string): string {
   const host = value?.trim() || '127.0.0.1'
-  if (isIP(host) === 0) throw new Error('SIGNALING_LISTEN_HOST must be an explicit IP address')
+  if (isIP(host) === 0) throw new RuntimeConfigError('SIGNALING_LISTEN_HOST', 'must be an explicit IP address')
   return host
 }
 
 export function listenPort(name: string, value: string | undefined, fallback: number): number {
   const configured = value?.trim()
   if (!configured) return fallback
-  if (!/^\d+$/.test(configured)) throw new Error(`${name} must be an integer between 1 and 65535`)
+  if (!/^\d+$/.test(configured)) throw new RuntimeConfigError(name, 'must be an integer between 1 and 65535')
   const port = Number(configured)
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`${name} must be an integer between 1 and 65535`)
+    throw new RuntimeConfigError(name, 'must be an integer between 1 and 65535')
   }
   return port
 }
@@ -57,11 +56,22 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     logger: { level: logLevel(process.env.LOG_LEVEL) },
     genReqId: request => requestIdFromHeader(request.headers['x-request-id']),
     ...fastifyOptions,
+    logController: new LogController({ disableRequestLogging: true }),
   })
 
   server.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id)
     if (request.url.startsWith('/api/v1/')) reply.header('cache-control', 'no-store')
+  })
+
+  server.addHook('onResponse', async (request, reply) => {
+    request.log.info({
+      requestId: request.id,
+      method: request.method,
+      route: request.routeOptions.url ?? 'unmatched',
+      statusCode: reply.statusCode,
+      durationMs: reply.elapsedTime,
+    }, 'Request completed')
   })
 
   const desktopOrigin = corsOrigin(process.env.CORS_ORIGIN)
@@ -85,7 +95,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   })
   const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'remotedesk-dev-secret-change-me')
   if (process.env.NODE_ENV === 'production' && (jwtSecret.length < 32 || !jwtSecret.trim())) {
-    throw new Error('JWT_SECRET with at least 32 characters is required in production')
+    throw new RuntimeConfigError('JWT_SECRET', 'with at least 32 characters is required in production')
   }
   server.register(jwt, {
     secret: jwtSecret,
@@ -253,13 +263,16 @@ const isDirectRun =
 if (isDirectRun) {
   const start = async () => {
     let relay: ReturnType<typeof createSignalingRelay> | undefined
+    let stage = 'http-configuration'
     try {
       const port = listenPort('PORT', process.env.PORT, 3001)
+      const host = apiListenHost(process.env.API_HOST)
       if (process.env.SIGNALING_RELAY_ENABLED === 'true') {
-        const certPath = process.env.SIGNALING_TLS_CERT_PATH; const keyPath = process.env.SIGNALING_TLS_KEY_PATH
-        if (!certPath || !keyPath) throw new Error('TLS certificate and key paths are required for signaling relay')
+        stage = 'relay-tls'
+        const cert = readRelayTlsFile('SIGNALING_TLS_CERT_PATH', process.env.SIGNALING_TLS_CERT_PATH)
+        const key = readRelayTlsFile('SIGNALING_TLS_KEY_PATH', process.env.SIGNALING_TLS_KEY_PATH)
         relay = createSignalingRelay({ db: defaultPrisma, verifyToken: token => server.jwt.verify<Record<string, unknown>>(token),
-          tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) },
+          tls: { cert, key },
           onOperationalEvent: event => {
             const data = { component: 'signaling-relay', ...event }
             if (event.type.startsWith('connection_')) server.log.debug(data, 'Signaling relay connection changed')
@@ -270,21 +283,23 @@ if (isDirectRun) {
         await relay?.closeRelay()
         await defaultPrisma.$disconnect()
       })
+      stage = 'http-plugins'
       await server.ready()
       if (relay) {
+        stage = 'relay-listen'
         const activeRelay = relay
         const relayHost = signalingListenHost(process.env.SIGNALING_LISTEN_HOST)
         const relayPort = listenPort('SIGNALING_PORT', process.env.SIGNALING_PORT, 3002)
         await new Promise<void>((resolve, reject) => { activeRelay.once('error', reject); activeRelay.listen(relayPort, relayHost, () => { activeRelay.off('error', reject); resolve() }) })
         server.log.info({ component: 'signaling-relay', host: relayHost, port: relayPort }, 'Signaling relay listening')
       }
-      const host = apiListenHost(process.env.API_HOST)
+      stage = 'http-listen'
       await server.listen({ port, host })
       const shutdown = createGracefulShutdown({ close: () => server.close(), log: server.log })
       process.once('SIGTERM', () => { void shutdown('SIGTERM') })
       process.once('SIGINT', () => { void shutdown('SIGINT') })
     } catch (err) {
-      server.log.error(err)
+      server.log.error({ stage, ...(err instanceof RuntimeConfigError ? { setting: err.setting } : {}) }, 'API startup failed')
       try { await server.close() } catch {}
       process.exit(1)
     }
