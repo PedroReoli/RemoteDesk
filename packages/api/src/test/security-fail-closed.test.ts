@@ -1,11 +1,15 @@
 ﻿import { describe, it, expect } from 'vitest'
 import { buildServer } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
+import { accountHeaders } from './authFixture.js'
 
 describe('fail-closed remote access', () => {
   it('rejects session and MCP operations even with an operator role', async () => {
-    const app = buildServer({ prisma: createMockPrisma(), logger: false })
+    const prisma = createMockPrisma()
+    const app = buildServer({ prisma, logger: false })
     try {
+      await app.ready()
+      const headers = await accountHeaders(app, prisma, 'OPERATOR')
       for (const request of [
         { method: 'POST' as const, url: '/api/v1/sessions', payload: { deviceId: 'd', operatorId: 'o', ipOrigin: '1', ipTarget: '2' } },
         { method: 'POST' as const, url: '/api/v1/sessions/audit', payload: { sessionId: 's', deviceId: 'd', operatorId: 'o', eventType: 'CONSENT_GRANTED', ipOrigin: '1', ipTarget: '2' } },
@@ -15,7 +19,7 @@ describe('fail-closed remote access', () => {
         { method: 'GET' as const, url: '/api/v1/mcp/state?deviceId=d' },
         { method: 'POST' as const, url: '/api/v1/mcp/screenshot', payload: { deviceId: 'd' } },
       ]) {
-        const response = await app.inject({ ...request, headers: { 'x-test-role': 'OPERATOR' } })
+        const response = await app.inject({ ...request, headers })
         expect(response.statusCode, request.url).toBe(503)
         expect(response.json().code).toBe('REMOTE_ACCESS_UNAVAILABLE')
       }

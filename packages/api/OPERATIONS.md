@@ -14,6 +14,9 @@ monitoramento do ambiente.
   caminho, query e fragmento são rejeitados. A API não habilita credenciais de
   navegador; autenticação usa headers Bearer ou API key explícitos.
 - Em produção, `JWT_SECRET` precisa ter pelo menos 32 caracteres.
+- O papel de conta vem do cadastro ativo após a verificação do JWT. Os testes de
+  rotas autenticam contas de fixture pelo mesmo fluxo de verificação. O cabeçalho
+  `x-test-role` é ignorado em todos os ambientes.
 
 Configuração inválida encerra o processo em vez de aplicar fallback permissivo.
 

@@ -35,7 +35,7 @@ describe('session request access and fail-closed legacy operations', () => {
 
   it('requires authentication to request consent', async () => { expect((await request({})).statusCode).toBe(401) })
   it('rejects a viewer attempting to request access', async () => { expect((await request(viewer)).statusCode).toBe(403) })
-  it('rejects test-role without an authenticated user identity', async () => { expect((await request({ 'x-test-role': 'OPERATOR' })).statusCode).toBe(403) })
+  it('rejects test-role without an authenticated user identity', async () => { expect((await request({ 'x-test-role': 'OPERATOR' })).statusCode).toBe(401) })
   it('validates the requested scope', async () => { expect((await request(op, { deviceId: 'd1', scope: 'INVALID' })).statusCode).toBe(400) })
   it('denies an operator without a device grant', async () => { expect((await request(other)).statusCode).toBe(403) })
   it('derives operator identity from JWT even if the body claims another operator', async () => {

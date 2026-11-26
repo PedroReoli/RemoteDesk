@@ -45,7 +45,7 @@ it('requires an active administrator and records grants and revocations atomical
     const post = (action: string, headers: Record<string, string>, data: typeof payload = payload) => app.inject({ method: 'POST', url: `/api/v1/device-access/${action}`, headers, payload: data })
     expect((await post('grant', {})).statusCode).toBe(401)
     expect((await post('grant', operator)).statusCode).toBe(403)
-    expect((await post('grant', { 'x-test-role': 'ADMIN' })).statusCode).toBe(403)
+    expect((await post('grant', { 'x-test-role': 'ADMIN' })).statusCode).toBe(401)
     expect((await post('grant', admin, { ...payload, scope: 'ALL' })).statusCode).toBe(400)
     expect((await post('grant', admin, { ...payload, deviceId: 'other' })).statusCode).toBe(404)
     failAudit = true
