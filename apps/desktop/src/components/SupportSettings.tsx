@@ -1,0 +1,98 @@
+import { useState, type FormEvent } from 'react'
+import { Download, Server, ShieldCheck } from 'lucide-react'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+
+interface SupportSettingsProps {
+  apiUrl: string
+  version: string
+  provider: boolean
+  busy: boolean
+  onToggleProvider: (enabled: boolean) => void
+  onCheckUpdates: () => void
+  onChangeServer: (origin: string) => void
+  onOpenAdvanced: () => void
+}
+
+export function SupportSettings({
+  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced,
+}: SupportSettingsProps) {
+  const [draft, setDraft] = useState(apiUrl)
+  const changed = draft.trim() !== apiUrl
+
+  function submitServer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!busy && changed) onChangeServer(draft)
+  }
+
+  return (
+    <div className="domus-motion-enter space-y-3">
+      <Card as="section" aria-labelledby="settings-use-title">
+        <CardHeader>
+          <CardTitle id="settings-use-title" className="flex items-center gap-2">
+            <ShieldCheck className="size-4 text-domus-accent" aria-hidden="true" />
+            Modo de uso
+          </CardTitle>
+          <CardDescription>Quem recebe suporte não precisa entrar com conta.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Label className="flex min-h-8 w-fit items-center gap-3">
+            <Checkbox checked={provider} disabled={busy} aria-describedby="provider-mode-help" onChange={event => onToggleProvider(event.target.checked)} />
+            Modo prestador de suporte
+          </Label>
+          <p id="provider-mode-help" className="text-xs leading-5 text-domus-muted">
+            {provider
+              ? 'Desativar remove o acesso de prestador e solicita o encerramento do canal local.'
+              : 'Ative para entrar com sua conta e atender outras pessoas.'}
+          </p>
+          {provider && (
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onOpenAdvanced}>Abrir ferramentas de compatibilidade</Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card as="section" aria-labelledby="settings-update-title">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle id="settings-update-title" className="flex items-center gap-2">
+              <Download className="size-4 text-domus-accent" aria-hidden="true" />
+              Atualizações
+            </CardTitle>
+            <CardDescription>Versão instalada <Badge variant="neutral">v{version}</Badge></CardDescription>
+          </div>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCheckUpdates}>Verificar atualizações</Button>
+        </CardContent>
+      </Card>
+
+      <Card as="section" aria-labelledby="settings-server-title">
+        <CardHeader>
+          <CardTitle id="settings-server-title" className="flex items-center gap-2">
+            <Server className="size-4 text-domus-accent" aria-hidden="true" />
+            Servidor de suporte
+          </CardTitle>
+          <CardDescription className="[overflow-wrap:anywhere]">{apiUrl}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <details className="group">
+            <summary className="w-fit cursor-pointer rounded py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">
+              Alterar endereço do servidor
+            </summary>
+            <form className="domus-motion-enter mt-3 hidden space-y-3 group-open:block" onSubmit={submitServer}>
+              <Label htmlFor="support-api">Origem da API</Label>
+              <Input id="support-api" type="url" autoComplete="off" spellCheck={false} value={draft} disabled={busy} required onChange={event => setDraft(event.target.value)} aria-describedby="support-api-help" />
+              <p id="support-api-help" className="text-xs leading-5 text-domus-muted">Use somente um endereço fornecido pelo administrador. Aplicar a mudança encerra o acesso atual.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={busy || !changed}>Aplicar servidor e encerrar acesso atual</Button>
+                {changed && <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(apiUrl)}>Descartar alteração</Button>}
+              </div>
+            </form>
+          </details>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

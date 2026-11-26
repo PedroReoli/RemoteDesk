@@ -2,12 +2,14 @@ import { useState, useEffect } from 'react'
 import { ArrowDownCircle, RefreshCw, X, ExternalLink, ShieldCheck } from 'lucide-react'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
+import { Alert } from './ui/alert'
 import { checkAppUpdate, installAppUpdate, type UpdateCheckResult } from '../services/updateService'
 
 interface UpdateNotificationProps {
   apiUrl: string
   currentVersion: string
   manualTrigger?: number
+  showManualFeedback?: boolean
   onStatusChange?: (hasUpdate: boolean) => void
 }
 
@@ -15,10 +17,13 @@ export function UpdateNotification({
   apiUrl,
   currentVersion,
   manualTrigger = 0,
+  showManualFeedback = false,
   onStatusChange,
 }: UpdateNotificationProps) {
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
-  const [dismissed, setDismissed] = useState(false)
+  const checkKey = JSON.stringify([apiUrl, currentVersion, manualTrigger])
+  const [result, setResult] = useState<{ key: string; info: UpdateCheckResult | null } | null>(null)
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const updateInfo = result?.key === checkKey ? result.info : undefined
   const [installing, setInstalling] = useState(false)
   const [installError, setInstallError] = useState('')
 
@@ -28,13 +33,13 @@ export function UpdateNotification({
       try {
         const info = await checkAppUpdate(apiUrl, currentVersion)
         if (active) {
-          setUpdateInfo(info)
+          setResult({ key: checkKey, info })
           if (info.updateAvailable) {
             onStatusChange?.(true)
           }
         }
       } catch {
-        // Checagem em background silenciosa
+        if (active) setResult({ key: checkKey, info: null })
       }
     }
 
@@ -42,10 +47,18 @@ export function UpdateNotification({
     return () => {
       active = false
     }
-  }, [apiUrl, currentVersion, manualTrigger, onStatusChange])
+  }, [apiUrl, checkKey, currentVersion, onStatusChange])
 
-  if (!updateInfo || !updateInfo.updateAvailable || dismissed) {
-    return null
+  if (!updateInfo?.updateAvailable || dismissedKey === checkKey) {
+    if (!showManualFeedback || manualTrigger === 0 || dismissedKey === checkKey) return null
+    if (updateInfo === null) {
+      return <Alert role="alert" variant="warning" className="domus-motion-enter">Não foi possível verificar atualizações. Confira a conexão e tente novamente.</Alert>
+    }
+    return (
+      <Alert role="status" aria-busy={updateInfo === undefined} className="domus-motion-enter">
+        {updateInfo === undefined ? 'Verificando atualizações…' : 'O servidor não informou uma versão mais recente disponível.'}
+      </Alert>
+    )
   }
 
   const handleInstall = async () => {
@@ -65,7 +78,7 @@ export function UpdateNotification({
     <div
       role="region"
       aria-label="Aviso de atualização"
-      className="relative overflow-hidden rounded-xl border border-domus-accent/40 bg-gradient-to-r from-domus-surface to-domus-paper p-4 shadow-sm"
+      className="domus-motion-enter relative overflow-hidden rounded-xl border border-domus-accent/40 bg-domus-surface p-4 shadow-sm"
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-3">
@@ -90,11 +103,11 @@ export function UpdateNotification({
             size="sm"
             disabled={installing}
             onClick={() => void handleInstall()}
-            className="gap-2 bg-domus-accent text-white hover:bg-domus-accent/90"
+            className="gap-2"
           >
             {installing ? (
               <>
-                <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
+                <RefreshCw className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
                 <span>Baixando instalador…</span>
               </>
             ) : (
@@ -120,7 +133,7 @@ export function UpdateNotification({
 
           <button
             type="button"
-            onClick={() => setDismissed(true)}
+            onClick={() => setDismissedKey(checkKey)}
             aria-label="Lembrar mais tarde"
             title="Lembrar mais tarde"
             className="rounded p-1 text-domus-muted hover:bg-domus-border/50 hover:text-domus-ink"

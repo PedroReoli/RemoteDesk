@@ -186,6 +186,34 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
   } finally { await view.cleanup() }
 })
 
+it('changes only a validated, different server after closing the current access', async () => {
+  native()
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'restore_support_host') return null
+    if (command === 'host_consent_status') return []
+    return closed
+  })
+  const view = await render()
+  try {
+    await view.click('Configurações')
+    expect(view.container.querySelector('#settings-server-title')?.textContent).toBe('Servidor de suporte')
+    await view.fill('#support-api', 'https://desk.reolicodeapi.com/')
+    await view.submit('#support-api')
+    expect(invoke).not.toHaveBeenCalledWith('close_relay')
+    expect(view.container.textContent).toContain('Este endereço já é o servidor')
+    await view.fill('#support-api', 'https://invalid.example/has-path')
+    await view.submit('#support-api')
+    expect(invoke).not.toHaveBeenCalledWith('close_relay')
+    expect(localStorage.getItem('remotedesk.apiOrigin')).toBeNull()
+    await view.fill('#support-api', 'https://support.example.invalid')
+    await view.submit('#support-api')
+    expect(invoke).toHaveBeenCalledWith('close_relay')
+    expect(localStorage.getItem('remotedesk.apiOrigin')).toBe('https://support.example.invalid')
+    expect(view.container.textContent).toContain('Servidor alterado')
+    expect(view.container.querySelector<HTMLInputElement>('#support-api')?.value).toBe('https://support.example.invalid')
+  } finally { await view.cleanup() }
+})
+
 it('ignores a late login after provider mode was disabled and re-enabled', async () => {
   native(); localStorage.setItem('remotedesk.supportMode', 'true')
   let complete: (value: unknown) => void = () => {}
