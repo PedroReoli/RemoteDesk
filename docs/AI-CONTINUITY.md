@@ -1,6 +1,31 @@
 # Continuidade para futuras IAs
 
-Atualizado em 18/11/2026. Este arquivo é um mapa curto; confirme tudo no checkout.
+Atualizado em 26/11/2026. Este arquivo é um mapa curto. Confirme tudo no checkout.
+
+## UX, segurança e GitHub Actions — 26/11/2026
+
+- `a263502` corrige os alvos do tutorial, mantém a orientação escrita quando
+  o controle está indisponível, permite reiniciar e devolve o foco ao botão
+  que abriu a ajuda. O contador do convite deixou de atualizar uma região
+  anunciada pelo leitor de tela a cada segundo.
+- `f081c22` limita o download anunciado ao endpoint da origem configurada,
+  exige SHA-256 válido para anunciar versão nova e remove a execução do instalador
+  por IPC. Publicador e SHA-256 devem ser conferidos antes da instalação.
+- `48516bc` atualiza `cookie` para 0.18.3 e `url` para 2.5.9. A auditoria
+  RustSec passou de duas vulnerabilidades registradas para zero. Permanecem
+  três avisos transitivos em `chrono`, `proc-macro-error` e `glib`.
+- Validação local passou com 115 testes de desktop, 86 de API com PostgreSQL
+  descartável, 108 unitários e 14 de integração Rust. Cinco testes físicos
+  ficaram ignorados. No Edge, o tutorial foi percorrido em 1024×768, 900×600
+  e 768×600 com foco e movimento reduzido verificados.
+- O GitHub Actions foi desativado nas configurações de `PedroReoli/RemoteDesk`
+  a pedido do proprietário. A fila e as execuções em andamento estavam vazias.
+  A configuração também desabilita disparos manuais. A reativação fica em
+  Settings → Actions → General no GitHub.
+- O aceite do aplicativo instalado ainda requer leitor de tela no Windows e
+  teste entre dois computadores autorizados. A assinatura Authenticode do
+  instalador e a conferência operacional do bind e firewall do relay seguem
+  pendentes.
 
 ## Inicialização Windows — 18/11/2026
 
