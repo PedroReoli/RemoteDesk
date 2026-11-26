@@ -32,12 +32,12 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [page])
   const cipherAnchor = (
-    <span id="tutorial-session" className="domus-context-badge rounded-full border px-2 py-0.5 text-[11px] font-semibold">
+    <span className="domus-context-badge rounded-full border px-2 py-0.5 text-[11px] font-semibold">
       {provider ? 'Modo prestador ativado' : 'Modo receber suporte'}
     </span>
   )
   return (
-    <div className="domus-shell domus-motion domus-motion-enter min-h-screen">
+    <div className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
         <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} onNavigate={onNavigate} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
@@ -48,9 +48,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
                 <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Abrir tutorial guiado" className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
                 {session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}
                 {cipherAnchor}
-                <span id="session-stop">
-                  {session && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onExit}>Sair e encerrar acesso</Button>}
-                </span>
+                {session && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onExit}>Sair e encerrar acesso</Button>}
               </div>
             </div>
           </header>
@@ -63,6 +61,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
         <TutorialCoachmark
           active={tutorial.state.active}
           index={tutorial.state.index}
+          contextKey={page + ':' + layout.contextOpen}
           onNext={tutorial.next}
           onPrevious={tutorial.previous}
           onGoTo={tutorial.goTo}
