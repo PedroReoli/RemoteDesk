@@ -115,6 +115,9 @@ A seed cria somente papéis. Crie o primeiro administrador seguindo o [procedime
 
 ## Backup e restauração
 
+Para o ensaio completo e os critérios de abort, consulte o [runbook de backup
+e restauração](docs/BACKUP-RESTAURACAO.md).
+
 Com `DATABASE_URL` contendo host, banco, usuário e senha explícitos e o cliente PostgreSQL compatível no PATH, execute
 `node packages/database/scripts/backup.js`. O comando grava um dump compactado
 fora do Git, em `~/.domus_backups/remotedesk`, e imprime o caminho somente após

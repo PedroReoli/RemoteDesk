@@ -33,12 +33,14 @@ test('creates a new isolated database, restores once and verifies completed migr
     return command === 'psql' ? { status: 0, stdout: '9\n' } : { status: 0 }
   } })
   assert.deepEqual(result, { database: 'remotedesk_restore_validation', migrations: 9 })
-  assert.deepEqual(calls.map(({ command }) => command), ['createdb', 'pg_restore', 'psql'])
-  assert.deepEqual(calls[0].args, ['--no-password', '--template=template0', 'remotedesk_restore_validation'])
-  assert.equal(calls[1].args.at(-1), dump)
-  assert.equal(calls[1].args.includes('--single-transaction'), true)
-  assert.equal(calls[1].args.includes('--no-acl'), true)
-  assert.equal(calls[2].args.includes('--dbname=remotedesk_restore_validation'), true)
+  assert.deepEqual(calls.map(({ command }) => command), ['pg_restore', 'createdb', 'pg_restore', 'psql'])
+  assert.deepEqual(calls[0].args, ['--format=custom', '--list', dump])
+  assert.deepEqual(calls[1].args, ['--no-password', '--template=template0', 'remotedesk_restore_validation'])
+  assert.equal(calls[2].args.at(-1), dump)
+  assert.equal(calls[2].args.includes('--single-transaction'), true)
+  assert.equal(calls[2].args.includes('--no-acl'), true)
+  assert.equal(calls[3].args.includes('--dbname=remotedesk_restore_validation'), true)
+  assert.match(calls[3].args.at(-1), /rolled_back_at IS NULL/)
   for (const call of calls) {
     assert.equal(call.args.join(' ').includes(secret), false)
     assert.equal(call.environment.DATABASE_URL, undefined)
@@ -51,10 +53,16 @@ test('creates a new isolated database, restores once and verifies completed migr
 
 test('rejects missing dumps, unsafe target names and invalid connection settings before running tools', t => {
   const { dump, environment } = fixture(t)
+  const partial = dump + '.partial'
+  const empty = join(dump, '..', 'empty.dump')
+  writeFileSync(partial, 'incomplete')
+  writeFileSync(empty, '')
   let invoked = false
   const run = () => { invoked = true; return { status: 0 } }
   const invalid = [
     { ...environment, RESTORE_DUMP_FILE: join(dump, 'missing') },
+    { ...environment, RESTORE_DUMP_FILE: partial },
+    { ...environment, RESTORE_DUMP_FILE: empty },
     { ...environment, RESTORE_DATABASE_NAME: 'remotedesk' },
     { ...environment, RESTORE_DATABASE_NAME: 'remotedesk_restore_validation;drop' },
     { ...environment, PGHOST: '' },
@@ -65,29 +73,43 @@ test('rejects missing dumps, unsafe target names and invalid connection settings
   assert.equal(invoked, false)
 })
 
+test('does not create a database for a malformed archive or a missing pg_restore', t => {
+  const { environment } = fixture(t)
+  for (const failure of [{ status: 1 }, { error: { code: 'ENOENT' } }]) {
+    const calls = []
+    assert.throws(() => verifyRestore({ environment, run: (command, args) => {
+      calls.push({ command, args })
+      return failure
+    } }), /Nenhum banco foi criado|pg_restore não está no PATH/)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].command, 'pg_restore')
+    assert.ok(calls[0].args.includes('--list'))
+  }
+})
+
 test('never restores when the new database cannot be created', t => {
   const { environment } = fixture(t)
   const calls = []
   assert.throws(() => verifyRestore({ environment, run: (command) => {
     calls.push(command)
-    return { status: 1 }
+    return { status: command === 'createdb' ? 1 : 0 }
   } }), /nenhum banco existente é reutilizado ou apagado/i)
-  assert.deepEqual(calls, ['createdb'])
+  assert.deepEqual(calls, ['pg_restore', 'createdb'])
 })
 
 test('keeps a failed isolated restore for inspection and does not claim verification', t => {
   const { environment } = fixture(t)
   const calls = []
-  assert.throws(() => verifyRestore({ environment, run: (command) => {
+  assert.throws(() => verifyRestore({ environment, run: (command, args) => {
     calls.push(command)
-    return { status: command === 'pg_restore' ? 1 : 0 }
+    return { status: command === 'pg_restore' && !args.includes('--list') ? 1 : 0 }
   } }), /mantido para inspeção/i)
-  assert.deepEqual(calls, ['createdb', 'pg_restore'])
+  assert.deepEqual(calls, ['pg_restore', 'createdb', 'pg_restore'])
 })
 
 test('rejects a restored database without expected schema or completed migrations', t => {
   const { environment } = fixture(t)
-  for (const stdout of ['missing\n', '0\n', '']) {
+  for (const stdout of ['missing\n', '0\n', '', '1unexpected\n']) {
     assert.throws(() => verifyRestore({ environment, run: command => (
       command === 'psql' ? { status: 0, stdout } : { status: 0 }
     ) }), /não contém as tabelas e migrations/i)

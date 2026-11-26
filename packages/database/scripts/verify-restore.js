@@ -22,8 +22,8 @@ function assertSucceeded(result, command, failure) {
 
 export function verifyRestore({ environment = process.env, run = spawnSync } = {}) {
   const dump = resolve(environment.RESTORE_DUMP_FILE || '')
-  if (!environment.RESTORE_DUMP_FILE || !existsSync(dump) || !statSync(dump).isFile() || !statSync(dump).size) {
-    throw new Error('RESTORE_DUMP_FILE deve apontar para um dump existente e não vazio.')
+  if (!environment.RESTORE_DUMP_FILE || !existsSync(dump) || !statSync(dump).isFile() || !statSync(dump).size || /\.partial$/i.test(dump)) {
+    throw new Error('RESTORE_DUMP_FILE deve apontar para um dump final, existente e não vazio.')
   }
 
   const target = environment.RESTORE_DATABASE_NAME || ''
@@ -51,6 +51,9 @@ export function verifyRestore({ environment = process.env, run = spawnSync } = {
   delete childEnv.RESTORE_MAINTENANCE_DATABASE
   Object.assign(childEnv, { PGPORT: port, PGDATABASE: maintenance })
 
+  const archive = invoke(run, 'pg_restore', ['--format=custom', '--list', dump], childEnv)
+  assertSucceeded(archive, 'pg_restore', 'O arquivo não pôde ser lido como dump custom. Nenhum banco foi criado.')
+
   const created = invoke(run, 'createdb', ['--no-password', '--template=template0', target], childEnv)
   assertSucceeded(created, 'createdb', 'Não foi possível criar o banco isolado. Ele já pode existir; nenhum banco existente é reutilizado ou apagado.')
 
@@ -67,7 +70,7 @@ export function verifyRestore({ environment = process.env, run = spawnSync } = {
 
   const query = `SELECT CASE
     WHEN to_regclass('public.users') IS NULL OR to_regclass('public."_prisma_migrations"') IS NULL THEN 'missing'
-    ELSE (SELECT count(*)::text FROM "_prisma_migrations" WHERE finished_at IS NOT NULL)
+    ELSE (SELECT count(*)::text FROM public."_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)
   END`
   const checked = invoke(run, 'psql', [
     '-XAt',
@@ -78,8 +81,9 @@ export function verifyRestore({ environment = process.env, run = spawnSync } = {
     query,
   ], childEnv, true)
   assertSucceeded(checked, 'psql', 'Não foi possível verificar o banco restaurado.')
-  const migrations = Number.parseInt(String(checked.stdout || '').trim(), 10)
-  if (!Number.isSafeInteger(migrations) || migrations < 1) {
+  const count = String(checked.stdout || '').trim()
+  const migrations = Number(count)
+  if (!/^[1-9]\d*$/.test(count) || !Number.isSafeInteger(migrations)) {
     throw new Error('O banco restaurado não contém as tabelas e migrations concluídas esperadas.')
   }
   return { database: target, migrations }

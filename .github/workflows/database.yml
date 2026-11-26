@@ -213,5 +213,13 @@ jobs:
           export RESTORE_DUMP_FILE="$dump"
           export RESTORE_DATABASE_NAME=remotedesk_restore_validation
           node packages/database/scripts/verify-restore.js
+          if node packages/database/scripts/verify-restore.js; then
+            echo 'Restore unexpectedly accepted an existing database'
+            exit 1
+          fi
           test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c "SELECT role FROM users WHERE email = 'operator@example.invalid'")" = "OPERATOR"
-          test "$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')" -gt 0
+          manifest_query='SELECT migration_name, checksum FROM public."_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name'
+          source_manifest="$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_validation -c "$manifest_query")"
+          restored_manifest="$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c "$manifest_query")"
+          test -n "$source_manifest"
+          test "$source_manifest" = "$restored_manifest"
