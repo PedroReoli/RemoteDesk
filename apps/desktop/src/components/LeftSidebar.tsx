@@ -31,7 +31,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
     )
   }
   return (
-    <aside className="domus-sidebar flex flex-col justify-between border-b md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
+    <aside aria-label="Menu do RemoteDesk" className="domus-sidebar domus-scroll flex min-w-0 flex-col justify-between border-b md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
       <div>
         <div className="domus-sidebar__brand px-4 py-3.5">
           <p className="text-sm font-bold tracking-tight text-domus-ink">Domus RemoteDesk</p>

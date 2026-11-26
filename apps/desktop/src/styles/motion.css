@@ -20,8 +20,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .domus-motion, .domus-motion-enter {
+  .domus-motion {
     transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  }
+
+  .domus-motion-enter {
+    animation: none !important;
   }
 }

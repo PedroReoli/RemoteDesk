@@ -56,6 +56,27 @@ it('defaults to receiving support without account fields and hides provider tool
   } finally { await view.cleanup() }
 })
 
+it('opens context in a compact window and returns keyboard focus when dismissed', async () => {
+  vi.stubGlobal('innerWidth', 900)
+  const view = await render()
+  try {
+    const toggle = view.container.querySelector<HTMLButtonElement>('[aria-controls="context-sidebar"]')
+    const panel = view.container.querySelector<HTMLElement>('#context-sidebar')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(panel?.hidden).toBe(true)
+    await view.click('Contexto')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(panel?.hidden).toBe(false)
+    expect(document.activeElement).toBe(panel)
+    await act(async () => panel?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(panel?.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+  } finally {
+    await view.cleanup()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('generates a code through the native boundary without host email/password and requires the recurring warning', async () => {
   native()
   vi.mocked(invoke).mockImplementation(async (command, args) => {

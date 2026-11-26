@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Button } from './ui/button'
 
 export interface RightSidebarProps {
@@ -6,16 +7,21 @@ export interface RightSidebarProps {
   cipherReady: boolean | null
   correlationId: string
   eventCount: number
-  onToggle: () => void
+  panelRef: Ref<HTMLElement>
+  onClose: () => void
 }
 
-export function RightSidebar({ open, provider, cipherReady, correlationId, eventCount, onToggle }: RightSidebarProps) {
-  if (!open) return <Button type="button" variant="outline" size="sm" className="domus-control fixed right-3 top-3 z-40" aria-expanded={false} aria-controls="context-sidebar" onClick={onToggle}>Mostrar contexto</Button>
+export function RightSidebar({ open, provider, cipherReady, correlationId, eventCount, panelRef, onClose }: RightSidebarProps) {
   return (
-    <aside id="context-sidebar" className="domus-sidebar domus-sidebar--right domus-scroll flex flex-col gap-3 overflow-y-auto border-l p-4 text-xs" aria-label="Contexto da sessão">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-domus-ink">Contexto</h2>
-        <Button type="button" variant="ghost" size="sm" className="domus-control" aria-expanded onClick={onToggle}>Ocultar</Button>
+    <aside ref={panelRef} id="context-sidebar" hidden={!open} tabIndex={-1} className="domus-sidebar domus-sidebar--right domus-scroll domus-motion-enter min-w-0 space-y-3 p-4 text-xs" aria-labelledby="context-heading" onKeyDown={event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault()
+        onClose()
+      }
+    }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="context-heading" className="text-sm font-semibold text-domus-ink">Contexto da sessão</h2>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Ocultar contexto</Button>
       </div>
       <section className="rounded-xl border border-domus-border bg-domus-surface/60 p-3">
         <h3 className="font-semibold text-domus-ink">Modo atual</h3>

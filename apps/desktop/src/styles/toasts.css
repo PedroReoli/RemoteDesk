@@ -1,10 +1,6 @@
 .domus-toast-viewport {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 60;
   display: flex;
-  max-width: min(24rem, calc(100vw - 2rem));
+  margin: 0.75rem 1rem 0;
   flex-direction: column;
   gap: 0.5rem;
 }
@@ -16,7 +12,6 @@
   background: hsl(var(--domus-surface) / 0.98);
   color: hsl(var(--domus-ink));
   box-shadow: var(--domus-visual-shadow);
-  animation: domus-enter var(--domus-motion-normal) var(--domus-motion-ease) both;
 }
 
 .domus-toast--success { border-left-color: hsl(var(--domus-visual-jade)); }
@@ -36,18 +31,4 @@
 .domus-toast__close:focus-visible {
   outline: 2px solid hsl(var(--domus-visual-amber));
   outline-offset: 2px;
-}
-
-@media (max-width: 640px) {
-  .domus-toast-viewport {
-    right: 0;
-    bottom: 0;
-    left: 0;
-    max-width: none;
-    border-top: 1px solid var(--domus-visual-border);
-  }
-
-  .domus-toast {
-    border-radius: 0;
-  }
 }
