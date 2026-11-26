@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,55 @@ import {
 import { landingStyles } from '../routes/landing/styles.js'
 
 describe('Landing Page and Installer Download', () => {
+  it('serves the public contract with fresh script and style nonces and strict production headers', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('JWT_SECRET', randomBytes(32).toString('hex'))
+    const app = buildServer({ logger: false })
+    try {
+      const [health, landing, next, script, docs, openapi, info] = await Promise.all([
+        '/healthz', '/site', '/site', '/assets/landing.js', '/docs/', '/openapi.json', '/download/info',
+      ].map(url => app.inject({ url })))
+      for (const response of [health, landing, next, script, docs, openapi, info]) {
+        expect(response.statusCode).toBe(200)
+        expect(response.headers['strict-transport-security']).toContain('max-age=31536000')
+        const csp = String(response.headers['content-security-policy'])
+        expect(csp).toContain("script-src-attr 'none'")
+        expect(csp).toContain("style-src-attr 'none'")
+        expect(csp).not.toMatch(/'unsafe-inline'|'unsafe-eval'/)
+      }
+
+      const nonces = [landing, next].map(response => {
+        const csp = String(response.headers['content-security-policy'])
+        const script = response.body.match(/<script src="\/assets\/landing\.js" nonce="([a-f0-9]{32})"><\/script>/)?.[1]
+        const style = response.body.match(/<style nonce="([a-f0-9]{32})">/)?.[1]
+        expect(script).toBeDefined()
+        expect(style).toBeDefined()
+        expect(csp).toMatch(new RegExp(`(?:^|;)\\s*script-src [^;]*'nonce-${script}'`))
+        expect(csp).toMatch(new RegExp(`(?:^|;)\\s*style-src [^;]*'nonce-${style}'`))
+        expect(response.body.match(/<script\b/g)).toHaveLength(1)
+        expect(response.body).not.toMatch(/\sstyle=/i)
+        expect(response.body).toContain('id="comparativo"')
+        expect(response.body).toContain('id="faq"')
+        expect(response.headers['cache-control']).toBe('no-store')
+        return { script, style }
+      })
+      expect(nonces[0].script).not.toBe(nonces[1].script)
+      expect(nonces[0].style).not.toBe(nonces[1].style)
+      expect(script.headers['content-type']).toContain('application/javascript')
+      expect(script.headers['x-content-type-options']).toBe('nosniff')
+      expect(script.body).not.toContain(process.env.JWT_SECRET)
+      expect(docs.body).toContain('swagger-ui-bundle.js')
+      const swaggerStyleHash = "'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w='"
+      expect(docs.headers['content-security-policy']).toContain(swaggerStyleHash)
+      expect(landing.headers['content-security-policy']).not.toContain(swaggerStyleHash)
+      expect(openapi.json().paths).toHaveProperty(['/site', 'get', 'operationId'], 'getLandingPage')
+      expect(info.json().downloadUrl).toBe('/download')
+    } finally {
+      await app.close()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('serves the single-page LP-Domus inspired site at /site with the integrated contract', async () => {
     const app = buildServer({ logger: false })
     try {

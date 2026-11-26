@@ -1,3 +1,25 @@
+export const landingComponentStyles = `
+.icon-compact { width: 14px; height: 14px; }
+.icon-medium { width: 16px; height: 16px; }
+.pulse-dot-compact { width: 6px; height: 6px; }
+.final-actions { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; }
+.btn-on-dark { color: #fff; border-color: rgb(255 255 255 / 40%); background: transparent; }
+.btn-on-dark:hover { border-color: #fff; background: rgb(255 255 255 / 12%); }
+.footer-brand { color: #fff; font-family: var(--font-sora); }
+.footer-copyright { font-size: 0.8rem; margin-top: 0.35rem; }
+.download-modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.section-tag-flush { margin-bottom: 0; }
+.download-modal-close { background: transparent; border: none; cursor: pointer; color: var(--color-text-muted); padding: 0.25rem; }
+.download-modal-title { font-family: var(--font-sora); font-size: 1.45rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--color-text-primary); }
+.download-modal-description { font-size: 0.92rem; color: var(--color-text-muted); line-height: 1.5; }
+.modal-step-title { display: block; font-size: 0.92rem; color: var(--color-text-primary); }
+.modal-step-description { font-size: 0.84rem; color: var(--color-text-muted); }
+.download-modal-actions { margin-top: 1.8rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.download-modal-confirm { padding: 0.75rem 1.6rem; font-size: 0.94rem; width: 100%; justify-content: center; }
+.download-retry { font-size: 0.78rem; color: var(--color-text-muted); text-align: center; width: 100%; }
+.download-retry-link { color: var(--color-text-primary); font-weight: 600; text-decoration: underline; }
+`
+
 export const landingStyles = `
 :root {
   color-scheme: light;

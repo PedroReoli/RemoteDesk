@@ -20,6 +20,13 @@ monitoramento do ambiente.
 
 Configuração inválida encerra o processo em vez de aplicar fallback permissivo.
 
+Em produção, Helmet envia HSTS com `max-age=31536000` e uma CSP sem
+`unsafe-inline`. A landing recebe nonces distintos para script e folha de
+estilos, renovados a cada resposta. O HTML usa `Cache-Control: no-store`; o
+JavaScript estático mantém cache independente. A documentação Swagger autoriza
+por hash somente o CSS do logotipo injetado pela biblioteca. Revalide esse hash
+no navegador se atualizar o Swagger UI. Preserve esses headers no proxy.
+
 ## Sinais operacionais
 
 `/healthz` mede vida do processo e `/readyz` consulta o PostgreSQL. O relay registra
