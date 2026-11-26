@@ -24,8 +24,8 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   { id: 'navigation', title: 'Escolha o caminho', instruction: 'Use Receber suporte ou Prestar suporte na navegação à esquerda.', target: '#primary-navigation' },
   { id: 'code', title: 'Código de uso único', instruction: 'Gere um código para receber ajuda ou cole o código recebido para atender.', target: '#tutorial-code' },
   { id: 'decision', title: 'Identidade e decisão', instruction: 'Confira quem solicita acesso e aprove ou recuse explicitamente.', target: '#tutorial-decision' },
-  { id: 'session', title: 'Canal cifrado', instruction: 'Inicie a sessão e confirme a presença do canal cifrado no cabeçalho.', target: '#tutorial-session' },
+  { id: 'session', title: 'Canal cifrado', instruction: 'Depois de conectar, confira o estado do canal cifrado em Atendimento atual.', target: '#tutorial-session' },
   { id: 'sidebars', title: 'Contexto lateral', instruction: 'A sidebar direita resume sessão, identidade e ajuda sem bloquear o conteúdo.', target: '#context-sidebar' },
-  { id: 'stop-history', title: 'Encerrar e auditar', instruction: 'Use Parar sessão no cabeçalho e depois consulte o histórico.', target: '#session-stop' },
+  { id: 'stop-history', title: 'Encerrar e consultar', instruction: 'Durante a sessão, use Encerrar atendimento agora. Depois, abra Histórico na navegação.', target: '#session-stop' },
   { id: 'finish', title: 'Tutorial concluído', instruction: 'Você já conhece a jornada. Revise qualquer passo usando o botão de ajuda.', target: '#tutorial-trigger' },
 ] as const

@@ -5,6 +5,7 @@ import { TUTORIAL_STEPS } from '../types/tutorial'
 export interface TutorialCoachmarkProps {
   active: boolean
   index: number
+  contextKey: string
   onNext: () => void
   onPrevious: () => void
   onGoTo: (index: number) => void
@@ -12,14 +13,26 @@ export interface TutorialCoachmarkProps {
   onFinish: () => void
 }
 
-export function TutorialCoachmark({ active, index, onNext, onPrevious, onGoTo, onSkip, onFinish }: TutorialCoachmarkProps) {
+export function TutorialCoachmark({ active, index, contextKey, onNext, onPrevious, onGoTo, onSkip, onFinish }: TutorialCoachmarkProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const step = TUTORIAL_STEPS[index]
-  useEffect(() => { if (active) heading.current?.focus() }, [active, index])
+  useEffect(() => { if (active) heading.current?.focus({ preventScroll: true }) }, [active, index])
+  useEffect(() => {
+    if (!active || !step) return
+    const target = document.querySelector<HTMLElement>(step.target)
+    if (!target || target.closest('[hidden]')) return
+    target.classList.add('domus-coachmark__ring')
+    return () => target.classList.remove('domus-coachmark__ring')
+  }, [active, step, contextKey])
   if (!active || !step) return null
   const last = index === TUTORIAL_STEPS.length - 1
   return (
-    <section className="domus-coachmark domus-motion-enter p-4" role="region" aria-label="Tutorial guiado" aria-live="polite">
+    <section className="domus-coachmark domus-motion-enter p-4" aria-label="Tutorial guiado" onKeyDown={event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault()
+        onSkip()
+      }
+    }}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-domus-accent">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
@@ -36,11 +49,11 @@ export function TutorialCoachmark({ active, index, onNext, onPrevious, onGoTo, o
             <button
               key={item.id}
               type="button"
-              className="domus-control size-2 rounded-full bg-domus-border aria-current:bg-domus-accent"
+              className="domus-control grid size-6 place-items-center rounded-full text-domus-muted aria-current:bg-domus-accent aria-current:text-domus-paper"
               aria-label={`Ir para o passo ${itemIndex + 1}: ${item.title}`}
               aria-current={itemIndex === index ? 'step' : undefined}
               onClick={() => onGoTo(itemIndex)}
-            />
+            >{itemIndex + 1}</button>
           ))}
         </div>
       </div>

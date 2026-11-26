@@ -7,10 +7,12 @@ function storage(): Storage | null {
 }
 
 export function lastTutorialStep(): number {
-  const raw = storage()?.getItem(TUTORIAL_STORAGE_KEY)
-  if (!raw) return -1
-  const index = TUTORIAL_STEPS.findIndex(step => step.id === (raw as TutorialStepId))
-  return index
+  try {
+    const raw = storage()?.getItem(TUTORIAL_STORAGE_KEY)
+    return TUTORIAL_STEPS.findIndex(step => step.id === raw)
+  } catch {
+    return -1
+  }
 }
 
 export function saveTutorialStep(id: TutorialStepId): void {
