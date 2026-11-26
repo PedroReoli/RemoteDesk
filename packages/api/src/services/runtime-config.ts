@@ -25,7 +25,7 @@ export function corsOrigin(value?: string): string | false {
   }
   const localHttp = origin.protocol === 'http:' &&
     ['tauri.localhost', 'localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
-  if ((origin.protocol !== 'https:' && !localHttp) || origin.username || origin.password ||
+  if ((origin.protocol !== 'https:' && !localHttp) || origin.hostname.includes('*') || origin.username || origin.password ||
       origin.pathname !== '/' || origin.search || origin.hash || origin.origin !== configured) {
     throw new Error('CORS_ORIGIN must be one exact HTTPS origin or an approved local app origin')
   }

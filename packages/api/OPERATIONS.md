@@ -12,7 +12,11 @@ monitoramento do ambiente.
 - `CORS_ORIGIN` aceita uma única origem HTTPS exata ou as origens HTTP locais
   aprovadas (`tauri.localhost`, `localhost` e loopback). Wildcard, credenciais,
   caminho, query e fragmento são rejeitados. A API não habilita credenciais de
-  navegador; autenticação usa headers Bearer ou API key explícitos.
+  navegador. Só o `Origin` configurado recebe autorização CORS. O preflight
+  permite `GET`, `HEAD`, `POST` e os headers `Authorization`, `Content-Type`,
+  `Idempotency-Key`, `X-API-Key` e `X-Request-ID`. No instalador Windows,
+  configure `http://tauri.localhost`. Para Vite, use `http://localhost:1420`
+  em uma instância de desenvolvimento separada.
 - Em produção, `JWT_SECRET` precisa ter pelo menos 32 caracteres.
 - O papel de conta vem do cadastro ativo após a verificação do JWT. Os testes de
   rotas autenticam contas de fixture pelo mesmo fluxo de verificação. O cabeçalho
