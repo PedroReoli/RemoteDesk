@@ -44,6 +44,9 @@ para receber novos pedidos; consentimento, lease e compartilhamento não são re
    ser enviado enquanto houver um pedido ativo.
 5. A pessoa atendida aprova. Só então aparece a ação para conectar, com confirmação
    de identidade nativa e verificação da chave incorporada ao código.
+6. Escolha **Abrir tela autorizada pelo host** depois que a pessoa atendida liberar
+   o monitor no Windows. O rótulo **Canal cifrado confirmado** indica a conexão
+   protegida. O compartilhamento depende da autorização do monitor.
 
 O tráfego principal passa por comandos nativos com operações HTTP enumeradas e
 destinos fixos relativos à origem configurada. TLS, hostname e redirects são

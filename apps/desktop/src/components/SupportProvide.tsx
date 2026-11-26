@@ -9,9 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 
-export function SupportProvide({ apiUrl, session, onSession, result, onResult, onConnect }: {
+export function SupportProvide({ apiUrl, session, onSession, result, onResult, onConnect, connectionBusy }: {
   apiUrl: string; session: OperatorSession | null; onSession: (value: OperatorSession) => void;
   result: SupportResult | null; onResult: (value: SupportResult) => void; onConnect: (id: string) => void;
+  connectionBusy: boolean;
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,15 +49,6 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
     setFresh(false); void poll(); const t = window.setInterval(() => void poll(), 3000)
     return () => { live = false; window.clearInterval(t) }
   }, [apiUrl, accessToken, requestId])
-  const autoConnectRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
-    if (result && result.request.status === 'APPROVED' && Date.parse(result.request.expiresAt) > clock) {
-      if (!autoConnectRef.current.has(result.request.id)) {
-        autoConnectRef.current.add(result.request.id)
-        onConnect(result.request.id)
-      }
-    }
-  }, [result, clock, onConnect])
   async function login(event: FormEvent) {
     event.preventDefault(); if (busy) return
     const secret = password.current?.value || ''; if (password.current) password.current.value = ''
@@ -129,22 +121,22 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
       </CardContent></Card>
       {result && status && <Card className="border-domus-accent/40"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Atendimento de {result.hostname}</CardTitle><Badge variant={status === 'APPROVED' ? 'success' : status === 'PENDING' ? 'warning' : 'neutral'}>{statusLabels[status]}</Badge></div><CardDescription>{scopeLabel(result.request.scope)}</CardDescription></CardHeader><CardContent className="space-y-4">
         {status === 'PENDING' && (
-          <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+          <div role="status" className="domus-motion-enter flex items-center gap-3 rounded-lg border border-domus-warning/40 bg-domus-warning-soft p-3 text-domus-ink">
             <span className="relative flex size-2.5">
-              <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-domus-warning" />
             </span>
             <span><strong>Aguardando aprovação da pessoa atendida.</strong> Ela precisa revisar o pedido no Windows.</span>
           </div>
         )}
         {status === 'APPROVED' && (
-          <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">
-            <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
+          <div role="status" className="domus-motion-enter flex items-center gap-3 rounded-lg border border-domus-success/40 bg-domus-success-soft p-3 text-domus-ink">
+            <ShieldCheck className="size-4 shrink-0 text-domus-success" aria-hidden="true" />
             <span><strong>Pedido aprovado.</strong> Ao conectar, o aplicativo confere o canal. A pessoa atendida ainda precisa autorizar o monitor no Windows.</span>
           </div>
         )}
-        {active && <p className="text-xs text-domus-muted">Tempo restante para aprovação: <strong>{Math.max(0, Math.ceil((Date.parse(result.request.expiresAt) - clock) / 1000))}s</strong></p>}
+        {active && <p className="text-xs text-domus-muted">{status === 'PENDING' ? 'Tempo para responder ao pedido' : 'Validade do pedido'}: <strong>{Math.max(0, Math.ceil((Date.parse(result.request.expiresAt) - clock) / 1000))}s</strong></p>}
         {!active && <p className="text-xs text-domus-muted">O pedido foi encerrado. Para tentar novamente, peça um novo código ou utilize uma autorização recorrente.</p>}
-        <div className="flex flex-wrap gap-2.5">{status === 'APPROVED' && <Button disabled={busy || !fresh} onClick={() => onConnect(result.request.id)} className="bg-domus-accent font-semibold text-domus-ink hover:bg-domus-accent/90">Conectar atendimento aprovado</Button>}{active && <Button variant="danger" size="sm" disabled={busy} onClick={() => {
+        <div className="flex flex-wrap gap-2.5">{status === 'APPROVED' && <Button disabled={!native || busy || connectionBusy || !fresh} onClick={() => onConnect(result.request.id)}>Conectar atendimento aprovado</Button>}{active && <Button variant="danger" size="sm" disabled={busy} onClick={() => {
         setBusy(true); setError('')
         void operatorCall<SupportRequest>(apiUrl, session.accessToken, 'revoke', { id: result.request.id }).then(request => { if (identity.current.apiUrl === apiUrl && identity.current.token === session.accessToken) onResult({ ...result, request }) }).catch(error => setError(errorMessage(error))).finally(() => setBusy(false))
       }}>Cancelar pedido</Button>}</div><details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Identificador do chamado</summary><code className="break-all text-[11px]">{result.request.id}</code></details></CardContent></Card>}

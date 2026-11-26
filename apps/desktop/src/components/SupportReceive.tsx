@@ -13,9 +13,10 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onSnapshot, onConnect }: {
+export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onSnapshot, onConnect, connectionBusy }: {
   apiUrl: string; prepared: boolean; setPrepared: (ready: boolean) => void; entries: HostEntry[];
   onEntries: (entries: HostEntry[]) => void; onSnapshot: (snapshot: HostSnapshot) => void; onConnect: (id: string) => void;
+  connectionBusy: boolean;
 }) {
   const [mode, setMode] = useState<'ONCE' | 'RECURRING'>('ONCE')
   const [scope, setScope] = useState<'VIEW' | 'CONTROL'>('VIEW')
@@ -56,17 +57,6 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     void poll(); const timer = window.setInterval(() => void poll(), 5000)
     return () => { live = false; window.clearInterval(timer) }
   }, [apiUrl, prepared, native])
-  const autoConnectRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
-    for (const entry of entries) {
-      if (entry.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(entry.request.expiresAt) > clock) {
-        if (!autoConnectRef.current.has(entry.request.id)) {
-          autoConnectRef.current.add(entry.request.id)
-          onConnect(entry.request.id)
-        }
-      }
-    }
-  }, [entries, clock, onConnect])
   const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
   const progressPercent = Math.min(100, Math.max(0, (seconds / 600) * 100))
   async function create() {
@@ -137,19 +127,23 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
             </Button>
             <Button variant="danger" size="sm" disabled={busy} onClick={() => void revoke(code.id)}>Cancelar código</Button>
           </div>
-          <div className="flex items-center gap-2.5 rounded-lg border border-domus-border bg-domus-surface/60 p-2.5 text-xs text-domus-muted">
+          <div className="domus-motion-enter flex items-center gap-2.5 rounded-lg border border-domus-border bg-domus-surface/60 p-2.5 text-xs text-domus-muted">
             <span className="relative flex size-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-domus-accent opacity-75" />
               <span className="relative inline-flex size-2 rounded-full bg-domus-accent" />
             </span>
-            <span><strong>Aguardando seu técnico solicitar acesso.</strong> Mantenha esta tela aberta; uma janela oficial do Windows surgirá para confirmação do monitor.</span>
+            <span><strong>Aguardando o pedido de suporte.</strong> Quando ele chegar, revise a identidade do prestador e decida no Windows.</span>
           </div>
         </div>}
         {code && seconds === 0 && <Alert>Código expirado. Gere outro para receber suporte.</Alert>}
         {notice && <p role="status" className="text-xs text-domus-accent font-medium">{notice}</p>}{error && <Alert role="alert" variant="danger">{error}</Alert>}
       </CardContent></Card>
     {prepared && <>
-      {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => <Alert key={e.request.id} variant="success" className="flex flex-wrap items-center justify-between gap-3"><span>Pedido aprovado. Conecte e confirme a identidade do prestador; depois autorize o monitor.</span><Button size="sm" disabled={busy} onClick={() => onConnect(e.request.id)}>Conectar atendimento aprovado</Button></Alert>)}
+      {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => (
+        <Alert key={e.request.id} variant="success" className="domus-motion-enter flex flex-wrap items-center justify-between gap-3">
+          <span>Pedido aprovado. Conecte para conferir a identidade do prestador. O monitor será autorizado em uma etapa separada no Windows.</span>
+          <Button size="sm" disabled={!native || busy || connectionBusy} onClick={() => onConnect(e.request.id)}>Conectar atendimento aprovado</Button>
+        </Alert>
+      ))}
       <HostConsent entries={entries} onUpdate={onEntries} />
       {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5"><div><p className="text-sm font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-xs text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><Button variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onClick={() => void revoke(c.id)}>Revogar autorização</Button></li>)}</ul></CardContent></Card>}
     </>}

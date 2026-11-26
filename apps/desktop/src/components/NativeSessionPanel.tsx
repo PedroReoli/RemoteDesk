@@ -27,7 +27,6 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   current.current = { view, control, generation, requestId: status.requestId }
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
-  const autoOpened = useRef<string | null>(null)
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -74,13 +73,6 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
       setBusy(false)
     }
   }, [fail, onUpdate])
-  useEffect(() => {
-    if (status.role !== 'operator' || !status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || status.viewOpen || busy || ended || generation === undefined) return
-    const key = `${status.requestId}:${generation}:${status.remoteDisplay}`
-    if (autoOpened.current === key) return
-    autoOpened.current = key
-    void run(() => openSessionView(status.requestId, generation))
-  }, [status.role, status.live, status.cipherReady, status.remoteDisplay, status.viewOpen, busy, ended, generation, status.requestId, run])
   useEffect(() => {
     if (status.role !== 'agent' || !status.live || !status.cipherReady || status.nativeActive) return
     let active = true
@@ -170,7 +162,7 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
     </> : <>
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-domus-border bg-domus-surface/90 px-3 py-2 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="sm" disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
+          <Button size="sm" disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view || ended} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
           <Label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
             <Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />
             <span className={control ? 'text-domus-accent font-semibold' : 'text-domus-ink'}>

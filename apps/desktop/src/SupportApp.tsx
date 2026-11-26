@@ -50,6 +50,7 @@ export default function SupportApp() {
   const [prepared, setPrepared] = useState(false)
   const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
   const [workspace, setWorkspace] = useState<RelayStatus | null>(null)
+  const [observedCipher, setObservedCipher] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -72,6 +73,7 @@ export default function SupportApp() {
   }
   const current = useRef({ provider, apiUrl, token: session?.accessToken }); current.current = { provider, apiUrl, token: session?.accessToken }
   const epoch = useRef(0)
+  const connectInFlight = useRef(false)
   const renderedEpoch = epoch.current
   useEffect(() => () => { epoch.current++ }, [])
   useEffect(() => {
@@ -115,7 +117,8 @@ export default function SupportApp() {
     return true
   }, [])
   async function connect(id: string, role: 'host' | 'operator') {
-    if (busy) return
+    if (busy || connectInFlight.current) return
+    connectInFlight.current = true
     setBusy(true)
     setError('')
     const attempt = epoch.current
@@ -130,6 +133,7 @@ export default function SupportApp() {
       const status = role === 'host' ? await connectSupportHost(apiUrl, id) : session ? await connectSupportOperator(apiUrl, id, session.accessToken) : null
       if (attempt !== epoch.current) { await closeRelayIfNative(); return }
       if (!status) throw new Error('Entre como prestador antes de conectar.')
+      setObservedCipher(null)
       setWorkspace(status)
       report('succeeded')
       notify({ kind: 'success', message: 'Conexão iniciada. Acompanhe o estado em Atendimento atual.', operationId, correlationId: operationId }, 'succeeded')
@@ -140,6 +144,7 @@ export default function SupportApp() {
         notify({ kind: 'error', message: 'A conexão de suporte não pôde ser iniciada.', operationId, correlationId: operationId }, 'failed')
       }
     } finally {
+      connectInFlight.current = false
       if (attempt !== epoch.current) {
         dismiss(loading.id)
         report('cancelled')
@@ -172,7 +177,7 @@ export default function SupportApp() {
     onNavigate={destination => navigate(destination as Page)}
     tutorial={shellTutorial}
     toasts={{ visible, grouped, dismiss: dismissToast }}
-    cipherReady={workspace?.state === 'ready' ? workspace.cipherReady ?? null : null}
+    cipherReady={workspace ? observedCipher : null}
     correlationId={correlationId.current}
     eventCount={events.length}
     session={session}
@@ -183,9 +188,9 @@ export default function SupportApp() {
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><Alert variant="danger" role="alert">{error}</Alert>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
-        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} />}
-        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} onSnapshot={setSnapshot} onConnect={id => void connect(id, 'host')} /></div>
-        {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} onConnect={id => void connect(id, 'operator')} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
+        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} />}
+        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} onSnapshot={setSnapshot} connectionBusy={busy} onConnect={id => void connect(id, 'host')} /></div>
+        {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} snapshot={snapshot} prepared={prepared} requestId={result?.request.id} /></div>}
         {page === 'settings' && <Card><CardHeader><CardTitle>Como você usa este aplicativo?</CardTitle><CardDescription>Quem recebe suporte não precisa entrar com conta. Ative o modo prestador somente para atender outras pessoas.</CardDescription></CardHeader><CardContent className="space-y-4"><Label className="flex items-center gap-3"><Checkbox checked={provider} disabled={busy} onChange={e => void toggleProvider(e.target.checked)} />Modo prestador de suporte</Label><p className="text-xs text-domus-muted">Ativar mostra as ferramentas de atendimento; as permissões continuam sendo conferidas pela API. Desativar remove o acesso do prestador e solicita o encerramento do canal local.</p><div className="flex items-center justify-between rounded-lg border border-domus-border bg-domus-paper/40 p-3"><div><p className="text-xs font-semibold text-domus-ink">Atualizações do sistema</p><p className="text-[11px] text-domus-muted">Instalada: v{APP_VERSION}</p></div><Button type="button" variant="outline" size="sm" onClick={() => setUpdateTrigger(t => t + 1)}>Verificar agora</Button></div><details><summary className="cursor-pointer rounded text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Configuração avançada da API</summary><form className="mt-3 flex flex-col gap-3" onSubmit={e => {
           e.preventDefault(); if (busy) return; setBusy(true); setError('')
