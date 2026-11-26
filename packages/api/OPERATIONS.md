@@ -43,9 +43,18 @@ chave ou conteúdo transmitido.
 Correlacione requisições HTTP pelo `x-request-id`. IDs fornecidos pelo cliente só
 são preservados quando têm de 8 a 128 caracteres ASCII seguros; os demais recebem
 UUID novo. Header, corpo de erro e log usam o mesmo valor. Respostas 5xx não devolvem
-mensagens internas ao cliente. Monitore externamente indisponibilidade de `/readyz`,
+mensagens internas ao cliente. Use identificadores aleatórios, sem dados de usuário.
+O log HTTP registra rota estática, método, status e duração. URL bruta, query,
+parâmetros da rota, corpo, headers de autenticação e endereço do cliente ficam de
+fora. Falhas de inicialização registram a etapa e, quando identificada, a variável
+de configuração. Monitore externamente indisponibilidade de `/readyz`,
 reinícios e repetição anormal de rejeições/fechamentos. Não invente limiares sem medir
 o piloto.
+
+Mantenha `DATABASE_URL`, `POSTGRES_PASSWORD`, `JWT_SECRET` e `MCP_API_KEYS`
+(`API_KEYS` é o alias legado) fora de logs e relatórios. Os caminhos de TLS
+`SIGNALING_TLS_CERT_PATH` e `SIGNALING_TLS_KEY_PATH` referenciam os arquivos
+montados no runtime. Em diagnósticos, cite somente o nome da variável.
 
 `SIGTERM` e `SIGINT` iniciam fechamento idempotente com prazo de dez segundos: novas
 requisições param, o relay encerra as salas e aguarda suas auditorias, e só então o
