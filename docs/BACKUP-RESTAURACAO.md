@@ -49,3 +49,15 @@ de apontar clientes de volta. Qualquer promoção, reversão de conexão ou desc
 de dados em ambiente real exige decisão explícita e revisão da compatibilidade
 com a versão da API. Execute as verificações de prontidão após a troca e
 verifique os registros de referência.
+
+## Ensaio de upgrade antes da liberação
+
+Em um cluster local descartável, forneça `REMOTEDESK_UPGRADE_DATABASE_URL` com
+porta explícita e destino novo `remotedesk_upgrade_validation` em `127.0.0.1`.
+Execute `node packages/database/scripts/verify-upgrade.mjs` com `createdb` e
+`psql` no PATH e a CLI Prisma do workspace instalada. O script cria o banco,
+aplica as migrations anteriores aos códigos de suporte e insere registros de
+teste. Em seguida aplica o restante, compara dados e checksums, verifica o
+schema e confirma que reaplicar as migrations não altera o resultado. Preserve
+o banco descartável para inspeção e confirme o destino antes de qualquer
+operação posterior.
