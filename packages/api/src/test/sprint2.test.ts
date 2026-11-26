@@ -1,19 +1,24 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildServer } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
-const OP = { 'x-test-role': 'OPERATOR' }
-const VIEWER = { 'x-test-role': 'CLIENT_VIEWER' }
+import { accountHeaders } from './authFixture.js'
 
 describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
   let app: FastifyInstance
+  let OP: Awaited<ReturnType<typeof accountHeaders>>
+  let VIEWER: Awaited<ReturnType<typeof accountHeaders>>
   beforeEach(async () => {
-    app = buildServer({ prisma: createMockPrisma(), logger: false })
+    const prisma = createMockPrisma()
+    app = buildServer({ prisma, logger: false })
     await app.ready()
+    OP = await accountHeaders(app, prisma, 'OPERATOR')
+    VIEWER = await accountHeaders(app, prisma, 'CLIENT_VIEWER')
   })
+  afterEach(async () => { await app.close() })
 
-  it('401 sem credencial; 403 viewer em escrita e leitura sem identidade de conta', async () => {
+  it('401 sem credencial; viewer pode ler o seu catálogo, mas não escrever', async () => {
     const noAuth = await app.inject({ method: 'GET', url: '/api/v1/devices' })
     expect(noAuth.statusCode).toBe(401)
     const forbidden = await app.inject({
@@ -22,7 +27,8 @@ describe('Sprint 2 gaps — RBAC, idempotency, docs, MCP, security', () => {
     })
     expect(forbidden.statusCode).toBe(403)
     const ok = await app.inject({ method: 'GET', url: '/api/v1/devices', headers: VIEWER })
-    expect(ok.statusCode).toBe(403)
+    expect(ok.statusCode).toBe(200)
+    expect(ok.json()).toEqual([])
   })
 
   it('idempotencia protegida é bloqueada até o replay ser autorizado', async () => {

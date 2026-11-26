@@ -25,7 +25,6 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
 
   it('[T1.1] GET /health returns 200 OK with service identifier and timestamp', async () => {
     const response = await app.inject({
-      headers: { 'x-test-role': 'OPERATOR' },
       method: 'GET',
       url: '/healthz',
     })

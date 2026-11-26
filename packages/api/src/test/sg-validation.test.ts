@@ -1,10 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildServer } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
-const OP = { 'x-test-role': 'OPERATOR' }
-const VIEWER = { 'x-test-role': 'CLIENT_VIEWER' }
+import { accountHeaders } from './authFixture.js'
 
 /**
  * Suíte permanente de validação de segurança/contrato.
@@ -14,10 +13,16 @@ const VIEWER = { 'x-test-role': 'CLIENT_VIEWER' }
  */
 describe('API validation-before-auth and security contract (permanent)', () => {
   let app: FastifyInstance
+  let OP: Awaited<ReturnType<typeof accountHeaders>>
+  let VIEWER: Awaited<ReturnType<typeof accountHeaders>>
   beforeEach(async () => {
-    app = buildServer({ prisma: createMockPrisma(), logger: false })
+    const prisma = createMockPrisma()
+    app = buildServer({ prisma, logger: false })
     await app.ready()
+    OP = await accountHeaders(app, prisma, 'OPERATOR')
+    VIEWER = await accountHeaders(app, prisma, 'CLIENT_VIEWER')
   })
+  afterEach(async () => { await app.close() })
 
   it('validação antes de auth: payload inválido sem credencial não deve ser mascarado como 401', async () => {
     const badDevice = await app.inject({ method: 'POST', url: '/api/v1/devices', payload: {} })
@@ -48,7 +53,7 @@ describe('API validation-before-auth and security contract (permanent)', () => {
 
   it('RBAC matriz coerente devices/sessions/mcp', async () => {
     const body = { id: '999000111', clientCompanyId: 'c1', hostname: 'H', osName: 'W', osVersion: '1', publicKeyEd25519: 'k' }
-    expect((await app.inject({ method: 'GET', url: '/api/v1/devices', headers: VIEWER })).statusCode).toBe(403)
+    expect((await app.inject({ method: 'GET', url: '/api/v1/devices', headers: VIEWER })).statusCode).toBe(200)
     expect((await app.inject({ method: 'POST', url: '/api/v1/devices', headers: VIEWER, payload: body })).statusCode).toBe(403)
     expect((await app.inject({ method: 'POST', url: '/api/v1/devices', headers: OP, payload: body })).statusCode).toBe(403)
     expect((await app.inject({ method: 'GET', url: '/api/v1/mcp/state?deviceId=d1', headers: VIEWER })).statusCode).toBe(503)
