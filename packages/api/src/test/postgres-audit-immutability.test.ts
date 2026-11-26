@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { PrismaClient } from '@remotedesk/database'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
 
-it.skipIf(!safe)('PostgreSQL keeps the active audit trail append-only', async () => {
+const url = getConfiguredPostgresTestUrl()
+
+it.skipIf(!url)('PostgreSQL keeps the active audit trail append-only', async () => {
   const prisma = new PrismaClient({ datasources: { db: { url } } })
   const id = randomUUID()
 

@@ -10,9 +10,10 @@ import { buildServer } from '../server.js'
 import { createSignalingRelay } from '../services/signaling-relay.js'
 import { mutualProofTranscript } from '../services/experimental-mutual-proof.js'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
-it.skipIf(!safe)('relay handshake uses PostgreSQL transaction, rejects replay and closes on revocation and audit failure', async () => {
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
+
+const url = getConfiguredPostgresTestUrl()
+it.skipIf(!url)('relay handshake uses PostgreSQL transaction, rejects replay and closes on revocation and audit failure', async () => {
   const prisma = new PrismaClient({ datasources: { db: { url } } }); let failAudit = false
   const db = new Proxy(prisma, { get(target, prop) {
     if (prop === '$transaction') return (fn: any) => target.$transaction(async tx => fn(new Proxy(tx, { get(t, key) {

@@ -3,9 +3,10 @@ import { PrismaClient } from '@remotedesk/database'
 import { expect, it } from 'vitest'
 import { consumeTransportNonce, issueTransportNonce } from '../services/transport-nonce.js'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
-it.skipIf(!safe)('atomically consumes a request-bound nonce, including rollback and concurrent attempts', async () => {
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
+
+const url = getConfiguredPostgresTestUrl()
+it.skipIf(!url)('atomically consumes a request-bound nonce, including rollback and concurrent attempts', async () => {
   const db = new PrismaClient({ datasources: { db: { url } } }); const requestId = randomUUID()
   try {
     const nonce = await db.$transaction(tx => issueTransportNonce(tx, requestId, new Date(Date.now() + 60_000)))

@@ -3,9 +3,10 @@ import { expect, it } from 'vitest'
 import { PrismaClient } from '@remotedesk/database'
 import { buildServer } from '../server.js'
 
-const url = process.env.REMOTEDESK_TEST_DATABASE_URL
-const safe = url && new URL(url).hostname === '127.0.0.1' && new URL(url).pathname === '/remotedesk_validation'
-it.skipIf(!safe)('PostgreSQL session request concurrency and audit rollback', async () => {
+import { getConfiguredPostgresTestUrl } from './postgres-test-url.js'
+
+const url = getConfiguredPostgresTestUrl()
+it.skipIf(!url)('PostgreSQL session request concurrency and audit rollback', async () => {
   const prisma = new PrismaClient({ datasources: { db: { url } } })
   let failAction = ''
   const db = new Proxy(prisma, { get(target, property) {
