@@ -1,6 +1,9 @@
 # Atualização segura do aplicativo Windows
 
-O projeto gera hoje um instalador NSIS manual. Não há atualização automática ativa.
+O projeto gera um instalador NSIS manual. O aplicativo consulta metadados de
+atualização e só oferece o link `/download` do servidor configurado para uma versão
+mais recente acompanhada de SHA-256 válido. A interface exibe o checksum para
+conferência. O aplicativo não baixa nem executa instaladores por IPC.
 Habilitar o updater exige endpoint HTTPS, chave pública de atualização, artefatos
 assinados, política de release e teste de recuperação; esses valores não devem ser
 inventados nem adicionados ao repositório.

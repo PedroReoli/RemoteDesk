@@ -1,215 +1,162 @@
-//! In-app update manager: fetches official installer info, downloads installer, verifies SHA-256, and spawns installer.
+//! Read-only update metadata. Installers are verified and launched by the operator.
 use reqwest::Url;
-use sha2::{Digest, Sha256};
 use std::time::Duration;
-use tauri::AppHandle;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallerMetadata {
+    version: String,
+    available: bool,
+    filename: Option<String>,
+    size: Option<u64>,
+    sha256: Option<String>,
+    download_url: Option<String>,
+}
+
+#[derive(serde::Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheckResult {
-    pub current_version: String,
-    pub latest_version: String,
-    pub update_available: bool,
-    pub filename: Option<String>,
-    pub size: Option<u64>,
-    pub sha256: Option<String>,
-    pub download_url: String,
+    latest_version: String,
+    update_available: bool,
+    filename: Option<String>,
+    size: Option<u64>,
+    sha256: Option<String>,
+    download_url: String,
 }
 
-pub(crate) fn validate_download_url(url_str: &str) -> Result<Url, String> {
-    if url_str.len() > 4096 {
-        return Err("URL de download excede o tamanho máximo permitido.".into());
-    }
-    let url = Url::parse(url_str).map_err(|_| "URL de download inválida.")?;
-    let is_localhost = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    if url.scheme() != "https"
-        && !(cfg!(debug_assertions) && url.scheme() == "http" && is_localhost)
-    {
-        return Err("O download de atualizações exige conexão segura HTTPS.".into());
-    }
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err("URL de download não pode conter credenciais embutidas.".into());
-    }
-    Ok(url)
-}
-
-pub(crate) fn is_newer_version(current: &str, latest: &str) -> bool {
-    if current == latest || latest.is_empty() {
-        return false;
-    }
-    let parse = |v: &str| -> Vec<u32> {
-        v.trim_start_matches('v')
-            .split('.')
-            .filter_map(|s| s.parse::<u32>().ok())
-            .collect()
-    };
-    let c = parse(current);
-    let l = parse(latest);
-    if c.len() >= 3 && l.len() >= 3 {
-        for (c_num, l_num) in c.iter().zip(l.iter()) {
-            if l_num > c_num {
-                return true;
-            }
-            if l_num < c_num {
-                return false;
-            }
+fn version_parts(version: &str) -> Option<[u32; 3]> {
+    let mut parts = version.strip_prefix('v').unwrap_or(version).split('.');
+    let mut parse = || {
+        let part = parts.next()?;
+        if part.is_empty()
+            || (part.len() > 1 && part.starts_with('0'))
+            || !part.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
         }
-        return false;
+        part.parse::<u32>().ok()
+    };
+    let parsed = [parse()?, parse()?, parse()?];
+    parts.next().is_none().then_some(parsed)
+}
+
+fn checked_metadata(
+    base: &str,
+    current_version: &str,
+    info: InstallerMetadata,
+) -> Result<UpdateCheckResult, String> {
+    let canonical = format!("{base}/download");
+    let reference = info.download_url.as_deref().unwrap_or("/download");
+    let advertised = Url::parse(&canonical)
+        .and_then(|url| url.join(reference))
+        .map_err(|_| "Endereço do instalador inválido.")?;
+    if advertised.as_str() != canonical {
+        return Err("O instalador precisa usar /download no servidor configurado.".into());
     }
-    current != latest
+    let current = version_parts(current_version).ok_or("Versão instalada inválida.")?;
+    let latest = version_parts(&info.version).ok_or("Versão do instalador inválida.")?;
+    let update_available = info.available && latest > current;
+    let sha256 = info
+        .sha256
+        .filter(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    if update_available && sha256.is_none() {
+        return Err("O servidor não publicou um SHA-256 válido para a atualização.".into());
+    }
+    Ok(UpdateCheckResult {
+        latest_version: info.version,
+        update_available,
+        filename: info.filename,
+        size: info.size.filter(|size| *size > 0),
+        sha256,
+        download_url: canonical,
+    })
 }
 
 #[tauri::command]
 pub async fn check_for_app_update(api_url: String) -> Result<UpdateCheckResult, String> {
     let base = crate::agent_pairing::origin(&api_url)?;
-    let client = crate::agent_pairing::client()?;
-    let url = format!("{base}/download/info");
-
-    let res = client
-        .get(&url)
+    let res = crate::agent_pairing::client()?
+        .get(format!("{base}/download/info"))
         .timeout(Duration::from_secs(10))
         .send()
         .await
-        .map_err(|e| format!("Falha ao consultar servidor de atualização: {e}"))?;
-
+        .map_err(|_| "Não foi possível consultar o servidor de atualizações.")?;
     if !res.status().is_success() {
-        return Err(format!("Servidor retornou status HTTP {}", res.status()));
+        return Err(format!(
+            "Servidor retornou status HTTP {}",
+            res.status().as_u16()
+        ));
     }
-
-    let val: serde_json::Value = res
-        .json()
+    let info = crate::agent_pairing::response_limited(res, 16_384)
         .await
-        .map_err(|e| format!("Resposta de atualização inválida: {e}"))?;
-
-    let latest_version = val["version"].as_str().unwrap_or("").to_string();
-    let available = val["available"].as_bool().unwrap_or(false);
-    let filename = val["filename"].as_str().map(|s| s.to_string());
-    let size = val["size"].as_u64();
-    let sha256 = val["sha256"].as_str().map(|s| s.to_string());
-    let mut download_url = val["downloadUrl"]
-        .as_str()
-        .unwrap_or("/download")
-        .to_string();
-
-    if download_url.starts_with('/') {
-        download_url = format!("{base}{download_url}");
-    }
-
-    let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let update_available = available && is_newer_version(&current_version, &latest_version);
-
-    Ok(UpdateCheckResult {
-        current_version,
-        latest_version,
-        update_available,
-        filename,
-        size,
-        sha256,
-        download_url,
-    })
-}
-
-#[tauri::command]
-pub async fn install_app_update(
-    app: AppHandle,
-    download_url: String,
-    expected_sha256: Option<String>,
-) -> Result<(), String> {
-    let valid_url = validate_download_url(&download_url)?;
-    let client = crate::agent_pairing::client()?;
-
-    let mut res = client
-        .get(valid_url)
-        .timeout(Duration::from_secs(180))
-        .send()
-        .await
-        .map_err(|e| format!("Erro ao iniciar download da atualização: {e}"))?;
-
-    if !res.status().is_success() {
-        return Err(format!("Download falhou com status HTTP {}", res.status()));
-    }
-
-    let temp_dir = std::env::temp_dir();
-    let file_name = format!("Domus-RemoteDesk-Update-{}.exe", std::process::id());
-    let target_path = temp_dir.join(&file_name);
-
-    let mut file = tokio::fs::File::create(&target_path)
-        .await
-        .map_err(|e| format!("Não foi possível criar arquivo temporário: {e}"))?;
-
-    let mut hasher = Sha256::new();
-    let mut total_bytes = 0usize;
-    const MAX_INSTALLER_BYTES: usize = 200 * 1024 * 1024; // 200 MB
-
-    use tokio::io::AsyncWriteExt;
-    while let Some(chunk) = res
-        .chunk()
-        .await
-        .map_err(|e| format!("Erro durante o download do pacote: {e}"))?
-    {
-        total_bytes += chunk.len();
-        if total_bytes > MAX_INSTALLER_BYTES {
-            let _ = tokio::fs::remove_file(&target_path).await;
-            return Err(
-                "O instalador baixado excedeu o tamanho máximo seguro permitido (200MB).".into(),
-            );
-        }
-        hasher.update(&chunk);
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| format!("Falha ao gravar executável temporário: {e}"))?;
-    }
-
-    file.flush()
-        .await
-        .map_err(|e| format!("Falha ao concluir gravação do executável: {e}"))?;
-    drop(file);
-
-    let computed_hash = format!("{:x}", hasher.finalize());
-    if let Some(expected) = expected_sha256 {
-        let clean_expected = expected.trim().to_lowercase();
-        if !clean_expected.is_empty() && clean_expected != computed_hash {
-            let _ = tokio::fs::remove_file(&target_path).await;
-            return Err(format!(
-                "Falha na validação de integridade do instalador (SHA-256 incorreto). Esperado: {}, Obtido: {}",
-                clean_expected, computed_hash
-            ));
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        std::process::Command::new(&target_path)
-            .spawn()
-            .map_err(|e| format!("Falha ao executar o instalador atualizado: {e}"))?;
-    }
-
-    // Gracefully exit current instance so NSIS installer can replace files
-    app.exit(0);
-
-    Ok(())
+        .map_err(|_| "Resposta de atualização inválida.")?;
+    checked_metadata(&base, env!("CARGO_PKG_VERSION"), info)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_is_newer_version() {
-        assert!(is_newer_version("0.1.1", "0.1.2"));
-        assert!(is_newer_version("0.1.1", "0.2.0"));
-        assert!(is_newer_version("0.1.1", "1.0.0"));
-        assert!(!is_newer_version("0.1.1", "0.1.1"));
-        assert!(!is_newer_version("0.1.2", "0.1.1"));
-        assert!(!is_newer_version("1.0.0", "0.9.9"));
-        assert!(!is_newer_version("0.1.1", ""));
+    const BASE: &str = "https://updates.example.invalid";
+
+    fn metadata() -> InstallerMetadata {
+        InstallerMetadata {
+            version: "0.1.2".into(),
+            available: true,
+            filename: None,
+            size: None,
+            sha256: Some("a".repeat(64)),
+            download_url: Some("/download".into()),
+        }
     }
 
     #[test]
-    fn test_validate_download_url() {
-        assert!(validate_download_url("https://desk.reolicodeapi.com/download").is_ok());
-        assert!(validate_download_url("http://insecure.com/download").is_err());
-        assert!(validate_download_url("https://user:pass@desk.reolicodeapi.com/download").is_err());
-        assert!(validate_download_url("not a url").is_err());
+    fn advertises_only_a_newer_release_with_a_valid_digest() {
+        let valid = checked_metadata(BASE, "0.1.1", metadata()).unwrap();
+        assert!(valid.update_available);
+        assert_eq!(valid.download_url, format!("{BASE}/download"));
+        assert!(
+            !checked_metadata(BASE, "0.1.3", metadata())
+                .unwrap()
+                .update_available
+        );
+        for sha256 in [None, Some("a".repeat(63)), Some("z".repeat(64))] {
+            assert!(checked_metadata(
+                BASE,
+                "0.1.1",
+                InstallerMetadata {
+                    sha256,
+                    ..metadata()
+                }
+            )
+            .is_err());
+        }
+        for version in ["available", "0.1", "0.1.02", "0.1.2-preview"] {
+            assert!(checked_metadata(
+                BASE,
+                "0.1.1",
+                InstallerMetadata {
+                    version: version.into(),
+                    ..metadata()
+                }
+            )
+            .is_err());
+        }
+    }
+
+    #[test]
+    fn binds_the_installer_link_to_the_configured_origin_and_endpoint() {
+        for url in [
+            "https://other.example.invalid/download",
+            "/download?extra=1",
+            "/download#extra",
+            "/download/latest",
+        ] {
+            let info = InstallerMetadata {
+                download_url: Some(url.into()),
+                ..metadata()
+            };
+            assert!(checked_metadata(BASE, "0.1.1", info).is_err());
+        }
     }
 }

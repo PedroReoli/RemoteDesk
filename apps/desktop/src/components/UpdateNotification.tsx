@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
-import { ArrowDownCircle, RefreshCw, X, ExternalLink, ShieldCheck } from 'lucide-react'
+import { ArrowDownCircle, X, ExternalLink } from 'lucide-react'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Alert } from './ui/alert'
-import { checkAppUpdate, installAppUpdate, type UpdateCheckResult } from '../services/updateService'
+import { checkAppUpdate, type UpdateCheckResult } from '../services/updateService'
 
 interface UpdateNotificationProps {
   apiUrl: string
@@ -24,8 +24,6 @@ export function UpdateNotification({
   const [result, setResult] = useState<{ key: string; info: UpdateCheckResult | null } | null>(null)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const updateInfo = result?.key === checkKey ? result.info : undefined
-  const [installing, setInstalling] = useState(false)
-  const [installError, setInstallError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -61,17 +59,6 @@ export function UpdateNotification({
     )
   }
 
-  const handleInstall = async () => {
-    setInstalling(true)
-    setInstallError('')
-    try {
-      await installAppUpdate(updateInfo.downloadUrl, updateInfo.sha256)
-    } catch (err) {
-      setInstalling(false)
-      setInstallError(err instanceof Error ? err.message : 'Falha ao baixar atualização automática.')
-    }
-  }
-
   const sizeMb = updateInfo.size ? (updateInfo.size / (1024 * 1024)).toFixed(1) : null
 
   return (
@@ -92,43 +79,17 @@ export function UpdateNotification({
               {sizeMb && <span className="text-xs text-domus-muted">({sizeMb} MB)</span>}
             </div>
             <p className="mt-0.5 text-xs text-domus-muted">
-              Você está na versão <strong>v{currentVersion}</strong>. Para manter a compatibilidade e conexões remotas seguras, atualize seu Domus RemoteDesk.
+              Você está na versão <strong>v{currentVersion}</strong>. Antes de executar o instalador, confira o publicador e o SHA-256.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={installing}
-            onClick={() => void handleInstall()}
-            className="gap-2"
-          >
-            {installing ? (
-              <>
-                <RefreshCw className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-                <span>Baixando instalador…</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                <span>Atualizar Agora</span>
-              </>
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={installing}
-            onClick={() => window.open(updateInfo.downloadUrl, '_blank')}
-            title="Baixar instalador pelo navegador padrão"
-            className="gap-1.5"
-          >
-            <ExternalLink className="size-3" aria-hidden="true" />
-            <span>Baixar pelo site</span>
+          <Button asChild size="sm">
+            <a href={updateInfo.downloadUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="size-3" aria-hidden="true" />
+              Baixar instalador
+            </a>
           </Button>
 
           <button
@@ -143,10 +104,11 @@ export function UpdateNotification({
         </div>
       </div>
 
-      {installError && (
-        <p className="mt-2 text-xs text-domus-danger font-medium">
-          {installError} Tente baixar diretamente pelo site acima.
-        </p>
+      {updateInfo.sha256 && (
+        <details className="mt-3 text-xs">
+          <summary className="w-fit cursor-pointer rounded text-domus-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Conferir SHA-256</summary>
+          <code className="mt-2 block break-all">{updateInfo.sha256}</code>
+        </details>
       )}
     </div>
   )

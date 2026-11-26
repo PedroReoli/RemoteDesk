@@ -135,7 +135,6 @@ pub fn run() {
                 native_commands::send_session_input,
                 native_commands::release_session_input,
                 auto_updater::check_for_app_update,
-                auto_updater::install_app_update,
             ];
             handler(invoke)
         })

@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { UpdateNotification } from '../components/UpdateNotification'
 import { checkAppUpdate, type UpdateCheckResult } from '../services/updateService'
 
-vi.mock('../services/updateService', () => ({ checkAppUpdate: vi.fn(), installAppUpdate: vi.fn() }))
+vi.mock('../services/updateService', () => ({ checkAppUpdate: vi.fn() }))
 
 function pendingCheck() {
   let resolve: (value: UpdateCheckResult) => void = () => {}
@@ -40,6 +40,12 @@ it('announces only the current manual check and distinguishes failure from no av
     await render(3)
     await act(async () => latest.resolve(current))
     expect(element.querySelector('[role="status"]')?.textContent).toContain('não informou uma versão mais recente')
+    const digest = 'a'.repeat(64)
+    vi.mocked(checkAppUpdate).mockResolvedValueOnce({ ...current, latestVersion: '0.1.2', updateAvailable: true, sha256: digest })
+    await render(4)
+    expect(element.querySelector('a')?.getAttribute('href')).toBe(current.downloadUrl)
+    expect(element.querySelector('code')?.textContent).toBe(digest)
+    expect(element.querySelector('button')?.getAttribute('aria-label')).toBe('Lembrar mais tarde')
   } finally {
     await act(async () => root.unmount())
     vi.resetAllMocks()
