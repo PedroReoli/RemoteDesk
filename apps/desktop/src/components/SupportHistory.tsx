@@ -1,74 +1,83 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Activity, Clock, RefreshCw, ShieldCheck } from 'lucide-react'
-import { operatorCall, hostCall, eventLabel, errorMessage, type OperatorSession, type HostSnapshot, type SupportEvent } from '../services/support'
+import { useSupportQuery } from '../hooks/useSupportQuery'
+import { operatorCall, hostCall, eventLabel, type OperatorSession, type HostSnapshot, type SupportEvent } from '../services/support'
+import { EmptyState } from './feedback/EmptyState'
+import { LoadingState } from './feedback/LoadingState'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
-export function SupportHistory({ apiUrl, session, snapshot, prepared, requestId }: { apiUrl: string; session: OperatorSession | null; snapshot: HostSnapshot | null; prepared: boolean; requestId?: string }) {
-  const [operatorEvents, setOperatorEvents] = useState<SupportEvent[] | null>(null)
-  const [hostEvents, setHostEvents] = useState<SupportEvent[] | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const generation = useRef(0)
-  useEffect(() => {
-    generation.current++; setOperatorEvents(null); setHostEvents(null); setError('')
-    if (!prepared && !(session && requestId)) return
-    let live = true
-    const attempt = generation.current
-    void (async () => {
-      try {
-        if (session && requestId) {
-          const events = await operatorCall<SupportEvent[]>(apiUrl, session.accessToken, 'audit', { id: requestId })
-          if (live && attempt === generation.current) setOperatorEvents(events)
-        }
-        if (prepared) {
-          const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
-          if (live && attempt === generation.current) setHostEvents(data.events)
-        }
-      } catch (error) { if (live && attempt === generation.current) setError(errorMessage(error)) }
-    })()
-    return () => { live = false }
-  }, [apiUrl, session, requestId, prepared])
-  async function refresh() {
-    if (busy) return; setBusy(true); setError(''); const attempt = generation.current
-    try {
-      if (session && requestId) {
-        const events = await operatorCall<SupportEvent[]>(apiUrl, session.accessToken, 'audit', { id: requestId })
-        if (attempt === generation.current) setOperatorEvents(events)
-      }
-      if (prepared) {
-        const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
-        if (attempt === generation.current) setHostEvents(data.events)
-      }
-    } catch (error) { if (attempt === generation.current) setError(errorMessage(error)) } finally { setBusy(false) }
-  }
-  const events = operatorEvents ?? hostEvents ?? snapshot?.events ?? []
-  return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Histórico e auditoria de suporte</CardTitle><CardDescription>{operatorEvents ? 'Eventos do último pedido do prestador.' : 'Eventos deste computador.'} São registros de pedidos e operações, sem conteúdo de tela ou teclas.</CardDescription></div><Button variant="secondary" size="sm" disabled={busy || (!prepared && !(session && requestId))} onClick={() => void refresh()} className="gap-1.5"><RefreshCw className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />{busy ? 'Consultando…' : 'Atualizar histórico'}</Button></div></CardHeader><CardContent className="space-y-4">
-    {!events.length && (
-      <div className="rounded-xl border border-dashed border-domus-border p-6 text-center">
-        <Activity className="mx-auto size-8 text-domus-muted/60 mb-2" />
-        <p className="text-sm font-semibold text-domus-ink">Nenhum evento registrado recentemente</p>
-        <p className="text-xs text-domus-muted mt-1 max-w-md mx-auto">Gere um convite ou acompanhe um pedido para consultar o histórico estruturado de autorizações e conexões.</p>
-      </div>
-    )}
-    {events.length > 0 && (
-      <ol className="divide-y divide-domus-border/60">
-        {events.map(e => (
-          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="size-4 text-domus-accent shrink-0" />
-              <span className="font-medium text-domus-ink">{eventLabel(e.action)}</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-domus-muted">
-              <Clock className="size-3 text-domus-muted/70" />
-              <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
-            </div>
-          </li>
-        ))}
-      </ol>
-    )}
-    {error && <Alert role="alert" variant="danger">{error}</Alert>}
-    <p className="text-xs text-domus-muted">O registro de conexões audita os atos de autorização e protocolo sem jamais armazenar ou inspecionar pixels de tela.</p>
-  </CardContent></Card>
+type HistorySource = 'computer' | 'request'
+
+export function SupportHistory({ apiUrl, session, prepared, requestId }: {
+  apiUrl: string
+  session: OperatorSession | null
+  prepared: boolean
+  requestId?: string
+}) {
+  const token = session?.accessToken
+  const [selected, setSelected] = useState<HistorySource | null>(null)
+  const loadRequest = useMemo(() => token && requestId
+    ? () => operatorCall<SupportEvent[]>(apiUrl, token, 'audit', { id: requestId })
+    : null, [apiUrl, token, requestId])
+  const loadComputer = useCallback(async () => (await hostCall<HostSnapshot>(apiUrl, 'snapshot')).events, [apiUrl])
+  const hasRequest = loadRequest !== null
+  const request = useSupportQuery(loadRequest)
+  const computer = useSupportQuery(prepared ? loadComputer : null)
+  const hasBoth = prepared && hasRequest
+  const source = hasRequest && (!prepared || selected !== 'computer') ? 'request' : 'computer'
+  const { state, reload } = source === 'request' ? request : computer
+  const events = state.status === 'success' ? state.data : []
+
+  return (
+    <Card as="section" aria-labelledby="support-history-title">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle id="support-history-title">Histórico e auditoria de suporte</CardTitle>
+            <CardDescription>Consulte os registros de pedidos e autorizações, sem conteúdo de tela ou teclas.</CardDescription>
+          </div>
+          <Button type="button" variant="secondary" size="sm" disabled={state.status === 'idle' || state.status === 'loading'} onClick={reload}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Atualizar histórico
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {hasBoth ? (
+          <div role="group" aria-label="Fonte do histórico" className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={source === 'computer' ? 'secondary' : 'ghost'} aria-pressed={source === 'computer'} onClick={() => setSelected('computer')}>Este computador</Button>
+            <Button type="button" size="sm" variant={source === 'request' ? 'secondary' : 'ghost'} aria-pressed={source === 'request'} onClick={() => setSelected('request')}>Último pedido do prestador</Button>
+          </div>
+        ) : state.status !== 'idle' && (
+          <p className="text-xs font-medium text-domus-muted">{source === 'request' ? 'Último pedido do prestador' : 'Este computador'}</p>
+        )}
+        {state.status === 'idle' && <EmptyState icon={Activity} title="Nenhum histórico para consultar" description="Gere um código em Receber suporte ou acompanhe um pedido em Prestar suporte." />}
+        {state.status === 'loading' && <LoadingState>Consultando o histórico…</LoadingState>}
+        {state.status === 'error' && (
+          <Alert role="alert" variant="danger" className="domus-motion-enter">
+            Não foi possível consultar o histórico. {state.message} Selecione Atualizar histórico para tentar novamente.
+          </Alert>
+        )}
+        {state.status === 'success' && !events.length && <EmptyState icon={Activity} title="Nenhum evento registrado" description="Os eventos de autorização e conexão aparecerão aqui à medida que ocorrerem." />}
+        {events.length > 0 && (
+          <ol aria-label="Eventos de suporte" className="domus-motion-enter divide-y divide-domus-border">
+            {events.map(event => (
+              <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
+                <span className="flex min-w-0 items-center gap-2 font-medium text-domus-ink">
+                  <ShieldCheck className="size-4 shrink-0 text-domus-accent" aria-hidden="true" />
+                  {eventLabel(event.action)}
+                </span>
+                <span className="flex items-center gap-1.5 text-xs text-domus-muted">
+                  <Clock className="size-3" aria-hidden="true" />
+                  <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString()}</time>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
