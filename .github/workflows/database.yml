@@ -223,3 +223,9 @@ jobs:
           restored_manifest="$(psql -XAt -v ON_ERROR_STOP=1 -d remotedesk_restore_validation -c "$manifest_query")"
           test -n "$source_manifest"
           test "$source_manifest" = "$restored_manifest"
+      - name: Upgrade a populated pre-support-code database
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          REMOTEDESK_UPGRADE_DATABASE_URL="$(node -e 'const url = new URL(process.env.DATABASE_URL); url.pathname = "/remotedesk_upgrade_validation"; process.stdout.write(url.href)')"
+          export REMOTEDESK_UPGRADE_DATABASE_URL
+          node packages/database/scripts/verify-upgrade.mjs
