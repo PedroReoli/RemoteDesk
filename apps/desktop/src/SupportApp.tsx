@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { getApiUrl, configureApi } from './services/apiClient'
 import { hasNativeAgent } from './services/agentPairing'
 import { closeRelayIfNative, type RelayStatus } from './services/relay'
-import { connectSupportHost, connectSupportOperator, restoreSupportHost, errorMessage, type OperatorSession, type SupportResult, type HostSnapshot } from './services/support'
+import { connectSupportHost, connectSupportOperator, restoreSupportHost, errorMessage, type OperatorSession, type SupportResult } from './services/support'
 import { useHostConsentStatus } from './components/HostConsent'
 import { NativeSessionIndicator } from './components/NativeSessionIndicator'
 import { SupportReceive } from './components/SupportReceive'
@@ -44,7 +44,6 @@ export default function SupportApp() {
   const [session, setSession] = useState<OperatorSession | null>(null)
   const [result, setResult] = useState<SupportResult | null>(null)
   const [prepared, setPrepared] = useState(false)
-  const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
   const [workspace, setWorkspace] = useState<RelayStatus | null>(null)
   const [observedCipher, setObservedCipher] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
@@ -111,7 +110,6 @@ export default function SupportApp() {
       setBusy(true)
       await clearAccess()
       setPrepared(false)
-      setSnapshot(null)
       consent.setEntries([])
       setUpdateTrigger(0)
       configureApi(next, '', 'bearer')
@@ -211,9 +209,9 @@ export default function SupportApp() {
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><Alert variant="danger" role="alert">{error}</Alert>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
         {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} />}
-        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} onSnapshot={setSnapshot} connectionBusy={busy} onConnect={id => void connect(id, 'host')} /></div>
+        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
-        {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} snapshot={snapshot} prepared={prepared} requestId={result?.request.id} /></div>}
+        {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
         {page === 'settings' && (
           <SupportSettings
             key={apiUrl}

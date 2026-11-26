@@ -13,9 +13,9 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onSnapshot, onConnect, connectionBusy }: {
+export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onConnect, connectionBusy }: {
   apiUrl: string; prepared: boolean; setPrepared: (ready: boolean) => void; entries: HostEntry[];
-  onEntries: (entries: HostEntry[]) => void; onSnapshot: (snapshot: HostSnapshot) => void; onConnect: (id: string) => void;
+  onEntries: (entries: HostEntry[]) => void; onConnect: (id: string) => void;
   connectionBusy: boolean;
 }) {
   const [mode, setMode] = useState<'ONCE' | 'RECURRING'>('ONCE')
@@ -28,7 +28,6 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [clock, setClock] = useState(Date.now)
-  const callbacks = useRef({ onEntries, onSnapshot }); callbacks.current = { onEntries, onSnapshot }
   const generation = useRef(0)
   const native = hasNativeAgent()
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
@@ -44,7 +43,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
         const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
         const rows = await listHostRequests()
         if (live) {
-          setSnapshot(data); callbacks.current.onSnapshot(data); callbacks.current.onEntries(rows)
+          setSnapshot(data); onEntries(rows)
           setCode(previous => {
             const current = data.codes.find(c => c.id === previous?.id)
             return current?.consumedAt || current?.revokedAt ? null : previous
@@ -56,7 +55,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     }
     void poll(); const timer = window.setInterval(() => void poll(), 5000)
     return () => { live = false; window.clearInterval(timer) }
-  }, [apiUrl, prepared, native])
+  }, [apiUrl, prepared, native, onEntries])
   const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
   const progressPercent = Math.min(100, Math.max(0, (seconds / 600) * 100))
   async function create() {
@@ -75,7 +74,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     try {
       await hostCall(apiUrl, 'revoke', { id }); setNotice('Autorização revogada. Novos pedidos por esse vínculo foram bloqueados.')
       setCode(current => current?.id === id ? null : current)
-      const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot'); setSnapshot(data); onSnapshot(data)
+      const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot'); setSnapshot(data)
     } catch (error) { setError(errorMessage(error)); setNotice('Revogação remota não confirmada. Tente novamente; o fechamento local foi solicitado.') }
     finally { setBusy(false) }
   }
