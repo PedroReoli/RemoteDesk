@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import SupportApp from '../SupportApp'
@@ -9,8 +9,15 @@ import { configureApi } from '../services/apiClient'
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => vi.fn()) }))
 
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ version: '0.1.1', available: false }),
+  }))
+})
+
 afterEach(() => {
-  vi.useRealTimers(); vi.resetAllMocks(); localStorage.clear()
+  vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); localStorage.clear()
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
   configureApi('https://desk.reolicodeapi.com', '', 'bearer')
 })
@@ -73,7 +80,6 @@ it('opens context in a compact window and returns keyboard focus when dismissed'
     expect(document.activeElement).toBe(toggle)
   } finally {
     await view.cleanup()
-    vi.unstubAllGlobals()
   }
 })
 
@@ -93,6 +99,7 @@ it('generates a code through the native boundary without host email/password and
     await view.click('Gerar código de acesso')
     expect(invoke).toHaveBeenCalledWith('prepare_support_host', { apiUrl: 'https://desk.reolicodeapi.com' })
     expect(view.container.querySelector('#generated-support-code')).not.toBeNull()
+    expect(view.container.querySelector('#generated-support-code')?.closest('[role="status"]')).toBeNull()
     expect(localStorage.length).toBe(0)
     expect(view.container.querySelector('#provider-email')).toBeNull()
     await act(async () => {

@@ -30,6 +30,7 @@ export interface AppShellProps {
 
 export function AppShell({ version, page, provider, navigate, layout, onToggleContext, onNavigate, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
@@ -45,7 +46,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
     onToggleContext()
   }
   return (
-    <div className="domus-shell min-h-screen">
+    <div ref={shell} className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
         <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} onNavigate={onNavigate} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
@@ -65,10 +66,12 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
             <TutorialCoachmark
               active={tutorial.state.active}
               index={tutorial.state.index}
-              contextKey={page + ':' + layout.contextOpen}
+              scope={shell}
               onNext={tutorial.next}
               onPrevious={tutorial.previous}
               onGoTo={tutorial.goTo}
+              onRestart={tutorial.restart}
+              onTargetUnavailable={tutorial.targetUnavailable}
               onSkip={tutorial.skip}
               onFinish={tutorial.finish}
             />

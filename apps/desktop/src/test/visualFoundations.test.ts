@@ -45,7 +45,7 @@ describe('visual foundations', () => {
     expect(TUTORIAL_STEPS[0].target).toBe('#primary-navigation')
     expect(TUTORIAL_STEPS[6].target).toBe('#tutorial-trigger')
     expect(TUTORIAL_STEPS.map(step => step.target.slice(1))).toEqual([
-      'primary-navigation', 'tutorial-code', 'tutorial-decision', 'tutorial-session',
+      'primary-navigation', 'tutorial-code', 'host-consent-title', 'tutorial-session',
       'context-sidebar', 'session-stop', 'tutorial-trigger',
     ])
   })

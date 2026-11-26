@@ -1,29 +1,35 @@
-import { act, StrictMode } from 'react'
+import { act, StrictMode, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { TutorialCoachmark } from '../components/TutorialCoachmark'
 import { useTutorial } from '../hooks/useTutorial'
-import { clearTutorialProgress } from '../services/tutorialProgress'
+import { clearTutorialProgress, lastTutorialStep } from '../services/tutorialProgress'
+import { TUTORIAL_STEPS } from '../types/tutorial'
 
-it('keeps keyboard focus in the current step when its target is unavailable and restores it on exit', async () => {
+it('restores focus, resumes, restarts and completes all steps even when a target is unavailable', async () => {
   const onEvent = vi.fn()
   function Harness() {
     const tutorial = useTutorial(onEvent)
-    return <>
+    const scope = useRef<HTMLDivElement>(null)
+    const [showCode, setShowCode] = useState(false)
+    return <div ref={scope}>
       <button id="start" onClick={event => tutorial.start(event.currentTarget)}>Abrir tutorial</button>
+      <button onClick={() => setShowCode(true)}>Mostrar código</button>
       <nav id="primary-navigation" />
-      <div hidden><button id="tutorial-code">Gerar código</button></div>
+      <div hidden={!showCode}><button id="tutorial-code">Gerar código</button></div>
       <TutorialCoachmark
         active={tutorial.state.active}
         index={tutorial.state.index}
-        contextKey="receive"
+        scope={scope}
         onNext={tutorial.next}
         onPrevious={tutorial.previous}
         onGoTo={tutorial.goTo}
+        onRestart={tutorial.restart}
+        onTargetUnavailable={tutorial.targetUnavailable}
         onSkip={tutorial.skip}
         onFinish={tutorial.finish}
       />
-    </>
+    </div>
   }
 
   const container = document.body.appendChild(document.createElement('div'))
@@ -37,17 +43,32 @@ it('keeps keyboard focus in the current step when its target is unavailable and 
   try {
     await act(async () => root.render(<StrictMode><Harness /></StrictMode>))
     await click('Abrir tutorial')
-    expect(container.querySelector('nav')?.classList.contains('domus-coachmark__ring')).toBe(true)
+    expect(container.querySelector('nav[data-tutorial-highlight]')).not.toBeNull()
     expect(document.activeElement?.textContent).toBe('Escolha o caminho')
     await click('Próximo')
-    expect(container.querySelector('.domus-coachmark__ring')).toBeNull()
+    expect(container.querySelector('[data-tutorial-highlight]')).toBeNull()
     expect(document.activeElement?.textContent).toBe('Código de uso único')
-    expect(onEvent.mock.calls.filter(([action]) => action === 'tutorial_step')).toHaveLength(1)
+    expect(onEvent.mock.calls.filter(([action, outcome]) => action === 'tutorial_step' && outcome === 'failed'))
+      .toEqual([['tutorial_step', 'failed', { step: 'code', reason: 'target_unavailable' }]])
+    await click('Mostrar código')
+    expect(container.querySelector('#tutorial-code[data-tutorial-highlight]')).not.toBeNull()
     await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(document.activeElement?.id).toBe('start')
     expect(container.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
+    expect(container.querySelector('[data-tutorial-highlight]')).toBeNull()
     await click('Abrir tutorial')
     expect(document.activeElement?.textContent).toBe('Código de uso único')
+    await click('Reiniciar tutorial')
+    expect(document.activeElement?.textContent).toBe(TUTORIAL_STEPS[0].title)
+    expect(lastTutorialStep()).toBe(-1)
+    expect(onEvent).toHaveBeenCalledWith('tutorial_restart', 'started', { step: 'navigation' })
+    for (const step of TUTORIAL_STEPS.slice(1)) {
+      await click('Próximo')
+      expect(document.activeElement?.textContent).toBe(step.title)
+    }
+    await click('Concluir')
+    expect(document.activeElement?.id).toBe('start')
+    expect(lastTutorialStep()).toBe(-1)
   } finally {
     await act(async () => root.unmount())
     container.remove()

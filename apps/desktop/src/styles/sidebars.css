@@ -64,7 +64,7 @@
   box-shadow: var(--domus-visual-shadow);
 }
 
-.domus-coachmark__ring {
+[data-tutorial-highlight] {
   box-shadow: 0 0 0 2px hsl(var(--domus-visual-amber)), 0 0 0 6px hsl(var(--domus-cyan) / 0.24);
 }
 
