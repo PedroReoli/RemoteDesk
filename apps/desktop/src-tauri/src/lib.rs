@@ -142,6 +142,8 @@ pub fn run() {
                 mcp_local::mcp_local_start,
                 mcp_local::mcp_pc_start,
                 mcp_local::mcp_pc_web_url,
+                mcp_local::mcp_pc_approval_available,
+                mcp_local::mcp_pc_approval_code,
                 mcp_local::mcp_local_status,
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,

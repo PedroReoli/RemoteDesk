@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, Eye, EyeOff, Plug } from 'lucide-react'
-import { getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
+import { getApprovalCode, getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Input } from './ui/input'
@@ -32,14 +32,16 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         </p>
         {visibleMode === 'pc' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
           <h3 id="mcp-pc-title" className="text-sm font-semibold">No meu PC</h3>
-          <p className="text-xs leading-5 text-domus-muted">Inicie uma instância de diagnóstico neste Windows, sem chave da OpenAI Platform. Para conectar o ChatGPT Web por URL, configure o endereço HTTPS e o provedor OAuth da sua instalação.</p>
+          {!pairing.webUrl && <p className="text-xs leading-5 text-domus-muted">Inicie o diagnóstico neste Windows. O ChatGPT Web usa o endereço HTTPS e o OAuth da instalação.</p>}
           {!running && <Button type="button" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Iniciar no meu PC</Button>}
           {pairing.webUrl && <>
             <code className="block break-all">{pairing.webUrl}</code>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => void pairing.copyWebUrl()}>Copiar URL HTTPS</Button>
-              <Button type="button" onClick={() => void pairing.openTunnelPage('chat_gpt')}>Abrir Plugins para conectar por OAuth</Button>
+              <Button type="button" onClick={() => void pairing.prepareChatGpt()}>Copiar URL e abrir Plugins</Button>
             </div>
+            <p className="text-xs leading-5 text-domus-muted">Adicione um servidor MCP personalizado. Em Conexão, escolha <strong>URL do servidor</strong>, cole o endereço e selecione <strong>OAuth</strong>.</p>
+            {pairing.approvalAvailable && <OAuthCode copy={pairing.copyApprovalCode} />}
           </>}
           {running && !pairing.webUrl && !pairing.tunnel?.running && <p className="text-xs text-domus-muted">Instância local ativa. O endereço e a configuração ficam em Clientes locais.</p>}
         </section>}
@@ -91,6 +93,37 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         </Button>}
       </CardContent>
     </Card>
+  )
+}
+
+function OAuthCode({ copy }: { copy: () => Promise<void> }) {
+  const [visible, setVisible] = useState(false)
+  const [code, setCode] = useState('')
+  useEffect(() => {
+    function hide() { setVisible(false); setCode('') }
+    window.addEventListener('blur', hide)
+    return () => window.removeEventListener('blur', hide)
+  }, [])
+  useEffect(() => {
+    if (!visible) return
+    let active = true
+    void getApprovalCode().then(value => { if (active) setCode(value) }).catch(() => {
+      if (active) setVisible(false)
+    })
+    return () => { active = false }
+  }, [visible])
+  return (
+    <div className="space-y-2 rounded-xl border border-domus-border p-3">
+      <h4 className="text-xs font-semibold">Código de autorização OAuth</h4>
+      <p className="text-xs leading-5 text-domus-muted">Quando o ChatGPT abrir a página do Domus RemoteDesk, cole este código para permitir a consulta de versão e estado.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 break-all text-xs">{visible ? code || 'Carregando…' : <span aria-label="Código oculto">••••••••••••••••</span>}</code>
+        <Button type="button" size="icon" variant="ghost" aria-label={visible ? 'Ocultar código OAuth' : 'Mostrar código OAuth'} onClick={() => { setCode(''); setVisible(!visible) }}>
+          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => void copy()}><Copy aria-hidden="true" /> Copiar código OAuth</Button>
+      </div>
+    </div>
   )
 }
 

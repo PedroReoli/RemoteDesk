@@ -263,6 +263,39 @@ pub fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Option<String> {
     Some(endpoint.state.web.as_ref()?.url.as_str().to_owned())
 }
 
+fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
+    let current = state.0.lock().ok()?;
+    let endpoint = current.as_ref().filter(|endpoint| endpoint.state.valid())?;
+    let web = endpoint.state.web.as_ref()?;
+    let public_url = std::env::var("REMOTEDESK_MCP_PUBLIC_URL").ok()?;
+    let expires: u128 = std::env::var("REMOTEDESK_MCP_PILOT_DEADLINE_MS")
+        .ok()?
+        .parse()
+        .ok()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    if web.url.as_str() != public_url || now.as_millis() >= expires {
+        return None;
+    }
+    let code = std::env::var("REMOTEDESK_MCP_PILOT_APPROVAL_CODE").ok()?;
+    (code.len() == 43
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte)))
+    .then_some(code)
+}
+
+#[tauri::command]
+pub fn mcp_pc_approval_available(state: tauri::State<'_, LocalMcp>) -> bool {
+    pilot_approval_code(&state).is_some()
+}
+
+#[tauri::command]
+pub fn mcp_pc_approval_code(state: tauri::State<'_, LocalMcp>) -> Option<String> {
+    pilot_approval_code(&state)
+}
+
 #[tauri::command]
 pub fn mcp_local_status(state: tauri::State<'_, LocalMcp>) -> PairingStatus {
     state.status()
