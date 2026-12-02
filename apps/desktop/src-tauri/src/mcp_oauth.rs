@@ -12,6 +12,12 @@ pub(crate) const METADATA_PATH: &str = "/.well-known/oauth-protected-resource/mc
 const SCOPE: &str = "remotedesk:diagnostics";
 const CONFIG_ERROR: &str = "Configuração HTTPS/OAuth incompleta ou inválida.";
 
+#[derive(Clone, Debug)]
+pub(crate) struct OAuthPrincipal {
+    pub(crate) subject: String,
+    pub(crate) client_id: Option<String>,
+}
+
 pub(crate) struct WebAccess {
     pub(crate) url: Url,
     pub(crate) port: u16,
@@ -135,8 +141,8 @@ impl WebAccess {
             .into_response()
     }
 
-    pub(crate) async fn authorizes(&self, headers: &HeaderMap) -> bool {
-        let Some(token) = headers
+    pub(crate) async fn authorizes(&self, headers: &HeaderMap) -> Option<OAuthPrincipal> {
+        let token = headers
             .get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split_once(' '))
@@ -146,11 +152,8 @@ impl WebAccess {
                     && token.len() <= 4096
                     && token.bytes().all(|c| c.is_ascii_graphic())
             })
-            .map(|(_, token)| token)
-        else {
-            return false;
-        };
-        let Ok(mut response) = self
+            .map(|(_, token)| token)?;
+        let mut response = self
             .client
             .post(self.introspection.clone())
             .basic_auth(&self.client_id, Some(self.secret.as_str()))
@@ -158,9 +161,7 @@ impl WebAccess {
             .send()
             .await
             .and_then(|response| response.error_for_status())
-        else {
-            return false;
-        };
+            .ok()?;
         // Bound the issuer response even when Content-Length is absent.
         let mut response_body = Vec::new();
         loop {
@@ -169,16 +170,21 @@ impl WebAccess {
                     response_body.extend_from_slice(&chunk);
                 }
                 Ok(None) => break,
-                _ => return false,
+                _ => return None,
             }
         }
-        serde_json::from_slice::<Value>(&response_body).is_ok_and(|claims| {
-            valid_claims(
-                &claims,
-                self.url.as_str(),
-                self.issuer.as_str(),
-                &self.subject,
-            )
+        let claims = serde_json::from_slice::<Value>(&response_body).ok()?;
+        if !valid_claims(
+            &claims,
+            self.url.as_str(),
+            self.issuer.as_str(),
+            &self.subject,
+        ) {
+            return None;
+        }
+        Some(OAuthPrincipal {
+            subject: self.subject.clone(),
+            client_id: claims["client_id"].as_str().map(str::to_owned),
         })
     }
 }
