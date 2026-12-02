@@ -3,7 +3,7 @@ import { ArrowDownCircle, X, ExternalLink } from 'lucide-react'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Alert } from './ui/alert'
-import { checkAppUpdate, type UpdateCheckResult } from '../services/updateService'
+import { checkAppUpdate, installAppUpdate, type UpdateCheckResult } from '../services/updateService'
 
 interface UpdateNotificationProps {
   apiUrl: string
@@ -23,6 +23,8 @@ export function UpdateNotification({
   const checkKey = JSON.stringify([apiUrl, currentVersion, manualTrigger])
   const [result, setResult] = useState<{ key: string; info: UpdateCheckResult | null } | null>(null)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const [installing, setInstalling] = useState(false)
+  const [installError, setInstallError] = useState('')
   const updateInfo = result?.key === checkKey ? result.info : undefined
 
   useEffect(() => {
@@ -60,6 +62,19 @@ export function UpdateNotification({
   }
 
   const sizeMb = updateInfo.size ? (updateInfo.size / (1024 * 1024)).toFixed(1) : null
+  const version = updateInfo.latestVersion
+
+  async function install() {
+    setInstallError('')
+    setInstalling(true)
+    try {
+      await installAppUpdate(version)
+    } catch (error) {
+      setInstallError(typeof error === 'string' ? error : 'Não foi possível instalar a atualização.')
+    } finally {
+      setInstalling(false)
+    }
+  }
 
   return (
     <div
@@ -79,13 +94,19 @@ export function UpdateNotification({
               {sizeMb && <span className="text-xs text-domus-muted">({sizeMb} MB)</span>}
             </div>
             <p className="mt-0.5 text-xs text-domus-muted">
-              Você está na versão <strong>v{currentVersion}</strong>. Antes de executar o instalador, confira o publicador e o SHA-256.
+              Você está na versão <strong>v{currentVersion}</strong>. {updateInfo.canInstall
+                ? 'A atualização é verificada antes da instalação.'
+                : 'Antes de executar o instalador, confira o publicador e o SHA-256.'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild size="sm">
+          {updateInfo.canInstall && <Button type="button" size="sm" disabled={installing} onClick={() => void install()}>
+            <ArrowDownCircle aria-hidden="true" />
+            {installing ? 'Atualizando…' : 'Atualizar agora'}
+          </Button>}
+          <Button asChild size="sm" variant={updateInfo.canInstall ? 'outline' : 'default'}>
             <a href={updateInfo.downloadUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="size-3" aria-hidden="true" />
               Baixar instalador
@@ -94,6 +115,7 @@ export function UpdateNotification({
 
           <button
             type="button"
+            disabled={installing}
             onClick={() => setDismissedKey(checkKey)}
             aria-label="Lembrar mais tarde"
             title="Lembrar mais tarde"
@@ -104,6 +126,8 @@ export function UpdateNotification({
         </div>
       </div>
 
+      {installing && <p role="status" className="mt-2 text-xs text-domus-muted">Confirme na janela do Windows. O app fará o download e verificará o instalador.</p>}
+      {installError && <p role="alert" className="mt-2 text-xs text-domus-ink">{installError}</p>}
       {updateInfo.sha256 && (
         <details className="mt-3 text-xs">
           <summary className="w-fit cursor-pointer rounded text-domus-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Conferir SHA-256</summary>

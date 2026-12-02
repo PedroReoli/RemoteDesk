@@ -9,6 +9,7 @@ export interface UpdateCheckResult {
   size?: number
   sha256?: string
   downloadUrl: string
+  canInstall?: boolean
 }
 
 const INVALID_METADATA = 'Resposta de atualização inválida.'
@@ -57,7 +58,12 @@ function parseUpdate(data: unknown, origin: string, currentVersion: string, nati
   if (updateAvailable && !sha256) throw new Error('O servidor não publicou um SHA-256 válido para a atualização.')
   const filename = typeof value.filename === 'string' ? value.filename : undefined
   const size = typeof value.size === 'number' && Number.isSafeInteger(value.size) && value.size > 0 ? value.size : undefined
-  return { currentVersion, latestVersion: latest, updateAvailable, filename, size, sha256, downloadUrl }
+  const canInstall = native && updateAvailable && value.canInstall === true
+  return { currentVersion, latestVersion: latest, updateAvailable, filename, size, sha256, downloadUrl, canInstall }
+}
+
+export function installAppUpdate(version: string): Promise<boolean> {
+  return invoke<boolean>('install_app_update', { version })
 }
 
 export async function checkAppUpdate(apiUrl: string, currentVersion: string): Promise<UpdateCheckResult> {

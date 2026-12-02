@@ -72,6 +72,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_deep_link::init())
         .manage(invite_link::PendingInvite::default());
+    #[cfg(windows)]
+    let builder = auto_updater::installer::configure(builder);
     builder
         .manage(state)
         .manage(startup::StartupState::default())
@@ -175,6 +177,8 @@ pub fn run() {
                 native_commands::release_session_input,
                 native_commands::pause_native_control,
                 auto_updater::check_for_app_update,
+                #[cfg(windows)]
+                auto_updater::installer::install_app_update,
             ];
             handler(invoke)
         })

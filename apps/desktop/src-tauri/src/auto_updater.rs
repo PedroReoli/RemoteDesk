@@ -1,6 +1,12 @@
-//! Read-only update metadata. Installers are verified and launched by the operator.
+//! Update metadata and native installation of signed Windows releases.
 use reqwest::Url;
 use std::time::Duration;
+
+#[cfg(windows)]
+pub(crate) mod installer;
+
+const OFFICIAL_ORIGIN: &str = "https://desk.reolicodeapi.com";
+const MAX_INSTALLER_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -11,6 +17,7 @@ struct InstallerMetadata {
     size: Option<u64>,
     sha256: Option<String>,
     download_url: Option<String>,
+    update_signature: Option<String>,
 }
 
 #[derive(serde::Serialize, Debug)]
@@ -22,6 +29,22 @@ pub struct UpdateCheckResult {
     size: Option<u64>,
     sha256: Option<String>,
     download_url: String,
+    can_install: bool,
+}
+
+fn update_key() -> Option<&'static str> {
+    option_env!("REMOTEDESK_UPDATER_PUBLIC_KEY")
+        .map(str::trim)
+        .filter(|key| cfg!(all(windows, target_arch = "x86_64")) && !key.is_empty())
+}
+
+fn valid_signature(metadata: &InstallerMetadata) -> Option<&str> {
+    metadata.update_signature.as_deref().filter(|signature| {
+        (80..=4096).contains(&signature.len())
+            && signature
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    })
 }
 
 fn version_parts(version: &str) -> Option<[u32; 3]> {
@@ -56,6 +79,13 @@ fn checked_metadata(
     let current = version_parts(current_version).ok_or("Versão instalada inválida.")?;
     let latest = version_parts(&info.version).ok_or("Versão do instalador inválida.")?;
     let update_available = info.available && latest > current;
+    let can_install = update_available
+        && base == OFFICIAL_ORIGIN
+        && update_key().is_some()
+        && valid_signature(&info).is_some()
+        && info
+            .size
+            .is_some_and(|size| (1..=MAX_INSTALLER_BYTES).contains(&size));
     let sha256 = info
         .sha256
         .filter(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
@@ -69,12 +99,21 @@ fn checked_metadata(
         size: info.size.filter(|size| *size > 0),
         sha256,
         download_url: canonical,
+        can_install,
     })
 }
 
 #[tauri::command]
 pub async fn check_for_app_update(api_url: String) -> Result<UpdateCheckResult, String> {
     let base = crate::agent_pairing::origin(&api_url)?;
+    checked_metadata(
+        &base,
+        env!("CARGO_PKG_VERSION"),
+        fetch_metadata(&base).await?,
+    )
+}
+
+async fn fetch_metadata(base: &str) -> Result<InstallerMetadata, String> {
     let res = crate::agent_pairing::client()?
         .get(format!("{base}/download/info"))
         .timeout(Duration::from_secs(10))
@@ -87,10 +126,9 @@ pub async fn check_for_app_update(api_url: String) -> Result<UpdateCheckResult, 
             res.status().as_u16()
         ));
     }
-    let info = crate::agent_pairing::response_limited(res, 16_384)
+    crate::agent_pairing::response_limited(res, 16_384)
         .await
-        .map_err(|_| "Resposta de atualização inválida.")?;
-    checked_metadata(&base, env!("CARGO_PKG_VERSION"), info)
+        .map_err(|_| "Resposta de atualização inválida.".into())
 }
 
 #[cfg(test)]
@@ -107,6 +145,7 @@ mod tests {
             size: None,
             sha256: Some("a".repeat(64)),
             download_url: Some("/download".into()),
+            update_signature: None,
         }
     }
 

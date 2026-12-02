@@ -57,6 +57,23 @@ pub struct RelayState {
     generation: Arc<AtomicU64>,
 }
 impl RelayState {
+    #[cfg(windows)]
+    pub(crate) fn while_idle_for_update<T>(
+        &self,
+        install: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let active = self
+            .active
+            .lock()
+            .map_err(|_| "Estado da sessão indisponível.")?;
+        if active.as_ref().is_some_and(|a| {
+            !a.native.io_idle() || !matches!(a.status.state.as_str(), "closed" | "error")
+        }) {
+            return Err("Encerre a sessão de suporte antes de atualizar.".into());
+        }
+        install()
+    }
+
     pub(crate) fn io_idle(&self) -> bool {
         self.active
             .lock()

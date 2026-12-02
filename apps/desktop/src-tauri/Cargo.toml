@@ -1,6 +1,6 @@
 [package]
 name = "domus-remotedesk"
-version = "0.1.9"
+version = "0.1.10"
 description = "Domus RemoteDesk — Cliente de suporte remoto corporativo"
 edition = "2021"
 
@@ -39,6 +39,7 @@ futures-util = { version = "0.3", features = ["sink"] }
 rfd = { version = "0.17", default-features = false }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-updater = { version = "2.14.0", default-features = false, features = ["native-tls"] }
 windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_Security_Cryptography", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Dwm", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 
 [features]
