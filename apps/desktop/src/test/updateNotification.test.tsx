@@ -2,9 +2,9 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { UpdateNotification } from '../components/UpdateNotification'
-import { checkAppUpdate, type UpdateCheckResult } from '../services/updateService'
+import { checkAppUpdate, installAppUpdate, type UpdateCheckResult } from '../services/updateService'
 
-vi.mock('../services/updateService', () => ({ checkAppUpdate: vi.fn() }))
+vi.mock('../services/updateService', () => ({ checkAppUpdate: vi.fn(), installAppUpdate: vi.fn() }))
 
 function pendingCheck() {
   let resolve: (value: UpdateCheckResult) => void = () => {}
@@ -46,6 +46,29 @@ it('announces only the current manual check and distinguishes failure from no av
     expect(element.querySelector('a')?.getAttribute('href')).toBe(current.downloadUrl)
     expect(element.querySelector('code')?.textContent).toBe(digest)
     expect(element.querySelector('button')?.getAttribute('aria-label')).toBe('Lembrar mais tarde')
+  } finally {
+    await act(async () => root.unmount())
+    vi.resetAllMocks()
+  }
+})
+
+it('installs the selected signed release only after clicking Atualizar agora', async () => {
+  vi.mocked(checkAppUpdate).mockResolvedValueOnce({
+    currentVersion: '0.1.9', latestVersion: '0.1.10', updateAvailable: true, canInstall: true,
+    downloadUrl: 'https://desk.reolicodeapi.com/download',
+  })
+  vi.mocked(installAppUpdate).mockRejectedValueOnce('A assinatura do instalador não pôde ser verificada.')
+  const element = document.createElement('div')
+  const root = createRoot(element)
+  try {
+    await act(async () =>
+      root.render(<UpdateNotification apiUrl="https://desk.reolicodeapi.com" currentVersion="0.1.9" />))
+    expect(installAppUpdate).not.toHaveBeenCalled()
+    const install = [...element.querySelectorAll('button')].find(button => button.textContent === 'Atualizar agora')
+    expect(install).toBeDefined()
+    await act(async () => install!.click())
+    expect(installAppUpdate).toHaveBeenCalledWith('0.1.10')
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('assinatura')
   } finally {
     await act(async () => root.unmount())
     vi.resetAllMocks()

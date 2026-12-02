@@ -45,6 +45,7 @@ código AGPL/GPL é incorporado ao executável, instalador ou runtime atual.
 | `reqwest`, `native-tls`, `tokio-native-tls` | MIT OR Apache-2.0 ou MIT | HTTPS e TLS nativo |
 | `axum` | MIT | Servidor MCP local |
 | `rfd` | MIT | Janela nativa de exportação |
+| `tauri-plugin-updater` | Apache-2.0 OR MIT | Verificação de assinatura e instalação de atualizações no Windows |
 | `ring` | Apache-2.0 AND ISC | AEAD, HKDF e primitivas criptográficas |
 | `curve25519-dalek`, `ed25519-dalek` | BSD-3-Clause | Identidade e prova Ed25519/X25519 |
 | `sha2`, `base64`, `rand_core`, `zeroize` | MIT OR Apache-2.0 | Hash, codificação, aleatoriedade e limpeza |
