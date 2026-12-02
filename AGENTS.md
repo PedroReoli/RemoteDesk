@@ -10,6 +10,10 @@ históricos não substituem verificação.
   `rebase`, `stash` ou exclusões sem autorização específica.
 - Use Conventional Commits e faça commits pequenos e coerentes depois de validar
   cada incremento. Não faça push ou deploy sem autorização expressa.
+- Ao preparar um novo instalador, incremente a versão antes de compilar. Use
+  `pnpm bump:patch` por padrão, respeite o incremento pedido pelo usuário e
+  confirme a consistência com `pnpm check:versions`. Reinstalar um artefato já
+  gerado conserva a versão desse artefato.
 - Nunca trate mocks, dois processos locais, build verde ou sinalização pronta como
   prova de acesso remoto real.
 - Captura e entrada exigem pedido válido, identidade conferida, consentimento humano
