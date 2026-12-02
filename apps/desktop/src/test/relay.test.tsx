@@ -215,7 +215,7 @@ it('keeps an operator session mounted while navigating to another area', async (
     await act(async () => root.render(<App />))
     await click('Relay TLS')
     await act(async () => { await Promise.resolve() })
-    expect(element.textContent).toContain('Tela e entrada experimental')
+    expect(element.querySelector('#native-session-title')?.textContent).toBe('Tela remota')
 
     await click('Dispositivos')
     await act(async () => { await Promise.resolve() })

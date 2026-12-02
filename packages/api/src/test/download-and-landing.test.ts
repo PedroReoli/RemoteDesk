@@ -22,10 +22,14 @@ describe('Landing Page and Installer Download', () => {
     vi.stubEnv('JWT_SECRET', randomBytes(32).toString('hex'))
     const app = buildServer({ logger: false })
     try {
-      const [health, landing, next, script, docs, openapi, info] = await Promise.all([
-        '/healthz', '/site', '/site', '/assets/landing.js', '/docs/', '/openapi.json', '/download/info',
+      const [health, landing, next, script, docs, openapi, info, invite] = await Promise.all([
+        '/healthz', '/site', '/site', '/assets/landing.js', '/docs/', '/openapi.json', '/download/info', '/convite',
       ].map(url => app.inject({ url })))
-      for (const response of [health, landing, next, script, docs, openapi, info]) {
+      expect(invite.headers['cache-control']).toBe('no-store')
+      expect(invite.headers['referrer-policy']).toBe('no-referrer')
+      expect(invite.headers['x-robots-tag']).toBe('noindex')
+      expect(invite.body).toContain('Prestar suporte')
+      for (const response of [health, landing, next, script, docs, openapi, info, invite]) {
         expect(response.statusCode).toBe(200)
         expect(response.headers['strict-transport-security']).toContain('max-age=31536000')
         const csp = String(response.headers['content-security-policy'])

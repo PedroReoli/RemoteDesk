@@ -633,6 +633,28 @@ function buildLandingHtml(nonce: { script: string; style: string }): string {
 }
 
 export const landingRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/convite', async (_request, reply) => reply
+    .type('text/html; charset=utf-8')
+    .header('cache-control', 'no-store')
+    .header('referrer-policy', 'no-referrer')
+    .header('x-robots-tag', 'noindex')
+    .send(`<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Convite de suporte | Domus RemoteDesk</title>
+</head>
+<body>
+  <main>
+    <h1>Convite de suporte</h1>
+    <p>Copie o endereço completo desta página. No aplicativo Windows, abra <strong>Prestar suporte</strong> e cole o link no campo de convite.</p>
+    <p>A pessoa atendida precisa aprovar o pedido e escolher a tela no Windows.</p>
+    <p><a href="/download">Baixar o RemoteDesk para Windows</a></p>
+  </main>
+</body>
+</html>`))
+
   app.get('/site', {
     schema: {
       operationId: 'getLandingPage',
