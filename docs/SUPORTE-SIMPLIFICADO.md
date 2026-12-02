@@ -58,10 +58,16 @@ No host, **Pausar mouse e teclado** bloqueia novos comandos e libera teclas e
 botões pendentes. A imagem segue ativa. Para conceder controle novamente, inicie
 outro atendimento e repita a aprovação. A pausa não altera o prazo da sessão.
 
-Em **Configurações → Copiar diagnóstico**, exporte até 300 eventos recentes do
-aplicativo. A exportação é voluntária e inclui ações, resultados e IDs de
-correlação. A trilha da API e do relay continua registrando pedidos, decisões
-e vida útil do canal. Evite copiar mensagens da tela ou segredos para chamados.
+Use **Copiar diagnóstico** na falha de conexão ou em **Configurações**. A cópia
+voluntária inclui a versão e até 300 eventos recentes da execução. Se houver um
+pedido associado, o app exibe seu ID e o inclui na cópia. A trilha central
+continua registrando pedidos, decisões e o ciclo de vida do canal.
+
+Um administrador ativo pode consultar a linha do tempo daquele pedido em
+`GET /api/v1/admin/diagnostics/requests/{id}` com o token da própria conta.
+A resposta é limitada a 100 eventos, sem payloads ou identidades dos atores,
+e a consulta gera um evento `diagnostics:read` na auditoria. Falhas anteriores
+à criação do pedido podem ter somente diagnóstico local.
 
 Para medir instalação rápida, cronometre separadamente download, instalação
 e primeira abertura até **Receber suporte**. Use o mesmo candidato assinado em

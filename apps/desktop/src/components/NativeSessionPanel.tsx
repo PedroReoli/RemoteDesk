@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Keyboard, Power, Scaling, ShieldCheck } from 'lucide-react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
+import { SupportFailure } from './SupportFailure'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
 import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, pauseNativeControl, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
 import type { UiAction, UiOutcome } from '../types/uiEvents'
 import type { RelayStatus } from '../services/relay'
-import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function NativeSessionPanel({ status, onUpdate, onDiagnostic }: { status: RelayStatus; onUpdate: (s: RelayStatus) => void; onDiagnostic?: (action: UiAction, outcome: UiOutcome) => void }) {
+export function NativeSessionPanel({ status, onUpdate, onDiagnostic, onCopyDiagnostics }: {
+  status: RelayStatus; onUpdate: (s: RelayStatus) => void; onDiagnostic?: (action: UiAction, outcome: UiOutcome) => void;
+  onCopyDiagnostics?: (requestId?: string) => void;
+}) {
   const [monitors, setMonitors] = useState<DisplayInfo[]>([])
   const [display, setDisplay] = useState<number | null>(null)
   const [frame, setFrame] = useState<FramePayload | null>(null)
@@ -271,7 +274,8 @@ export function NativeSessionPanel({ status, onUpdate, onDiagnostic }: { status:
         <RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} scaleMode={scaleMode} enableIpcDispatch={false} onSessionInput={mayControl ? input : undefined} onSessionBlur={release} />
       </div>
     </>}
-    {error && <Alert role="alert" variant="danger">{error}</Alert>}
-    {status.nativeError && <Alert role="alert" variant="danger">IO encerrado: {status.nativeError}</Alert>}
+    {(error || status.nativeError) && <SupportFailure requestId={status.requestId} onCopy={onCopyDiagnostics}>
+      {error || `Compartilhamento interrompido: ${status.nativeError}`}
+    </SupportFailure>}
   </section>
 }
