@@ -102,6 +102,7 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
     await view.fill('#mcp-tunnel-key', 'fixture')
     await view.submit('#mcp-tunnel-id')
     expect(invoke).toHaveBeenCalledWith('mcp_tunnel_start', { id, apiKey: 'fixture' })
+    expect(invoke).toHaveBeenCalledWith('open_tunnel_page', { page: 'chat_gpt' })
     expect(web.textContent).toContain(id)
     expect(web.querySelector('input[type="password"]')).toBeNull()
   } finally { await view.cleanup() }
