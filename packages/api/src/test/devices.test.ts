@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { FastifyInstance } from 'fastify'
-import { buildServer } from '../server.js'
+import { API_VERSION, buildServer } from '../server.js'
 import { createMockPrisma } from './mockPrisma.js'
 
 async function createCatalogFixture() {
@@ -33,7 +33,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     const json = JSON.parse(response.body)
     expect(json.status).toBe('ok')
     expect(json.service).toBe('domus-remotedesk-api')
-    expect(json.version).toBe('0.1.2')
+    expect(json.version).toBe(API_VERSION)
     expect(json.timestamp).toBeDefined()
   })
 

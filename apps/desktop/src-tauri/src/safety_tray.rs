@@ -42,6 +42,7 @@ pub(crate) fn set_status(app: &AppHandle, message: &str) {
 }
 
 fn safe_exit(app: &AppHandle) {
+    app.state::<crate::mcp_local::LocalMcp>().stop();
     let relay = app.state::<RelayState>().inner().clone();
     relay.stop_for_request(None);
     set_status(app, "Domus RemoteDesk — encerrando sessão com segurança");

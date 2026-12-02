@@ -41,6 +41,8 @@ struct Endpoint {
     pairing: PairingConfig,
     state: Arc<Access>,
     task: tokio::task::JoinHandle<()>,
+    #[cfg(windows)]
+    tunnel: Option<crate::mcp_tunnel::Tunnel>,
 }
 
 #[derive(Clone, Serialize)]
@@ -145,6 +147,8 @@ impl LocalMcp {
             pairing,
             state,
             task,
+            #[cfg(windows)]
+            tunnel: None,
         });
         Ok(PairingStatus::Waiting)
     }
@@ -169,6 +173,56 @@ impl LocalMcp {
             .unwrap_or_else(|error| error.into_inner())
             .take();
     }
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+pub struct TunnelStatus {
+    id: String,
+    running: bool,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn mcp_tunnel_start(
+    state: tauri::State<'_, LocalMcp>,
+    id: String,
+    api_key: String,
+) -> Result<(), &'static str> {
+    let api_key = zeroize::Zeroizing::new(api_key);
+    state.start()?;
+    let mut current = state.0.lock().map_err(|_| "Pareamento indisponível.")?;
+    let endpoint = current
+        .as_mut()
+        .filter(|value| value.state.valid())
+        .ok_or("O servidor local foi encerrado.")?;
+    if endpoint
+        .tunnel
+        .as_ref()
+        .is_some_and(|value| value.running())
+    {
+        return Err("Encerre o pareamento atual antes de iniciar outro túnel.");
+    }
+    endpoint.tunnel = Some(crate::mcp_tunnel::Tunnel::launch(
+        id.trim(),
+        api_key.trim(),
+        &endpoint.pairing.url,
+        &endpoint.pairing.key,
+        endpoint.state.expires,
+    )?);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn mcp_tunnel_status(state: tauri::State<'_, LocalMcp>) -> Option<TunnelStatus> {
+    let current = state.0.lock().ok()?;
+    let endpoint = current.as_ref().filter(|value| value.state.valid())?;
+    let tunnel = endpoint.tunnel.as_ref()?;
+    Some(TunnelStatus {
+        id: tunnel.id.clone(),
+        running: tunnel.running(),
+    })
 }
 
 #[tauri::command]
