@@ -1,5 +1,11 @@
-//! Optional read-only MCP endpoint. It never holds an identity or a native IO lease.
-use crate::mcp_oauth::{WebAccess, METADATA_PATH};
+//! MCP endpoint with local Windows consent, session lease, and audit log.
+use crate::{
+    mcp_agent_session::AgentSessionManager,
+    mcp_audit::{AuditEntry, AuditLog},
+    mcp_oauth::{OAuthPrincipal, WebAccess, METADATA_PATH},
+    mcp_tool_dispatch::dispatch_tool_call,
+    mcp_tool_schemas::announced_tools,
+};
 use axum::{
     extract::{DefaultBodyLimit, State},
     http::{header, HeaderMap, StatusCode},
@@ -66,11 +72,14 @@ struct Access {
     stopped: AtomicBool,
     initialized: AtomicBool,
     paired: AtomicBool,
+    session: Arc<AgentSessionManager>,
+    audit: Arc<AuditLog>,
 }
 
 impl Drop for Endpoint {
     fn drop(&mut self) {
         self.state.stopped.store(true, Ordering::Release);
+        self.state.session.revoke();
         self.task.abort();
     }
 }
@@ -139,6 +148,8 @@ impl LocalMcp {
             stopped: AtomicBool::new(false),
             initialized: AtomicBool::new(false),
             paired: AtomicBool::new(false),
+            session: Arc::new(AgentSessionManager::default()),
+            audit: Arc::new(AuditLog::default()),
         });
         let app = Router::new().route("/mcp", post(rpc));
         let app = if state.web.is_some() {
@@ -148,7 +159,7 @@ impl LocalMcp {
             app
         };
         let app = app
-            .layer(DefaultBodyLimit::max(8 * 1024))
+            .layer(DefaultBodyLimit::max(256 * 1024))
             .with_state(state.clone());
         let task = tokio::spawn({
             let state = state.clone();
@@ -158,6 +169,7 @@ impl LocalMcp {
                     _ = tokio::time::sleep_until(state.expires.into()) => {}
                 }
                 state.stopped.store(true, Ordering::Release);
+                state.session.revoke();
             }
         });
         *current = Some(Endpoint {
@@ -189,6 +201,23 @@ impl LocalMcp {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+    }
+
+    pub(crate) fn active_session(&self) -> Option<(Arc<AgentSessionManager>, String)> {
+        let current = self.0.lock().ok()?;
+        let endpoint = current.as_ref().filter(|value| value.state.valid())?;
+        let label = endpoint.state.session.identity_label();
+        Some((endpoint.state.session.clone(), label))
+    }
+
+    pub(crate) fn audit_entries(&self) -> Vec<AuditEntry> {
+        let Ok(current) = self.0.lock() else {
+            return Vec::new();
+        };
+        current
+            .as_ref()
+            .map(|endpoint| endpoint.state.audit.list())
+            .unwrap_or_default()
     }
 }
 
@@ -319,13 +348,14 @@ async fn rpc(
     if let Err(status) = validate_request(&access, &headers) {
         return status.into_response();
     }
-    if let Some(web) = &access.web {
-        if !web.authorizes(&headers).await {
+    let principal: Option<OAuthPrincipal> = if let Some(web) = &access.web {
+        let Some(p) = web.authorizes(&headers).await else {
             return web.challenge();
-        }
+        };
         if !access.valid() {
             return StatusCode::GONE.into_response();
         }
+        Some(p)
     } else {
         let key = headers
             .get(PAIRING_HEADER)
@@ -334,7 +364,8 @@ async fn rpc(
         if !key.is_some_and(|key| hmac::verify(&access.key, PAIRING_LABEL, &key).is_ok()) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
-    }
+        None
+    };
     let method = request["method"].as_str().unwrap_or_default();
     let id = request.get("id");
     if request["jsonrpc"] != "2.0"
@@ -352,10 +383,25 @@ async fn rpc(
                 .as_str()
                 .filter(|version| VERSIONS.contains(version))
                 .unwrap_or(VERSIONS[0]);
+            let client_name = request["params"]["clientInfo"]["name"]
+                .as_str()
+                .map(str::to_owned);
+            let client_version = request["params"]["clientInfo"]["version"]
+                .as_str()
+                .map(str::to_owned);
+            let mode = if access.web.is_some() { "oauth" } else { "local" };
+            access.session.start_or_update_client(
+                mode,
+                access.expires,
+                principal.as_ref().map(|p| p.subject.clone()),
+                principal.and_then(|p| p.client_id),
+                client_name,
+                client_version,
+            );
             access.initialized.store(true, Ordering::Release);
             Ok(json!({
                 "protocolVersion": version,
-                "capabilities": { "tools": {} },
+                "capabilities": { "tools": { "listChanged": true } },
                 "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") }
             }))
         }
@@ -363,20 +409,14 @@ async fn rpc(
         _ if !access.initialized.load(Ordering::Acquire) => Err((-32000, "Initialize first")),
         "tools/list" => {
             access.paired.store(true, Ordering::Release);
-            Ok(json!({ "tools": [{
-                "name": "remotedesk_status",
-                "description": "Consulta a versão e a disponibilidade do servidor MCP do RemoteDesk.",
-                "annotations": { "readOnlyHint": true, "openWorldHint": false },
-                "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
-            }]}))
+            Ok(json!({ "tools": announced_tools(access.session.permissions()) }))
         }
-        "tools/call" if request["params"]["name"] == "remotedesk_status" => Ok(json!({
-            "content": [{
-                "type": "text",
-                "text": format!("RemoteDesk {}. Servidor MCP de diagnóstico ativo.", env!("CARGO_PKG_VERSION"))
-            }]
-        })),
-        "tools/call" => Err((-32602, "Unknown tool")),
+        "tools/call" => {
+            let tool_name = request["params"]["name"].as_str().unwrap_or_default();
+            let args = request["params"]["arguments"].clone();
+            let args = if args.is_null() { json!({}) } else { args };
+            dispatch_tool_call(&access.session, &access.audit, tool_name, args).await
+        }
         _ => Err((-32601, "Method not found")),
     };
     rpc_result(id, result)
@@ -400,7 +440,7 @@ async fn web_probe(State(access): State<Arc<Access>>, headers: HeaderMap) -> Res
         return status.into_response();
     }
     if let Some(web) = &access.web {
-        if !web.authorizes(&headers).await {
+        if web.authorizes(&headers).await.is_none() {
             return web.challenge();
         }
     }
@@ -428,6 +468,10 @@ fn rpc_result(id: &Value, result: Result<Value, (i32, &str)>) -> Response {
     };
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
+
+#[cfg(test)]
+#[path = "mcp_agent_tests.rs"]
+mod mcp_agent_tests;
 
 #[cfg(test)]
 mod tests {

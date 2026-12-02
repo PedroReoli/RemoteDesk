@@ -1,0 +1,513 @@
+use crate::{
+    input::{keyboard::KeyboardInputPayload, mouse::MouseInputPayload},
+    mcp_agent_session::AgentSessionManager,
+    native_device::{Device, NativeDevice},
+    native_monitor::exact_monitor,
+    session_input::NativeInput,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+const MAX_TYPE_CHARS: usize = 500;
+const MAX_SCROLL_DELTA: f64 = 15.0;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickArgs {
+    pub frame_id: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default = "default_left")]
+    pub button: String,
+    #[serde(default)]
+    pub double_click: bool,
+}
+
+fn default_left() -> String {
+    "left".to_owned()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DragArgs {
+    pub frame_id: String,
+    pub start_x: f64,
+    pub start_y: f64,
+    pub end_x: f64,
+    pub end_y: f64,
+    #[serde(default = "default_left")]
+    pub button: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrollArgs {
+    pub frame_id: String,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default)]
+    pub delta_x: f64,
+    #[serde(default)]
+    pub delta_y: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeArgs {
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PressKeyArgs {
+    pub key: String,
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub alt: bool,
+    #[serde(default)]
+    pub shift: bool,
+    #[serde(default)]
+    pub meta: bool,
+}
+
+pub fn image_to_norm(x: f64, y: f64, width: u32, height: u32) -> Result<(f64, f64), String> {
+    if !x.is_finite() || !y.is_finite() || width == 0 || height == 0 {
+        return Err("Coordenadas inválidas.".to_owned());
+    }
+    if x < 0.0 || y < 0.0 || x >= f64::from(width) || y >= f64::from(height) {
+        return Err(format!(
+            "Coordenadas ({x}, {y}) fora dos limites da captura ({width}×{height})."
+        ));
+    }
+    let denom_x = f64::from(width.saturating_sub(1).max(1));
+    let denom_y = f64::from(height.saturating_sub(1).max(1));
+    Ok(((x / denom_x).clamp(0.0, 1.0), (y / denom_y).clamp(0.0, 1.0)))
+}
+
+#[cfg(windows)]
+pub fn verify_safe_input_environment() -> Result<(), String> {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+        System::{
+            StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, UOI_NAME},
+            Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
+        },
+        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+    };
+
+    const DESKTOP_READOBJECTS: u32 = 0x0001;
+    let desk = unsafe { OpenInputDesktop(0, 0, DESKTOP_READOBJECTS) };
+    if desk.is_null() {
+        return Err(
+            "Entrada bloqueada: área de trabalho segura (UAC/Winlogon) ou tela de bloqueio ativa."
+                .to_owned(),
+        );
+    }
+    let mut name_buf = [0u16; 128];
+    let mut needed = 0u32;
+    let ok = unsafe {
+        GetUserObjectInformationW(
+            desk,
+            UOI_NAME as i32,
+            name_buf.as_mut_ptr().cast(),
+            (name_buf.len() * 2) as u32,
+            &mut needed,
+        )
+    } != 0;
+    unsafe { CloseDesktop(desk) };
+    if !ok {
+        return Err("Não foi possível verificar o desktop ativo para entrada.".to_owned());
+    }
+    let len = name_buf
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(name_buf.len());
+    let desk_name = String::from_utf16_lossy(&name_buf[..len]);
+    if !desk_name.eq_ignore_ascii_case("Default") {
+        return Err(format!(
+            "Entrada bloqueada no desktop '{desk_name}' (área de trabalho segura)."
+        ));
+    }
+
+    let hwnd = unsafe { GetForegroundWindow() };
+    let mut pid = 0u32;
+    if hwnd.is_null()
+        || unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } == 0
+        || pid == 0
+        || pid == std::process::id()
+    {
+        return Err(
+            "Entrada bloqueada: janela em foco pertence ao RemoteDesk ou não é verificável."
+                .to_owned(),
+        );
+    }
+
+    let proc_handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if proc_handle.is_null() {
+        return Err(
+            "Entrada bloqueada: janela em foco protegida ou com elevação (UAC).".to_owned(),
+        );
+    }
+    let mut token = std::ptr::null_mut();
+    let tok_ok = unsafe { OpenProcessToken(proc_handle, TOKEN_QUERY, &mut token) } != 0;
+    unsafe { CloseHandle(proc_handle) };
+    if !tok_ok || token.is_null() {
+        return Err("Entrada bloqueada: não foi possível verificar elevação do destino.".to_owned());
+    }
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut ret_len = 0u32;
+    let info_ok = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        )
+    } != 0;
+    unsafe { CloseHandle(token) };
+    if !info_ok || elevation.TokenIsElevated != 0 {
+        return Err("Entrada bloqueada: janela em foco está elevada (UAC/Administrador).".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn verify_safe_input_environment() -> Result<(), String> {
+    Err("Entrada nativa exige Windows.".to_owned())
+}
+
+fn validate_button(button: &str) -> Result<String, String> {
+    match button.trim().to_ascii_lowercase().as_str() {
+        "left" => Ok("left".to_owned()),
+        "right" => Ok("right".to_owned()),
+        "middle" => Ok("middle".to_owned()),
+        _ => Err("Botão inválido. Use 'left', 'right' ou 'middle'.".to_owned()),
+    }
+}
+
+pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<Value, String> {
+    let button = validate_button(&args.button)?;
+    verify_safe_input_environment()?;
+    manager.with_session(|s| {
+        if !s.permissions.screen_view || !s.permissions.input_control {
+            return Err("Permissões de tela e controle são necessárias para clicar.".to_owned());
+        }
+        if s.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+        }
+        s.check_input_rate()?;
+        let frame = s.find_fresh_frame(&args.frame_id)?;
+        let selected = s
+            .selected_monitor
+            .as_ref()
+            .ok_or_else(|| "Nenhum monitor selecionado.".to_owned())?;
+        if &frame.monitor != selected || exact_monitor(frame.monitor.id)?.1 != frame.monitor {
+            return Err(
+                "Monitor alterado ou trocado desde a captura. Capture uma nova tela.".to_owned(),
+            );
+        }
+        let (x_norm, y_norm) =
+            image_to_norm(args.x, args.y, frame.image_width, frame.image_height)?;
+        let lease = s
+            .lease
+            .clone()
+            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
+        if s.device.is_none() {
+            s.device = Some(NativeDevice::open(frame.monitor.clone(), true)?);
+        }
+        lease.refresh_guard(true);
+        lease.fresh_pong();
+        let dev = s.device.as_mut().unwrap();
+        let kind = if args.double_click {
+            "double_click"
+        } else {
+            "click"
+        };
+        let res = lease.with_io(true, |permit| {
+            dev.input(
+                permit,
+                NativeInput::Mouse(MouseInputPayload {
+                    kind: kind.to_owned(),
+                    x_norm,
+                    y_norm,
+                    button: Some(button.clone()),
+                    delta_x: None,
+                    delta_y: None,
+                }),
+            )
+        });
+        if res.is_err() {
+            let _ = dev.release();
+        }
+        res?;
+        Ok(json!({ "ok": true, "kind": kind, "button": button, "x": args.x, "y": args.y }))
+    })
+}
+
+pub fn execute_drag(manager: &AgentSessionManager, args: DragArgs) -> Result<Value, String> {
+    let button = validate_button(&args.button)?;
+    verify_safe_input_environment()?;
+    manager.with_session(|s| {
+        if !s.permissions.screen_view || !s.permissions.input_control {
+            return Err("Permissões de tela e controle são necessárias para arrastar.".to_owned());
+        }
+        if s.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+        }
+        s.check_input_rate()?;
+        let frame = s.find_fresh_frame(&args.frame_id)?;
+        let selected = s
+            .selected_monitor
+            .as_ref()
+            .ok_or_else(|| "Nenhum monitor selecionado.".to_owned())?;
+        if &frame.monitor != selected || exact_monitor(frame.monitor.id)?.1 != frame.monitor {
+            return Err(
+                "Monitor alterado ou trocado desde a captura. Capture uma nova tela.".to_owned(),
+            );
+        }
+        let (sx, sy) = image_to_norm(
+            args.start_x,
+            args.start_y,
+            frame.image_width,
+            frame.image_height,
+        )?;
+        let (ex, ey) =
+            image_to_norm(args.end_x, args.end_y, frame.image_width, frame.image_height)?;
+        let lease = s
+            .lease
+            .clone()
+            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
+        if s.device.is_none() {
+            s.device = Some(NativeDevice::open(frame.monitor.clone(), true)?);
+        }
+        lease.refresh_guard(true);
+        lease.fresh_pong();
+        let dev = s.device.as_mut().unwrap();
+        let steps = [
+            ("move", sx, sy),
+            ("down", sx, sy),
+            ("move", ex, ey),
+            ("up", ex, ey),
+        ];
+        for (kind, nx, ny) in steps {
+            let res = lease.with_io(true, |permit| {
+                dev.input(
+                    permit,
+                    NativeInput::Mouse(MouseInputPayload {
+                        kind: kind.to_owned(),
+                        x_norm: nx,
+                        y_norm: ny,
+                        button: Some(button.clone()),
+                        delta_x: None,
+                        delta_y: None,
+                    }),
+                )
+            });
+            if let Err(err) = res {
+                let _ = dev.release();
+                return Err(err);
+            }
+        }
+        Ok(json!({ "ok": true, "button": button }))
+    })
+}
+
+pub fn execute_scroll(manager: &AgentSessionManager, args: ScrollArgs) -> Result<Value, String> {
+    if !args.delta_x.is_finite() || !args.delta_y.is_finite() {
+        return Err("Deltas de rolagem inválidos.".to_owned());
+    }
+    verify_safe_input_environment()?;
+    manager.with_session(|s| {
+        if !s.permissions.screen_view || !s.permissions.input_control {
+            return Err("Permissões de tela e controle são necessárias para rolar.".to_owned());
+        }
+        if s.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+        }
+        s.check_input_rate()?;
+        let frame = s.find_fresh_frame(&args.frame_id)?;
+        let selected = s
+            .selected_monitor
+            .as_ref()
+            .ok_or_else(|| "Nenhum monitor selecionado.".to_owned())?;
+        if &frame.monitor != selected || exact_monitor(frame.monitor.id)?.1 != frame.monitor {
+            return Err(
+                "Monitor alterado ou trocado desde a captura. Capture uma nova tela.".to_owned(),
+            );
+        }
+        let (x_norm, y_norm) =
+            image_to_norm(args.x, args.y, frame.image_width, frame.image_height)?;
+        let dx = args.delta_x.clamp(-MAX_SCROLL_DELTA, MAX_SCROLL_DELTA);
+        let dy = args.delta_y.clamp(-MAX_SCROLL_DELTA, MAX_SCROLL_DELTA);
+        let lease = s
+            .lease
+            .clone()
+            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
+        if s.device.is_none() {
+            s.device = Some(NativeDevice::open(frame.monitor.clone(), true)?);
+        }
+        lease.refresh_guard(true);
+        lease.fresh_pong();
+        let dev = s.device.as_mut().unwrap();
+        let res = lease.with_io(true, |permit| {
+            dev.input(
+                permit,
+                NativeInput::Mouse(MouseInputPayload {
+                    kind: "scroll".to_owned(),
+                    x_norm,
+                    y_norm,
+                    button: None,
+                    delta_x: if dx != 0.0 { Some(dx) } else { None },
+                    delta_y: if dy != 0.0 { Some(dy) } else { None },
+                }),
+            )
+        });
+        if res.is_err() {
+            let _ = dev.release();
+        }
+        res?;
+        Ok(json!({ "ok": true, "deltaX": dx, "deltaY": dy }))
+    })
+}
+
+pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Value, String> {
+    if args.text.is_empty() || args.text.contains('\0') {
+        return Err("Texto vazio ou inválido.".to_owned());
+    }
+    if args.text.chars().count() > MAX_TYPE_CHARS {
+        return Err(format!(
+            "Texto excede o limite de {MAX_TYPE_CHARS} caracteres por chamada."
+        ));
+    }
+    verify_safe_input_environment()?;
+    manager.with_session(|s| {
+        if !s.permissions.input_control {
+            return Err("Permissão de controle de teclado não concedida.".to_owned());
+        }
+        if s.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+        }
+        s.check_input_rate()?;
+        let stamp = s
+            .selected_monitor
+            .clone()
+            .ok_or_else(|| "Nenhum monitor autorizado selecionado.".to_owned())?;
+        let lease = s
+            .lease
+            .clone()
+            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
+        if s.device.is_none() {
+            s.device = Some(NativeDevice::open(stamp, true)?);
+        }
+        lease.refresh_guard(true);
+        lease.fresh_pong();
+        let dev = s.device.as_mut().unwrap();
+        let char_count = args.text.chars().count();
+        let res = lease.with_io(true, |permit| {
+            dev.input(
+                permit,
+                NativeInput::Keyboard(KeyboardInputPayload {
+                    kind: "type".to_owned(),
+                    key: None,
+                    code: None,
+                    text: Some(args.text),
+                    alt: false,
+                    ctrl: false,
+                    shift: false,
+                    meta: false,
+                }),
+            )
+        });
+        if res.is_err() {
+            let _ = dev.release();
+        }
+        res?;
+        Ok(json!({ "ok": true, "charsTyped": char_count }))
+    })
+}
+
+pub fn execute_press_key(
+    manager: &AgentSessionManager,
+    args: PressKeyArgs,
+) -> Result<Value, String> {
+    let key = args.key.trim().to_owned();
+    if key.is_empty() || key.len() > 32 {
+        return Err("Nome de tecla inválido.".to_owned());
+    }
+    let lower = key.to_ascii_lowercase();
+    if (args.ctrl && args.alt && matches!(lower.as_str(), "delete" | "del"))
+        || (args.meta && lower == "l")
+    {
+        return Err("Combinação de teclas de sistema bloqueada por segurança.".to_owned());
+    }
+    verify_safe_input_environment()?;
+    manager.with_session(|s| {
+        if !s.permissions.input_control {
+            return Err("Permissão de controle de teclado não concedida.".to_owned());
+        }
+        if s.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+        }
+        s.check_input_rate()?;
+        let stamp = s
+            .selected_monitor
+            .clone()
+            .ok_or_else(|| "Nenhum monitor autorizado selecionado.".to_owned())?;
+        let lease = s
+            .lease
+            .clone()
+            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
+        if s.device.is_none() {
+            s.device = Some(NativeDevice::open(stamp, true)?);
+        }
+        lease.refresh_guard(true);
+        lease.fresh_pong();
+        let dev = s.device.as_mut().unwrap();
+        let down = NativeInput::Keyboard(KeyboardInputPayload {
+            kind: "down".to_owned(),
+            key: Some(key.clone()),
+            code: None,
+            text: None,
+            alt: args.alt,
+            ctrl: args.ctrl,
+            shift: args.shift,
+            meta: args.meta,
+        });
+        let up = NativeInput::Keyboard(KeyboardInputPayload {
+            kind: "up".to_owned(),
+            key: Some(key.clone()),
+            code: None,
+            text: None,
+            alt: args.alt,
+            ctrl: args.ctrl,
+            shift: args.shift,
+            meta: args.meta,
+        });
+        let res = lease.with_io(true, |permit| {
+            dev.input(permit, down)?;
+            dev.input(permit, up)
+        });
+        if res.is_err() {
+            let _ = dev.release();
+        }
+        res?;
+        Ok(json!({ "ok": true, "key": key }))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_to_norm_rejects_out_of_bounds_and_maps_edges() {
+        assert_eq!(image_to_norm(0.0, 0.0, 1280, 720).unwrap(), (0.0, 0.0));
+        assert_eq!(image_to_norm(1279.0, 719.0, 1280, 720).unwrap(), (1.0, 1.0));
+        assert!(image_to_norm(-1.0, 0.0, 1280, 720).is_err());
+        assert!(image_to_norm(1280.0, 100.0, 1280, 720).is_err());
+        assert!(image_to_norm(f64::NAN, 10.0, 1280, 720).is_err());
+    }
+}

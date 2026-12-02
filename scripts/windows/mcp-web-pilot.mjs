@@ -146,7 +146,7 @@ function proxy(req, res, path) {
     res.writeHead(response.statusCode, response.headers)
     response.pipe(res)
   })
-  upstream.setTimeout(7000, () => upstream.destroy())
+  upstream.setTimeout(45_000, () => upstream.destroy())
   upstream.on('error', () => {
     if (!res.headersSent) json(res, 503, { error: 'remotedesk_unavailable' })
     else res.destroy()

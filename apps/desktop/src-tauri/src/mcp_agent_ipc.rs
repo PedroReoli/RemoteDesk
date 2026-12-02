@@ -1,0 +1,158 @@
+use crate::{
+    mcp_agent_session::{
+        confirm_windows_dialog, AgentPermissions, AgentSessionManager, AgentSessionSnapshot,
+    },
+    mcp_audit::AuditEntry,
+    mcp_local::LocalMcp,
+    native_monitor::exact_monitor,
+};
+use std::sync::Arc;
+
+#[tauri::command]
+pub fn mcp_agent_session_snapshot(
+    state: tauri::State<'_, LocalMcp>,
+) -> Option<AgentSessionSnapshot> {
+    state.active_session()?.0.snapshot()
+}
+
+#[tauri::command]
+pub fn mcp_agent_audit_log(state: tauri::State<'_, LocalMcp>) -> Vec<AuditEntry> {
+    state.audit_entries()
+}
+
+#[tauri::command]
+pub fn mcp_agent_pause_control(
+    state: tauri::State<'_, LocalMcp>,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, _) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    session.pause_control()
+}
+
+#[tauri::command]
+pub async fn mcp_agent_resume_control(
+    state: tauri::State<'_, LocalMcp>,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, client_label) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    let confirmed = tokio::task::spawn_blocking(move || {
+        confirm_windows_dialog(
+            "RemoteDesk: retomar controle do agente",
+            &format!("Retomar o controle de mouse e teclado para {client_label}?"),
+        )
+    })
+    .await
+    .map_err(|_| "Falha ao abrir confirmação no Windows.")?;
+    if !confirmed {
+        return Err("Retomada de controle recusada.".to_owned());
+    }
+    session.resume_control()
+}
+
+#[tauri::command]
+pub fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) {
+    if let Some((session, _)) = state.active_session() {
+        session.revoke();
+    }
+}
+
+#[tauri::command]
+pub async fn mcp_agent_grant_permissions(
+    state: tauri::State<'_, LocalMcp>,
+    window: tauri::Window,
+    permissions: AgentPermissions,
+    choose_dir: bool,
+    monitor_id: Option<u32>,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, client_label): (Arc<AgentSessionManager>, String) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+
+    let chosen_dir = if choose_dir {
+        let picked = tokio::task::spawn_blocking(move || {
+            rfd::FileDialog::new()
+                .set_parent(&window)
+                .set_title("Escolher pasta autorizada para o agente MCP")
+                .pick_folder()
+        })
+        .await
+        .map_err(|_| "Falha ao abrir seletor de pasta.")?;
+        if picked.is_none() {
+            return Err("Seleção de pasta cancelada.".to_owned());
+        }
+        picked
+    } else {
+        None
+    };
+
+    let monitor_stamp = if let Some(id) = monitor_id {
+        Some(exact_monitor(id)?.1)
+    } else if permissions.screen_view {
+        let current_selected = session.snapshot().and_then(|s| s.selected_monitor);
+        if let Some(stamp) = current_selected {
+            Some(exact_monitor(stamp.id)?.1)
+        } else {
+            let first = xcap::Monitor::all()
+                .map_err(|_| "Não foi possível enumerar monitores.")?
+                .into_iter()
+                .find_map(|m| m.id().ok())
+                .ok_or("Nenhum monitor disponível.")?;
+            Some(exact_monitor(first)?.1)
+        }
+    } else {
+        None
+    };
+
+    let needs_native_confirm = permissions.screen_view
+        || permissions.input_control
+        || permissions.files_write
+        || permissions.processes_manage
+        || permissions.execute_catalog;
+    if needs_native_confirm {
+        let mut caps = Vec::new();
+        if permissions.system_info {
+            caps.push("• Informações do sistema");
+        }
+        if permissions.processes_read {
+            caps.push("• Listar processos");
+        }
+        if permissions.processes_manage {
+            caps.push("• Encerrar/reiniciar aplicativos autorizados");
+        }
+        if permissions.files_read {
+            caps.push("• Ler arquivos na pasta autorizada");
+        }
+        if permissions.files_write {
+            caps.push("• Criar/editar arquivos na pasta autorizada");
+        }
+        if permissions.screen_view {
+            caps.push("• Ver tela no monitor autorizado");
+        }
+        if permissions.input_control {
+            caps.push("• Controlar mouse e teclado");
+        }
+        if permissions.execute_catalog {
+            caps.push("• Executar catálogo administrativo aprovado");
+        }
+        let summary = caps.join("\n");
+        let mon_line = monitor_stamp
+            .as_ref()
+            .map(|m| format!("\nMonitor: {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
+            .unwrap_or_default();
+        let body = format!(
+            "Autorizar o cliente MCP ({client_label}) a usar as seguintes permissões nesta sessão?\n\n{summary}{mon_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
+        );
+        let confirmed = tokio::task::spawn_blocking(move || {
+            confirm_windows_dialog("RemoteDesk: autorizar permissões do agente", &body)
+        })
+        .await
+        .map_err(|_| "Falha ao abrir confirmação no Windows.")?;
+        if !confirmed {
+            return Err("Autorização recusada no Windows.".to_owned());
+        }
+    }
+
+    session.set_permissions_direct(permissions, chosen_dir, monitor_stamp)
+}

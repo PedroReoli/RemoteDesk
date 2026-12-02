@@ -4,8 +4,18 @@ mod agent_pairing;
 pub mod auto_updater;
 pub mod capture;
 mod host_consent;
+mod mcp_agent_ipc;
+mod mcp_agent_session;
+mod mcp_audit;
 mod mcp_local;
 mod mcp_oauth;
+mod mcp_tool_dispatch;
+mod mcp_tool_schemas;
+mod mcp_tools_execute;
+mod mcp_tools_files;
+mod mcp_tools_input;
+mod mcp_tools_screen;
+mod mcp_tools_system;
 #[cfg(windows)]
 mod mcp_export;
 #[cfg(windows)]
@@ -149,6 +159,12 @@ pub fn run() {
                 mcp_local::mcp_local_status,
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,
+                mcp_agent_ipc::mcp_agent_session_snapshot,
+                mcp_agent_ipc::mcp_agent_audit_log,
+                mcp_agent_ipc::mcp_agent_pause_control,
+                mcp_agent_ipc::mcp_agent_resume_control,
+                mcp_agent_ipc::mcp_agent_revoke_session,
+                mcp_agent_ipc::mcp_agent_grant_permissions,
                 #[cfg(windows)]
                 mcp_export::export_mcp_file,
                 #[cfg(windows)]
