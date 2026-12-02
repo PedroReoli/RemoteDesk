@@ -82,6 +82,31 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
   } finally { await view.cleanup() }
 })
 
+it('offers the managed tunnel ID as the ChatGPT Web connection value', async () => {
+  native()
+  const id = `tunnel_${'x'.repeat(32)}`
+  let started = false
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_tunnel_start') { started = true; return }
+    if (command === 'mcp_tunnel_status') return started ? { id, running: true } : null
+    if (command === 'mcp_local_status') return started ? 'waiting' : 'off'
+    if (command === 'host_consent_status') return []
+    return null
+  })
+  const view = await render()
+  try {
+    await view.click('Configurações')
+    const web = view.container.querySelector('[aria-labelledby="mcp-web-title"]')!
+    expect(web.textContent).not.toContain('127.0.0.1')
+    await view.fill('#mcp-tunnel-id', id)
+    await view.fill('#mcp-tunnel-key', 'fixture')
+    await view.submit('#mcp-tunnel-id')
+    expect(invoke).toHaveBeenCalledWith('mcp_tunnel_start', { id, apiKey: 'fixture' })
+    expect(web.textContent).toContain(id)
+    expect(web.querySelector('input[type="password"]')).toBeNull()
+  } finally { await view.cleanup() }
+})
+
 it('closes the tutorial when leaving a page and keeps it closed on return', async () => {
   const view = await render()
   try {

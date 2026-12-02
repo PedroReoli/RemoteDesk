@@ -5,6 +5,7 @@ import type { UiDiagnostic } from '../types/uiEvents'
 
 type Status = 'off' | 'waiting' | 'paired'
 type PairingConfig = { url: string; key: string }
+type TunnelStatus = { id: string; running: boolean }
 
 export async function getPairingConfig() {
   const config = await invoke<PairingConfig | null>('mcp_local_config')
@@ -17,6 +18,7 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [status, setStatus] = useState<Status>('off')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [tunnel, setTunnel] = useState<TunnelStatus | null>(null)
 
   useEffect(() => {
     if (!available || busy) return
@@ -24,10 +26,19 @@ export function useMcpPairing(record: UiDiagnostic) {
     let timer: number
     async function poll() {
       try {
-        const next = await invoke<Status>('mcp_local_status')
-        if (active) setStatus(next)
+        const [next, transport] = await Promise.all([
+          invoke<Status>('mcp_local_status'),
+          invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
+        ])
+        if (active) {
+          setStatus(next)
+          setTunnel(typeof transport?.id === 'string' ? transport : null)
+        }
       } catch {
-        if (active) setStatus('off')
+        if (active) {
+          setStatus('off')
+          setTunnel(null)
+        }
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), 1000)
       }
@@ -49,6 +60,7 @@ export function useMcpPairing(record: UiDiagnostic) {
       } else {
         await invoke('mcp_local_stop')
         setStatus('off')
+        setTunnel(null)
       }
       record('mcp_pairing', 'succeeded', { state: enable ? 'started' : 'stopped' })
     } catch {
@@ -56,6 +68,31 @@ export function useMcpPairing(record: UiDiagnostic) {
       record('mcp_pairing', 'failed', { state: enable ? 'start' : 'stop' })
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function connectTunnel(id: string, apiKey: string) {
+    setBusy(true)
+    setFeedback('')
+    try {
+      await invoke('mcp_tunnel_start', { id, apiKey })
+      setFeedback('Cliente iniciado. Cadastre o túnel no ChatGPT e teste a consulta.')
+      record('mcp_pairing', 'succeeded', { state: 'tunnel_started' })
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Não foi possível iniciar o cliente do túnel.')
+      record('mcp_pairing', 'failed', { state: 'tunnel_start' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyTunnelId() {
+    if (!tunnel?.running) return
+    try {
+      await navigator.clipboard.writeText(tunnel.id)
+      setFeedback('ID do túnel copiado para colar no ChatGPT.')
+    } catch {
+      setFeedback('Não foi possível copiar o ID. Selecione e copie o texto exibido.')
     }
   }
 
@@ -87,5 +124,5 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
-  return { available, status, busy, feedback, change, copy, exportFile }
+  return { available, status, busy, feedback, change, copy, exportFile, tunnel, connectTunnel, copyTunnelId }
 }
