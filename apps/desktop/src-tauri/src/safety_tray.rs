@@ -75,13 +75,16 @@ pub(crate) fn install(app: &mut App) -> tauri::Result<()> {
     )?;
     let exit = MenuItem::with_id(app, EXIT_ID, "Sair com segurança", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &stop, &exit])?;
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
+    let builder = TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
         .menu(&menu)
         .tooltip("Domus RemoteDesk — sem sessão remota")
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match action(event.id().as_ref()) {
             Action::Show => show_main(app),
             Action::Stop => {
+                app.state::<crate::mcp_local::LocalMcp>().stop();
                 app.state::<RelayState>().stop_for_request(None);
                 set_status(
                     app,
@@ -102,9 +105,6 @@ pub(crate) fn install(app: &mut App) -> tauri::Result<()> {
                 show_main(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
     builder.build(app)?;
     Ok(())
 }
