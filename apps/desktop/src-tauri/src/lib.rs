@@ -9,6 +9,8 @@ mod mcp_local;
 mod mcp_export;
 #[cfg(windows)]
 mod mcp_tunnel;
+#[cfg(windows)]
+mod windows_shell;
 pub mod input;
 #[cfg(windows)]
 mod invite_link;
@@ -144,6 +146,8 @@ pub fn run() {
                 mcp_local::mcp_tunnel_start,
                 #[cfg(windows)]
                 mcp_local::mcp_tunnel_status,
+                #[cfg(windows)]
+                windows_shell::open_tunnel_page,
                 operator_identity::register_operator_identity,
                 operator_identity::revoke_operator_identity,
                 operator_identity::operator_identity_status,
@@ -173,6 +177,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))?;
                 window.set_icon(icon)?;
+                windows_shell::apply_window_icon(&window)?;
             }
             safety_tray::install(app)?;
             #[cfg(windows)]
