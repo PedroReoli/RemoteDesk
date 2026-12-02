@@ -11,6 +11,7 @@ import { SupportReceive } from './components/SupportReceive'
 import { SupportProvide } from './components/SupportProvide'
 import { SupportConnections } from './components/SupportConnections'
 import { SupportWorkspace } from './components/SupportWorkspace'
+import { diagnosticRequestId, SupportFailure } from './components/SupportFailure'
 import { SupportHistory } from './components/SupportHistory'
 import { SupportSettings } from './components/SupportSettings'
 import { UpdateNotification } from './components/UpdateNotification'
@@ -52,6 +53,7 @@ export default function SupportApp() {
   const [observedCipher, setObservedCipher] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [failedRequestId, setFailedRequestId] = useState<string>()
   const [notice, setNotice] = useState('')
   const [updateTrigger, setUpdateTrigger] = useState(0)
   const consent = useHostConsentStatus()
@@ -99,6 +101,7 @@ export default function SupportApp() {
   async function clearAccess() {
     // Retaining the old token is never necessary to retry a native local stop.
     epoch.current++; setSession(null); setResult(null); setWorkspace(null); setPendingInvite(null); configureApi(apiUrl, '', 'bearer')
+    setFailedRequestId(undefined)
     await closeRelayIfNative()
   }
   async function changeServer(input: string) {
@@ -145,6 +148,7 @@ export default function SupportApp() {
     connectInFlight.current = true
     setBusy(true)
     setError('')
+    setFailedRequestId(undefined)
     const attempt = epoch.current
     const operationId = createCorrelationId()
     const startedAt = Date.now()
@@ -164,6 +168,7 @@ export default function SupportApp() {
     } catch (error) {
       if (attempt === epoch.current) {
         setError(errorMessage(error))
+        setFailedRequestId(diagnosticRequestId(id))
         report('failed')
         notify({ kind: 'error', message: 'A conexão de suporte não pôde ser iniciada.', operationId, correlationId: operationId }, 'failed')
       }
@@ -222,8 +227,19 @@ export default function SupportApp() {
   const navigate = useCallback((destination: Page) => {
     if (destination === page) return
     shellEvent('navigate', 'succeeded', { from: page, to: destination })
-    setPage(destination); setError(''); setNotice('')
+    setPage(destination); setError(''); setNotice(''); setFailedRequestId(undefined)
   }, [shellEvent, page])
+  const copyDiagnostics = (requestId?: string) => {
+    const payload = JSON.stringify({ version: APP_VERSION, requestId: diagnosticRequestId(requestId), events }, null, 2)
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(payload)
+        setNotice('Diagnóstico copiado.')
+      } catch {
+        setNotice('Não foi possível copiar o diagnóstico.')
+      }
+    })()
+  }
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
   return <AppShell
     version={APP_VERSION}
@@ -245,8 +261,8 @@ export default function SupportApp() {
       <main className={cn('domus-scroll mx-auto min-w-0 space-y-4 p-4 md:p-5', provider ? 'max-w-5xl' : 'max-w-4xl')} aria-busy={busy}>
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
-        {error && <div className="space-y-2"><Alert variant="danger" role="alert">{error}</Alert>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
-        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} />}
+        {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
+        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
         <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
@@ -261,13 +277,7 @@ export default function SupportApp() {
             onCheckUpdates={() => setUpdateTrigger(trigger => trigger + 1)}
             onChangeServer={origin => void changeServer(origin)}
             onOpenAdvanced={() => navigate('advanced')}
-            onCopyDiagnostics={() => {
-              const payload = JSON.stringify({ version: APP_VERSION, events }, null, 2)
-              void navigator.clipboard.writeText(payload).then(
-                () => setNotice('Diagnóstico copiado.'),
-                () => setError('Não foi possível copiar o diagnóstico.'),
-              )
-            }}
+            onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
           />
         )}
       </main>

@@ -3,16 +3,17 @@ import { Square } from 'lucide-react'
 import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
 import { errorMessage } from '../services/support'
 import { NativeSessionPanel } from './NativeSessionPanel'
+import { SupportFailure } from './SupportFailure'
 import type { UiDiagnostic } from '../types/uiEvents'
-import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
-export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
+export function SupportWorkspace({ initial, onCipherChange, onDiagnostic, onCopyDiagnostics }: {
   initial: RelayStatus
   onCipherChange: (value: boolean | null) => void
   onDiagnostic?: UiDiagnostic
+  onCopyDiagnostics?: (requestId?: string) => void
 }) {
   const [status, setStatus] = useState(initial)
   const [error, setError] = useState('')
@@ -23,7 +24,7 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
     onDiagnostic?.('relay_state', status.state === 'error' ? 'failed' : 'succeeded', { state: status.state })
   }, [status.state, onDiagnostic])
   useEffect(() => {
-    setStatus(initial); setError(''); let live = true; let pending = false
+    setStatus(initial); setError(''); let live = true; let pending = false; let pollFailed = false
     const poll = async () => {
       if (pending) return; pending = true
       const revision = stopRevision.current
@@ -31,10 +32,13 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
         const current = await relayStatus()
         if (live && revision === stopRevision.current) {
           setStatus(current)
+          pollFailed = false
           if (revision === 0 || current.state === 'closed') setError('')
         }
       } catch (error) {
         if (live && revision === stopRevision.current) {
+          if (!pollFailed) onDiagnostic?.('ipc_error', 'failed', { stage: 'relay_status' })
+          pollFailed = true
           setError(errorMessage(error))
           void closeRelay().catch(() => {})
         }
@@ -42,7 +46,7 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
     }
     void poll(); const t = window.setInterval(() => void poll(), 1000)
     return () => { live = false; window.clearInterval(t) }
-  }, [initial])
+  }, [initial, onDiagnostic])
   const isReady = !error && !stopRequested && status.state === 'ready' && status.cipherReady === true
   const connecting = !error && !stopRequested && (status.state === 'connecting' || status.state === 'handshaking' || status.state === 'ready')
   const cipherState = isReady ? true : connecting ? false : null
@@ -62,10 +66,13 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
     setBusy(true)
     setError('')
     stopRevision.current++
+    onDiagnostic?.('relay_stop', 'started')
     try {
       setStatus(await closeRelay())
+      onDiagnostic?.('relay_stop', 'succeeded')
     } catch (error) {
       setError(errorMessage(error))
+      onDiagnostic?.('relay_stop', 'failed')
     } finally {
       setBusy(false)
     }
@@ -92,8 +99,12 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
       </div>
     </CardHeader>
     <CardContent className="space-y-3">
-      {error && <Alert role="alert" variant="danger">Estado atual não confirmado. Use Encerrar atendimento ou a parada pela bandeja do Windows. {error}</Alert>}
-      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} onDiagnostic={onDiagnostic} />}
+      {(error || status.state === 'error' || (!isReady && status.nativeError)) && <SupportFailure requestId={initial.requestId} onCopy={onCopyDiagnostics}>
+        {error ? 'Estado atual não confirmado. Use Encerrar atendimento ou a parada pela bandeja do Windows.'
+          : status.nativeError ? 'O compartilhamento foi interrompido. Confira o aplicativo no computador atendido.'
+            : 'A conexão foi interrompida. Confira a rede nas duas pontas antes de tentar novamente.'}
+      </SupportFailure>}
+      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} onDiagnostic={onDiagnostic} onCopyDiagnostics={onCopyDiagnostics} />}
       {!!status.message && <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Detalhes técnicos da conexão</summary><p className="mt-1.5 font-mono text-[11px] bg-domus-paper/60 p-2 rounded">{status.message}</p></details>}
     </CardContent>
   </Card>
