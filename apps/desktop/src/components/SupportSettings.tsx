@@ -16,10 +16,11 @@ interface SupportSettingsProps {
   onCheckUpdates: () => void
   onChangeServer: (origin: string) => void
   onOpenAdvanced: () => void
+  onCopyDiagnostics?: () => void
 }
 
 export function SupportSettings({
-  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced,
+  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced, onCopyDiagnostics,
 }: SupportSettingsProps) {
   const [draft, setDraft] = useState(apiUrl)
   const changed = draft.trim() !== apiUrl
@@ -93,6 +94,15 @@ export function SupportSettings({
           </details>
         </CardContent>
       </Card>
+      {onCopyDiagnostics && <Card as="section" aria-labelledby="settings-diagnostics-title">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle id="settings-diagnostics-title">Diagnóstico da sessão</CardTitle>
+            <CardDescription>Copie os eventos recentes para investigar falhas com a equipe de suporte.</CardDescription>
+          </div>
+          <Button type="button" variant="outline" onClick={onCopyDiagnostics}>Copiar diagnóstico</Button>
+        </CardContent>
+      </Card>}
     </div>
   )
 }

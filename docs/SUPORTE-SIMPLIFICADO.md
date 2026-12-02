@@ -17,8 +17,8 @@ sendo um site independente no item [8] do Ops.
 2. Gere o código e copie o link do convite avulso ou o código. Envie por canal
    privado. O Windows prepara uma chave DPAPI,
    faz a prova de posse na API e autentica o host sem conta pessoal.
-3. O prestador autenticado usa o código uma vez; o host consulta pedidos a cada
-   cinco segundos, sem pedir atualização manual contínua.
+3. O prestador autenticado usa o código uma vez. O host consulta pedidos a cada
+   2,5 segundos e atualiza o histórico de convites em uma consulta separada.
 4. Revise no diálogo Windows o prestador, fingerprint, escopo e validade.
    Compare a identidade por canal independente. Recusar não inicia mídia.
 5. Se aprovado, conecte o atendimento. O compartilhamento só começa após outro
@@ -50,8 +50,24 @@ para receber novos pedidos; consentimento, lease e compartilhamento não são re
    protegida. O compartilhamento depende da autorização do monitor.
 
 O link usa o servidor configurado no desktop e leva o código no fragmento da URL.
-Se aberto no navegador, mostra como colar o link no aplicativo. O pedido só é
-enviado após a ação **Solicitar atendimento** no desktop.
+A página oferece **Abrir no RemoteDesk** para o app Windows instalado. Também é
+possível colar o endereço completo no app. A abertura só prepara a revisão.
+O pedido é enviado após a ação **Solicitar atendimento** no desktop.
+
+No host, **Pausar mouse e teclado** bloqueia novos comandos e libera teclas e
+botões pendentes. A imagem segue ativa. Para conceder controle novamente, inicie
+outro atendimento e repita a aprovação. A pausa não altera o prazo da sessão.
+
+Em **Configurações → Copiar diagnóstico**, exporte até 300 eventos recentes do
+aplicativo. A exportação é voluntária e inclui ações, resultados e IDs de
+correlação. A trilha da API e do relay continua registrando pedidos, decisões
+e vida útil do canal. Evite copiar mensagens da tela ou segredos para chamados.
+
+Para medir instalação rápida, cronometre separadamente download, instalação
+e primeira abertura até **Receber suporte**. Use o mesmo candidato assinado em
+um Windows com WebView2 e em um Windows que precise instalar esse componente.
+Para o técnico, meça também o tempo até a revisão de um link com o app fechado
+e aberto. Dez segundos é a meta de produto, sujeita a essas medições.
 
 O tráfego principal passa por comandos nativos com operações HTTP enumeradas e
 destinos fixos relativos à origem configurada. TLS, hostname e redirects são

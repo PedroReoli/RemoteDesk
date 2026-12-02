@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Keyboard, Power, Scaling, ShieldCheck } from 'lucide-react'
 import { RemoteCanvasViewer } from './RemoteCanvasViewer'
 import { listMonitors, type DisplayInfo, type FramePayload } from '../services/tauriIpc'
-import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
+import { startNativeSession, openSessionView, closeNativeSession, sendSessionInput, releaseSessionInput, pauseNativeControl, onSessionFrame, onSessionEnded, type SessionInput } from '../services/nativeSession'
+import type { UiAction, UiOutcome } from '../types/uiEvents'
 import type { RelayStatus } from '../services/relay'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
@@ -10,7 +11,7 @@ import { Checkbox } from './ui/checkbox'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; onUpdate: (s: RelayStatus) => void }) {
+export function NativeSessionPanel({ status, onUpdate, onDiagnostic }: { status: RelayStatus; onUpdate: (s: RelayStatus) => void; onDiagnostic?: (action: UiAction, outcome: UiOutcome) => void }) {
   const [monitors, setMonitors] = useState<DisplayInfo[]>([])
   const [display, setDisplay] = useState<number | null>(null)
   const [frame, setFrame] = useState<FramePayload | null>(null)
@@ -22,9 +23,12 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
   const generation = status.generation
+  const secondsLeft = status.remainingMs === undefined ? null : Math.ceil(status.remainingMs / 1000)
+  const deadlineLabel = secondsLeft === null ? null : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
   const view = status.viewOpen === true && status.live === true && !ended
-  const current = useRef({ view, control, generation, requestId: status.requestId })
-  current.current = { view, control, generation, requestId: status.requestId }
+  const mayControl = control && !status.controlPaused
+  const current = useRef({ view, control: mayControl, generation, requestId: status.requestId })
+  current.current = { view, control: mayControl, generation, requestId: status.requestId }
   const moveTime = useRef(0)
   const pendingClose = useRef<{ requestId: string; generation: number } | null>(null)
 
@@ -136,9 +140,10 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
         <h3 id="native-session-title" className="text-sm font-semibold">{status.role === 'agent' ? 'Compartilhar tela' : 'Tela remota'}</h3>
         <p className="text-xs text-domus-muted">{status.role === 'agent'
           ? 'Escolha o monitor e confirme no Windows.'
-          : view ? (control ? 'Mouse e teclado ativos' : 'Somente visualização') : 'Aguardando a tela autorizada pela pessoa atendida.'}</p>
+          : view ? (mayControl ? 'Mouse e teclado ativos' : 'Somente visualização') : 'Aguardando a tela autorizada pela pessoa atendida.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {status.live && deadlineLabel !== null && <span className="tabular-nums text-xs text-domus-muted">Prazo local {deadlineLabel}</span>}
         {status.role === 'operator' && view && (
           <Button size="sm" variant="secondary" aria-pressed={expanded} onClick={() => setExpanded(v => !v)}>
             {expanded ? 'Recolher visualização' : 'Expandir visualização'}
@@ -160,18 +165,31 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
         }}>Listar monitores locais</Button>
       </div>
       <Button disabled={!status.live || !status.cipherReady || display === null || status.nativeActive || busy} onClick={() => void run(() => startNativeSession(status.requestId, generation, display!))}>Autorizar no Windows e iniciar compartilhamento</Button>
-      {status.nativeActive && <p role="status" className="text-xs font-medium text-domus-success">Monitor autorizado em compartilhamento · {status.scope === 'CONTROL' ? 'Controle remoto permitido' : 'Somente visualização'}</p>}
+      {status.nativeActive && status.scope === 'CONTROL' && <Button type="button" variant="outline" disabled={busy || status.controlPaused} onClick={() => void run(async () => {
+        onDiagnostic?.('control_pause', 'started')
+        try {
+          const next = await pauseNativeControl(status.requestId, generation)
+          onDiagnostic?.('control_pause', 'succeeded')
+          return next
+        } catch (error) {
+          onDiagnostic?.('control_pause', 'failed')
+          throw error
+        }
+      })}>Pausar mouse e teclado</Button>}
+      {status.nativeActive && <p role="status" className="text-xs font-medium text-domus-success">{status.controlPaused
+        ? status.controlPauseConfirmed ? 'Controle pausado. A tela continua visível. Para voltar a controlar, inicie um novo atendimento.' : 'Bloqueio solicitado. Aguardando liberação de mouse e teclado.'
+        : status.scope === 'CONTROL' ? 'Monitor em compartilhamento. Controle remoto permitido.' : 'Monitor em compartilhamento. Somente visualização.'}</p>}
     </> : <>
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-domus-border bg-domus-surface/90 px-3 py-2 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" disabled={!status.live || !status.cipherReady || status.remoteDisplay === null || status.remoteDisplay === undefined || busy || view || ended} onClick={() => void run(() => openSessionView(status.requestId, generation))}>Abrir tela autorizada pelo host</Button>
           <Label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-            <Checkbox checked={control} disabled={!view || status.scope !== 'CONTROL'} onChange={e => { if (e.target.checked) setControl(true); else release() }} />
-            <span className={control ? 'text-domus-accent font-semibold' : 'text-domus-ink'}>
-              {control ? 'Controle ativo (mouse e teclado)' : 'Enviar entrada à máquina remota'}
+            <Checkbox checked={mayControl} disabled={!view || status.scope !== 'CONTROL' || status.controlPaused} onChange={e => { if (e.target.checked) setControl(true); else release() }} />
+            <span className={mayControl ? 'text-domus-accent font-semibold' : 'text-domus-ink'}>
+              {status.controlPaused ? 'Controle pausado pela pessoa atendida' : mayControl ? 'Controle ativo (mouse e teclado)' : 'Enviar entrada à máquina remota'}
             </span>
           </Label>
-          {view && control && (
+          {view && mayControl && (
             <div className="relative">
               <Button
                 type="button"
@@ -250,7 +268,7 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
         </div>
       </div>
       <div className={expanded && view ? 'min-h-0 flex-1 overflow-hidden rounded-lg border border-domus-border bg-domus-bg' : 'aspect-video min-h-56 overflow-hidden rounded-lg border border-domus-border bg-domus-bg'}>
-        <RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} scaleMode={scaleMode} enableIpcDispatch={false} onSessionInput={control ? input : undefined} onSessionBlur={release} />
+        <RemoteCanvasViewer currentFrame={frame} status={view ? 'connected' : 'ended'} scaleMode={scaleMode} enableIpcDispatch={false} onSessionInput={mayControl ? input : undefined} onSessionBlur={release} />
       </div>
     </>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}

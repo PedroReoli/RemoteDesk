@@ -5,6 +5,7 @@ import { prepareSupportHost, hostCall, scopeLabel, errorMessage, type HostSnapsh
 import { listHostRequests, type HostEntry } from '../services/hostConsent'
 import { HostConsent } from './HostConsent'
 import { supportInviteLink } from '../services/supportInvite'
+import type { UiDiagnostic } from '../types/uiEvents'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -14,10 +15,11 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onConnect, connectionBusy }: {
+export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onConnect, connectionBusy, onDiagnostic }: {
   apiUrl: string; prepared: boolean; setPrepared: (ready: boolean) => void; entries: HostEntry[];
   onEntries: (entries: HostEntry[]) => void; onConnect: (id: string) => void;
   connectionBusy: boolean;
+  onDiagnostic: UiDiagnostic;
 }) {
   const [mode, setMode] = useState<'ONCE' | 'RECURRING'>('ONCE')
   const [scope, setScope] = useState<'VIEW' | 'CONTROL'>('VIEW')
@@ -26,6 +28,8 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [requestsError, setRequestsError] = useState(false)
+  const [snapshotError, setSnapshotError] = useState(false)
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [clock, setClock] = useState(Date.now)
@@ -34,50 +38,86 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
   useEffect(() => {
     generation.current++; setCode(null); setSnapshot(null); setError(''); setNotice(''); setCopied(false)
+    setRequestsError(false); setSnapshotError(false)
   }, [apiUrl])
   useEffect(() => {
     if (!prepared || !native) return
-    let live = true; let pending = false
-    const poll = async () => {
-      if (pending) return; pending = true
+    let live = true
+    let requestsBusy = false
+    let snapshotBusy = false
+    let requestsFailed = false
+    let snapshotFailed = false
+    const pollRequests = async () => {
+      if (requestsBusy) return
+      requestsBusy = true
       try {
-        const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
         const rows = await listHostRequests()
         if (live) {
-          setSnapshot(data); onEntries(rows)
+          onEntries(rows)
+          if (requestsFailed) onDiagnostic('support_poll', 'succeeded', { surface: 'requests' })
+          requestsFailed = false
+          setRequestsError(false)
+        }
+      } catch {
+        if (live) {
+          if (!requestsFailed) onDiagnostic('support_poll', 'failed', { surface: 'requests' })
+          requestsFailed = true
+          setRequestsError(true)
+        }
+      } finally { requestsBusy = false }
+    }
+    const pollSnapshot = async () => {
+      if (snapshotBusy) return
+      snapshotBusy = true
+      try {
+        const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot')
+        if (live) {
+          setSnapshot(data)
           setCode(previous => {
             const current = data.codes.find(c => c.id === previous?.id)
             return current?.consumedAt || current?.revokedAt ? null : previous
           })
-          setError('')
+          if (snapshotFailed) onDiagnostic('support_poll', 'succeeded', { surface: 'history' })
+          snapshotFailed = false
+          setSnapshotError(false)
         }
-      } catch (error) { if (live) setError(errorMessage(error)) }
-      finally { pending = false }
+      } catch {
+        if (live) {
+          if (!snapshotFailed) onDiagnostic('support_poll', 'failed', { surface: 'history' })
+          snapshotFailed = true
+          setSnapshotError(true)
+        }
+      } finally { snapshotBusy = false }
     }
-    void poll(); const timer = window.setInterval(() => void poll(), 5000)
-    return () => { live = false; window.clearInterval(timer) }
-  }, [apiUrl, prepared, native, onEntries])
+    void pollSnapshot(); void pollRequests()
+    const requestsTimer = window.setInterval(() => void pollRequests(), 2500)
+    const snapshotTimer = window.setInterval(() => void pollSnapshot(), 7500)
+    return () => { live = false; window.clearInterval(requestsTimer); window.clearInterval(snapshotTimer) }
+  }, [apiUrl, prepared, native, onEntries, onDiagnostic])
   const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
   const progressPercent = Math.min(100, Math.max(0, (seconds / 600) * 100))
   const inviteLink = code?.code && code.mode === 'ONCE' ? supportInviteLink(apiUrl, code.code) : null
   async function create() {
     if (busy) return
     const attempt = generation.current; setBusy(true); setError(''); setNotice(''); setCode(null); setCopied(false)
+    onDiagnostic('code_generate', 'started', { mode, scope })
     try {
       if (!prepared) { await prepareSupportHost(apiUrl); if (attempt !== generation.current) return; setPrepared(true) }
       const created = await hostCall<SupportCode>(apiUrl, 'create', { mode, scope, acknowledged })
-      if (attempt === generation.current) { setCode(created); setAcknowledged(false) }
-    } catch (error) { if (attempt === generation.current) setError(errorMessage(error)) }
+      if (attempt === generation.current) { setCode(created); setAcknowledged(false); onDiagnostic('code_generate', 'succeeded', { mode, scope }) }
+    } catch (error) { if (attempt === generation.current) { setError(errorMessage(error)); onDiagnostic('code_generate', 'failed', { mode, scope }) } }
     finally { setBusy(false) }
   }
   async function revoke(id: string) {
     if (busy) return
     setBusy(true); setError(''); setNotice('Encerrando o canal local e revogando a autorização…')
+    onDiagnostic('permission_revoke', 'started')
     try {
       await hostCall(apiUrl, 'revoke', { id }); setNotice('Autorização revogada. Novos pedidos por esse vínculo foram bloqueados.')
+      onDiagnostic('permission_revoke', 'succeeded')
       setCode(current => current?.id === id ? null : current)
       const data = await hostCall<HostSnapshot>(apiUrl, 'snapshot'); setSnapshot(data)
-    } catch (error) { setError(errorMessage(error)); setNotice('Revogação remota não confirmada. Tente novamente; o fechamento local foi solicitado.') }
+    } catch (error) { onDiagnostic('permission_revoke', 'failed'); setError(errorMessage(error)); setNotice('Revogação remota não confirmada. Tente novamente; o fechamento local foi solicitado.') }
     finally { setBusy(false) }
   }
   function copyCode() {
@@ -151,6 +191,8 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
           <Button size="sm" disabled={!native || busy || connectionBusy} onClick={() => onConnect(e.request.id)}>Conectar atendimento aprovado</Button>
         </Alert>
       ))}
+      {requestsError && <Alert role="status" variant="warning">Pedidos indisponíveis. O aplicativo tenta novamente automaticamente.</Alert>}
+      {snapshotError && <Alert role="status" variant="warning">Histórico de convites indisponível.</Alert>}
       <HostConsent entries={entries} onUpdate={onEntries} />
       {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5"><div><p className="text-sm font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-xs text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><Button variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onClick={() => void revoke(c.id)}>Revogar autorização</Button></li>)}</ul></CardContent></Card>}
     </>}

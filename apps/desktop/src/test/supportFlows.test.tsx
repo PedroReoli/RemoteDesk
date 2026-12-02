@@ -44,6 +44,39 @@ async function render() {
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
 const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
+it('opens an incoming link for review without redeeming it', async () => {
+  native()
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'take_support_invite') return `https://desk.reolicodeapi.com/convite#${fixtureCode}`
+    if (command === 'restore_support_host') return null
+    return closed
+  })
+  const view = await render()
+  try {
+    expect(view.container.querySelector('h1')?.textContent).toBe('Prestar suporte')
+    expect(view.container.textContent).toContain('Convite recebido')
+    expect(view.container.querySelector('#provider-password')).not.toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('support_operator_call', expect.anything())
+    expect(localStorage.getItem('remotedesk.supportMode')).toBeNull()
+  } finally { await view.cleanup() }
+})
+
+it('continues to fetch pending requests when the host history fails', async () => {
+  native()
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'restore_support_host') return { deviceId: 'test-host' }
+    if (command === 'support_host_call') throw new Error('test history outage')
+    if (command === 'host_consent_status' || command === 'list_host_requests') return []
+    return closed
+  })
+  const view = await render()
+  try {
+    expect(invoke).toHaveBeenCalledWith('list_host_requests')
+    expect(view.container.textContent).toContain('Histórico de convites indisponível')
+    expect(view.container.textContent).not.toContain('Pedidos indisponíveis')
+  } finally { await view.cleanup() }
+})
+
 it('defaults to receiving support without account fields and hides provider tools until explicitly enabled', async () => {
   const view = await render()
   try {

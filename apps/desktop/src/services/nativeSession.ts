@@ -11,5 +11,6 @@ export async function openSessionView(requestId: string, generation: number) { n
 export async function closeNativeSession(requestId: string, generation: number) { native(); return invoke<void>('close_native_session', { requestId, generation }) }
 export async function sendSessionInput(requestId: string, generation: number, event: SessionInput) { native(); return invoke<void>('send_session_input', { requestId, generation, event }) }
 export async function releaseSessionInput(requestId: string, generation: number) { native(); return invoke<void>('release_session_input', { requestId, generation }) }
+export async function pauseNativeControl(requestId: string, generation: number) { native(); return invoke<RelayStatus>('pause_native_control', { requestId, generation }) }
 export async function onSessionFrame(callback: (frame: SessionFrame) => void): Promise<UnlistenFn> { native(); return listen<SessionFrame>('session:frame', e => callback(e.payload)) }
 export async function onSessionEnded(callback: (event: { requestId: string; generation: number }) => void): Promise<UnlistenFn> { native(); return listen<{ requestId: string; generation: number }>('session:ended', e => callback(e.payload)) }

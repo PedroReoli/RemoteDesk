@@ -8,6 +8,18 @@ fn fixture_session() -> (
 ) {
     fixture_session_with_capacity(8)
 }
+
+#[test]
+fn host_pause_revokes_only_control_for_the_current_session() {
+    let (session, grant, _signals, _stopped) = fixture_session();
+    session.lease.authorize(grant).unwrap();
+    assert!(session.lease.check(true).is_ok());
+    session.lease.pause_control();
+    assert!(session.lease.check(false).is_ok());
+    assert!(session.lease.check(true).is_err());
+    assert!(session.command(Command::Release).is_ok());
+    assert!(session.lease.channel_fresh());
+}
 fn fixture_session_with_capacity(
     capacity: usize,
 ) -> (

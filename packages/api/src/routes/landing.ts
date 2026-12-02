@@ -633,6 +633,15 @@ function buildLandingHtml(nonce: { script: string; style: string }): string {
 }
 
 export const landingRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/assets/support-invite.js', async (_request, reply) => reply
+    .type('application/javascript; charset=utf-8')
+    .header('cache-control', 'no-store')
+    .send(`const open = document.getElementById('open-invite');
+const code = location.hash.slice(1);
+if (location.protocol === 'https:' && code.length === 86 && /^RD1\\.[A-Za-z0-9_-]{59}\\.[A-Za-z0-9_-]{22}$/.test(code)) {
+  open.href = 'domus-remotedesk://invite/?link=' + encodeURIComponent(location.origin + '/convite#' + code);
+  open.hidden = false;
+}`))
   app.get('/convite', async (_request, reply) => reply
     .type('text/html; charset=utf-8')
     .header('cache-control', 'no-store')
@@ -648,10 +657,12 @@ export const landingRoutes: FastifyPluginAsync = async (app) => {
 <body>
   <main>
     <h1>Convite de suporte</h1>
-    <p>Copie o endereço completo desta página. No aplicativo Windows, abra <strong>Prestar suporte</strong> e cole o link no campo de convite.</p>
+    <p><a id="open-invite" hidden>Abrir no RemoteDesk</a></p>
+    <p>Se o aplicativo não abrir, copie o endereço completo e cole em <strong>Prestar suporte</strong>.</p>
     <p>A pessoa atendida precisa aprovar o pedido e escolher a tela no Windows.</p>
     <p><a href="/download">Baixar o RemoteDesk para Windows</a></p>
   </main>
+  <script src="/assets/support-invite.js" defer></script>
 </body>
 </html>`))
 

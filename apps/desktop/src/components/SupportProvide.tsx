@@ -3,6 +3,7 @@ import { Clipboard, ShieldCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { operatorLogin, operatorCall, statusLabels, scopeLabel, errorMessage, type OperatorSession, type SupportResult, type SupportRequest } from '../services/support'
 import { readSupportInvite } from '../services/supportInvite'
+import type { UiDiagnostic } from '../types/uiEvents'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -10,10 +11,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 
-export function SupportProvide({ apiUrl, session, onSession, result, onResult, onConnect, connectionBusy }: {
+export function SupportProvide({ apiUrl, session, onSession, result, onResult, onConnect, connectionBusy, pendingInvite, onInviteStaged, onDiagnostic }: {
   apiUrl: string; session: OperatorSession | null; onSession: (value: OperatorSession) => void;
   result: SupportResult | null; onResult: (value: SupportResult) => void; onConnect: (id: string) => void;
   connectionBusy: boolean;
+  pendingInvite?: string | null;
+  onInviteStaged?: () => void;
+  onDiagnostic?: UiDiagnostic;
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -28,6 +32,12 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
   const native = hasNativeAgent()
   const requestId = result?.request.id
   const accessToken = session?.accessToken
+  useEffect(() => {
+    if (pendingInvite) {
+      setInputCode(pendingInvite)
+      onInviteStaged?.()
+    }
+  }, [pendingInvite, onInviteStaged])
   useEffect(() => { const t = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(t) }, [])
   useEffect(() => {
     if (!accessToken || !requestId) { setFresh(false); return }
@@ -54,11 +64,12 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
     event.preventDefault(); if (busy) return
     const secret = password.current?.value || ''; if (password.current) password.current.value = ''
     setBusy(true); setError('')
+    onDiagnostic?.('operator_login', 'started')
     const origin = apiUrl
     try {
       const authenticated = await operatorLogin(origin, email.trim(), secret)
-      if (identity.current.apiUrl === origin) onSession(authenticated)
-    } catch (error) { setError(errorMessage(error)) }
+      if (identity.current.apiUrl === origin) { onSession(authenticated); onDiagnostic?.('operator_login', 'succeeded') }
+    } catch (error) { setError(errorMessage(error)); onDiagnostic?.('operator_login', 'failed') }
     finally { setBusy(false) }
   }
   const inviteCode = readSupportInvite(inputCode, apiUrl)
@@ -74,10 +85,11 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
     event.preventDefault(); if (busy || !session || !inviteCode) return
     setInputCode('')
     setBusy(true); setError(''); const token = session.accessToken
+    onDiagnostic?.('request_send', 'started')
     try {
       const requested = await operatorCall<SupportResult>(apiUrl, token, 'redeem', { code: inviteCode })
-      if (identity.current.apiUrl === apiUrl && identity.current.token === token) onResult(requested)
-    } catch (error) { setError(errorMessage(error)) }
+      if (identity.current.apiUrl === apiUrl && identity.current.token === token) { onResult(requested); onDiagnostic?.('request_send', 'succeeded') }
+    } catch (error) { setError(errorMessage(error)); onDiagnostic?.('request_send', 'failed') }
     finally { setBusy(false) }
   }
   const status = result && Date.parse(result.request.expiresAt) <= clock && ['PENDING', 'APPROVED'].includes(result.request.status) ? 'EXPIRED' : result?.request.status

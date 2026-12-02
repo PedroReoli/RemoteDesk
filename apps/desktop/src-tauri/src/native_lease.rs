@@ -48,6 +48,7 @@ pub struct Lease {
     pub binding: Binding,
     deadline: Instant,
     stopped: AtomicBool,
+    control_paused: AtomicBool,
     state: Mutex<State>,
     io: Mutex<()>,
 }
@@ -80,6 +81,7 @@ impl Lease {
             binding,
             deadline,
             stopped: AtomicBool::new(false),
+            control_paused: AtomicBool::new(false),
             state: Mutex::new(State {
                 confirmed: false,
                 guard: None,
@@ -143,16 +145,30 @@ impl Lease {
     }
     pub fn check(&self, control: bool) -> Result<(), String> {
         let s = self.state.lock().map_err(|_| "Lease indisponível.")?;
-        if !self.fresh(&s) || s.grant.is_none() || (control && self.binding.scope != "CONTROL") {
+        if !self.fresh(&s)
+            || s.grant.is_none()
+            || (control && (self.binding.scope != "CONTROL" || self.control_paused()))
+        {
             return Err("IO sem consentimento local fresco ou permissão.".into());
         }
         Ok(())
+    }
+    pub fn control_paused(&self) -> bool {
+        self.control_paused.load(Ordering::SeqCst)
+    }
+    pub fn pause_control(&self) -> bool {
+        !self.control_paused.swap(true, Ordering::SeqCst)
     }
     pub fn channel_fresh(&self) -> bool {
         self.state.lock().is_ok_and(|s| self.fresh(&s))
     }
     pub fn cipher_confirmed(&self) -> bool {
         self.state.lock().is_ok_and(|s| s.confirmed)
+    }
+    pub fn remaining_ms(&self) -> u64 {
+        self.deadline
+            .saturating_duration_since(Instant::now())
+            .as_millis() as u64
     }
     pub fn monitor(&self) -> Result<MonitorStamp, String> {
         self.check(false)?;

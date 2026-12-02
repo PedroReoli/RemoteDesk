@@ -6,6 +6,8 @@ export interface RelayStatus {
   host: string; port: number; received: number; lastKind: string; message: string
   generation?: number; cipherReady?: boolean; live?: boolean; nativeActive?: boolean; viewOpen?: boolean; remoteDisplay?: number | null
   nativeError?: string | null
+  controlPaused?: boolean; controlPauseConfirmed?: boolean
+  remainingMs?: number
   sentFrames?: number; droppedFrames?: number; sentBytes?: number
 }
 function native() { if (!hasNativeAgent()) throw new Error('Relay exige o aplicativo Windows instalado.') }

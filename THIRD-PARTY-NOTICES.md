@@ -1,6 +1,6 @@
 # Third-Party Notices — Domus RemoteDesk
 
-Atualizado em 14/11/2026. Este inventário cobre as dependências diretas do runtime
+Atualizado em 02/12/2026. Este inventário cobre as dependências diretas do runtime
 e as ferramentas principais. `pnpm-lock.yaml` e `apps/desktop/src-tauri/Cargo.lock`
 são a fonte exata para versões e dependências transitivas do candidato.
 
@@ -36,6 +36,7 @@ código AGPL/GPL é incorporado ao executável, instalador ou runtime atual.
 | Dependência | Licença | Finalidade |
 | :--- | :--- | :--- |
 | `tauri`, `tauri-build` | Apache-2.0 OR MIT | Runtime, janela, tray e empacotamento |
+| `tauri-plugin-deep-link`, `tauri-plugin-single-instance` | Apache-2.0 OR MIT | Abertura de convite no Windows em uma única instância |
 | `xcap` | Apache-2.0 | Captura de monitores |
 | `enigo` | MIT | Entrada nativa autorizada |
 | `image` | MIT OR Apache-2.0 | Codificação e validação JPEG |

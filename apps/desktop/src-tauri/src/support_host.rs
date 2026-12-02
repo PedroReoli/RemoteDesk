@@ -73,7 +73,14 @@ pub(crate) async fn credentials(
                     .into(),
             );
         }
-        if current.expires > Instant::now() + Duration::from_secs(15) {
+        let active = app.state::<crate::relay_client::RelayState>().status()?;
+        if current.expires > Instant::now() + Duration::from_secs(15)
+            || (active.role == "agent"
+                && matches!(
+                    active.state.as_str(),
+                    "connecting" | "handshaking" | "ready"
+                ))
+        {
             return Ok(current);
         }
     }

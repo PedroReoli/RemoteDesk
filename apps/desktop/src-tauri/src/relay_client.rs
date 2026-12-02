@@ -34,6 +34,9 @@ pub struct RelayStatus {
     pub live: bool,
     pub native_active: bool,
     pub view_open: bool,
+    pub control_paused: bool,
+    pub control_pause_confirmed: bool,
+    pub remaining_ms: u64,
     pub remote_display: Option<u32>,
     pub native_error: Option<String>,
     pub sent_frames: u64,
@@ -128,6 +131,9 @@ impl RelayState {
         if a.status.scope != "CONTROL" || !a.native.viewing() || !a.native.lease.channel_fresh() {
             return Err("Entrada não autorizada ou tela sem vínculo vivo.".into());
         }
+        if a.native.lease.control_paused() {
+            return Ok(());
+        }
         let object = event.as_object_mut().ok_or("Entrada inválida.")?;
         if object.contains_key("type") || object.contains_key("seq") {
             return Err("Sequência e tipo são definidos no processo nativo.".into());
@@ -162,6 +168,10 @@ impl RelayState {
                 s.live = a.native.lease.channel_fresh();
                 s.native_active = a.native.running();
                 s.view_open = a.native.viewing();
+                s.control_paused = a.native.lease.control_paused();
+                s.control_pause_confirmed =
+                    a.native.pause_confirmed() || (s.role == "operator" && s.control_paused);
+                s.remaining_ms = a.native.lease.remaining_ms();
                 s.remote_display = a.native.remote_display();
                 s.native_error = a.native.error();
                 let metrics = a.native.transfer_metrics();
@@ -472,6 +482,7 @@ pub(crate) async fn start(
                                 },
                                 crate::encrypted_session::Received::Input(input)=>{if a.native.command(crate::native_session::Command::Input(input)).is_err(){a.native.stop();}},
                                 crate::encrypted_session::Received::MediaReady(id)=>{if a.native.remote_ready(id).is_err(){a.native.stop();}},
+                                crate::encrypted_session::Received::ControlPaused=>{a.native.lease.pause_control();},
                                 crate::encrypted_session::Received::ReleaseInput
                                     if a.native.command(crate::native_session::Command::Release).is_err() => a.native.stop(),
                                 crate::encrypted_session::Received::ReleaseInput=>{},

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { getApiUrl, configureApi } from './services/apiClient'
 import { hasNativeAgent } from './services/agentPairing'
-import { closeRelayIfNative, type RelayStatus } from './services/relay'
+import { closeRelayIfNative, relayStatus, type RelayStatus } from './services/relay'
 import { connectSupportHost, connectSupportOperator, restoreSupportHost, errorMessage, type OperatorSession, type SupportResult } from './services/support'
 import { useHostConsentStatus } from './components/HostConsent'
 import { NativeSessionIndicator } from './components/NativeSessionIndicator'
@@ -22,11 +24,12 @@ import { useTutorial } from './hooks/useTutorial'
 import { useToasts } from './hooks/useToasts'
 import type { ToastInput, ToastItem } from './types/toast'
 import { createCorrelationId } from './services/uiEventLog'
+import { readSupportInvite } from './services/supportInvite'
 import type { UiAction, UiOutcome } from './types/uiEvents'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
-const APP_VERSION = '0.1.1'
+const APP_VERSION = '0.1.2'
 type Page = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
@@ -44,6 +47,7 @@ export default function SupportApp() {
   const [session, setSession] = useState<OperatorSession | null>(null)
   const [result, setResult] = useState<SupportResult | null>(null)
   const [prepared, setPrepared] = useState(false)
+  const [pendingInvite, setPendingInvite] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<RelayStatus | null>(null)
   const [observedCipher, setObservedCipher] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
@@ -94,7 +98,7 @@ export default function SupportApp() {
   }, [session, apiUrl, notify, record])
   async function clearAccess() {
     // Retaining the old token is never necessary to retry a native local stop.
-    epoch.current++; setSession(null); setResult(null); setWorkspace(null); configureApi(apiUrl, '', 'bearer')
+    epoch.current++; setSession(null); setResult(null); setWorkspace(null); setPendingInvite(null); configureApi(apiUrl, '', 'bearer')
     await closeRelayIfNative()
   }
   async function changeServer(input: string) {
@@ -173,6 +177,40 @@ export default function SupportApp() {
     }
   }
   const activeRequest = !!result && ['PENDING', 'APPROVED'].includes(result.request.status) && Date.parse(result.request.expiresAt) > Date.now()
+  const inviteBlocked = useRef(false)
+  inviteBlocked.current = busy || activeRequest
+  const clearPendingInvite = useCallback(() => setPendingInvite(null), [])
+  useEffect(() => {
+    if (!hasNativeAgent()) return
+    let live = true
+    let dispose: (() => void) | undefined
+    const receiveInvite = async () => {
+      if (!live) return
+      const link = await invoke<string | null>('take_support_invite')
+      if (!live || !link) return
+      const code = readSupportInvite(link, apiUrl)
+      const status = code && !inviteBlocked.current ? await relayStatus() : null
+      if (!live) return
+      if (!code || inviteBlocked.current || (status && !['closed', 'error'].includes(status.state))) {
+        shellEvent('invite_open', 'failed', { reason: code ? 'active_session' : 'wrong_origin' })
+        setNotice(code ? 'Encerre o atendimento ativo antes de abrir outro convite.' : 'O link não pertence ao servidor de suporte configurado.')
+        return
+      }
+      setPendingInvite(code)
+      setProvider(true)
+      setPage('provide')
+      setError('')
+      setNotice('Convite recebido. Revise a solicitação antes de continuar.')
+      shellEvent('invite_open', 'succeeded')
+    }
+    const report = () => { if (live) shellEvent('invite_open', 'failed', { reason: 'native_event' }) }
+    void listen('support:invite', () => { void receiveInvite().catch(report) }).then(unlisten => {
+      if (!live) { unlisten(); return }
+      dispose = unlisten
+      return receiveInvite()
+    }).catch(report)
+    return () => { live = false; dispose?.() }
+  }, [apiUrl, shellEvent])
   const shellTutorial = useTutorial(shellEvent)
   const shellSidebar = useSidebarLayout()
   const openLogged = useRef(false)
@@ -208,9 +246,9 @@ export default function SupportApp() {
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><Alert variant="danger" role="alert">{error}</Alert>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
-        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} />}
-        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} /></div>
-        {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
+        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} />}
+        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} /></div>
+        {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
         {page === 'settings' && (
           <SupportSettings
@@ -223,6 +261,13 @@ export default function SupportApp() {
             onCheckUpdates={() => setUpdateTrigger(trigger => trigger + 1)}
             onChangeServer={origin => void changeServer(origin)}
             onOpenAdvanced={() => navigate('advanced')}
+            onCopyDiagnostics={() => {
+              const payload = JSON.stringify({ version: APP_VERSION, events }, null, 2)
+              void navigator.clipboard.writeText(payload).then(
+                () => setNotice('Diagnóstico copiado.'),
+                () => setError('Não foi possível copiar o diagnóstico.'),
+              )
+            }}
           />
         )}
       </main>
