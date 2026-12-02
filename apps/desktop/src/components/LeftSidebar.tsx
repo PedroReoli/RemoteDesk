@@ -14,7 +14,7 @@ export interface LeftSidebarProps {
   mcpPaired?: boolean
 }
 
-export function LeftSidebar({ provider, page, version, navigate, onStartTutorial, mcpPaired }: LeftSidebarProps) {
+export function LeftSidebar({ provider, page, version, navigate, onStartTutorial }: LeftSidebarProps) {
   const nav = (id: NavPage, Icon: LucideIcon) => {
     const hidden = !provider && (id === 'provide' || id === 'connections')
     if (hidden) return null
@@ -51,7 +51,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
           </>}
           <p className="px-3 pt-3 text-xs font-medium text-domus-muted">Aplicativo</p>
           {nav('history', History)}
-          {mcpPaired && nav('agents', Plug)}
+          {nav('agents', Plug)}
           {nav('settings', Settings)}
           <Button
             id="tutorial-trigger"

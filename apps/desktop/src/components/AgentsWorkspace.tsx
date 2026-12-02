@@ -29,11 +29,16 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
     executeCatalog: false,
   })
 
+  const serverPermsKey = session?.permissions ? JSON.stringify(session.permissions) : ''
   useEffect(() => {
     if (session?.permissions) {
       setDraft(session.permissions)
     }
-  }, [session?.permissions])
+    // Only sync when server-side granted permissions actually change, not on every 1s poll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverPermsKey])
+
+  const controlsDisabled = pairing.busy || !session?.active
 
   const clientLabel = session
     ? [session.client.clientName || 'Cliente MCP', session.client.subject, session.client.clientId]
@@ -84,15 +89,15 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {session?.controlPaused ? (
-              <Button type="button" variant="outline" disabled={pairing.busy || !session?.active} onClick={() => void pairing.resumeAgentControl()}>
+              <Button type="button" variant="outline" disabled={controlsDisabled} onClick={() => void pairing.resumeAgentControl()}>
                 <Play aria-hidden="true" /> Retomar controle
               </Button>
             ) : (
-              <Button type="button" variant="outline" disabled={pairing.busy || !session?.active} onClick={() => void pairing.pauseAgentControl()}>
+              <Button type="button" variant="outline" disabled={controlsDisabled} onClick={() => void pairing.pauseAgentControl()}>
                 <Pause aria-hidden="true" /> Pausar controle
               </Button>
             )}
-            <Button type="button" variant="danger" disabled={pairing.busy} onClick={() => void pairing.revokeAgentSession()}>
+            <Button type="button" variant="danger" disabled={controlsDisabled} onClick={() => void pairing.revokeAgentSession()}>
               <Square aria-hidden="true" /> Encerrar acesso
             </Button>
           </div>
@@ -130,44 +135,44 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
         <CardContent className="space-y-3">
           <div className="grid gap-2.5 sm:grid-cols-2">
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
               <span>Informações do sistema (`remotedesk_system_info`)</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
               <span>Listar processos (`remotedesk_processes`)</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
               <span>Encerrar/reiniciar apps autorizados</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
               <span>Ler pasta e arquivos autorizados</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
               <span>Criar/editar arquivos (sobrescrita confirma)</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
               <span>Ver tela e listar/trocar monitores</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
               <span>Controlar mouse e teclado</span>
             </label>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
+              <Checkbox disabled={controlsDisabled} checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
               <span>Operações do catálogo aprovado (`remotedesk_execute`)</span>
             </label>
           </div>
 
           <div className="flex flex-wrap gap-2 pt-2">
-            <Button type="button" disabled={pairing.busy || !session?.active} onClick={() => void pairing.grantAgentPermissions(draft, false)}>
+            <Button type="button" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions(draft, false)}>
               Aplicar permissões
             </Button>
-            <Button type="button" variant="outline" disabled={pairing.busy || !session?.active} onClick={() => void pairing.grantAgentPermissions({ ...draft, filesRead: true }, true)}>
+            <Button type="button" variant="outline" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions({ ...draft, filesRead: true }, true)}>
               <FolderOpen aria-hidden="true" /> Escolher pasta autorizada…
             </Button>
           </div>

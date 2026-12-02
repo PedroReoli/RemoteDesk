@@ -44,7 +44,7 @@ async function render() {
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
 const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
-it('shows Agents only after MCP discovery and returns to Settings when stopped', async () => {
+it('shows Agents by default with post-connection options disabled until active', async () => {
   native()
   vi.useFakeTimers()
   let status = 'off'
@@ -60,10 +60,12 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
   const view = await render()
   try {
     const nav = view.container.querySelector('nav')
-    expect(nav?.textContent).not.toContain('Agentes')
-    await view.click('Configurações')
+    expect(nav?.textContent).toContain('Agentes')
+    await view.click('Agentes')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
+    const applyBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Aplicar permissões')) as HTMLButtonElement
+    expect(applyBtn?.disabled).toBe(true)
     await view.click('Iniciar no meu PC')
-    expect(nav?.textContent).not.toContain('Agentes')
     expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
     expect(view.container.textContent).not.toContain('masked-fixture')
     await view.click('Mostrar chave')
@@ -74,11 +76,8 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
     expect(invoke).toHaveBeenCalledWith('export_mcp_file', { format: 'vs_code' })
     status = 'paired'
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    await view.click('Agentes')
-    expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
     await view.click('Encerrar servidor MCP')
-    expect(nav?.textContent).not.toContain('Agentes')
-    expect(view.container.querySelector('h1')?.textContent).toBe('Configurações')
+    expect(nav?.textContent).toContain('Agentes')
   } finally { await view.cleanup() }
 })
 
@@ -96,7 +95,7 @@ it('shows an OAuth URL separately from the local pairing credentials', async () 
   })
   const view = await render()
   try {
-    await view.click('Configurações')
+    await view.click('Agentes')
     await view.click('Iniciar no meu PC')
     const local = view.container.querySelector('[aria-labelledby="mcp-pc-title"]')!
     expect(local.textContent).toContain('https://desk.example.invalid/mcp')
@@ -124,7 +123,7 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
   })
   const view = await render()
   try {
-    await view.click('Configurações')
+    await view.click('Agentes')
     await view.click('Túnel da OpenAI')
     const web = view.container.querySelector('[aria-labelledby="mcp-web-title"]')!
     expect(web.textContent).not.toContain('127.0.0.1')
