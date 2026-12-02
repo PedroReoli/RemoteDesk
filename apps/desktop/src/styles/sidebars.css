@@ -161,11 +161,15 @@
   .domus-sidebar--left {
     position: sticky;
     top: 0;
-    max-height: 100dvh;
-    overflow-y: auto;
-    border-block-end: 1px solid var(--domus-visual-border);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+    border-block-end: 0;
     border-inline-end: 1px solid var(--domus-visual-border);
-    border-radius: 0 0 0.8rem 0;
+  }
+
+  .domus-sidebar__menu {
+    overflow-y: auto;
   }
 }
 

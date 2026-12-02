@@ -34,7 +34,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
   }
   return (
     <aside aria-label="Menu do RemoteDesk" className="domus-sidebar domus-sidebar--left domus-scroll min-w-0">
-      <div>
+      <div className="domus-sidebar__menu">
         <div className="domus-sidebar__brand flex items-center gap-3 px-4 py-5">
           <img src={appIcon} alt="" width={40} height={40} className="size-10 shrink-0 rounded-lg" />
           <p className="text-sm font-bold leading-tight tracking-tight text-domus-ink">Domus RemoteDesk</p>
