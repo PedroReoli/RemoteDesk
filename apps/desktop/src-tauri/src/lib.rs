@@ -7,6 +7,7 @@ mod host_consent;
 mod mcp_agent_ipc;
 mod mcp_agent_session;
 mod mcp_audit;
+mod mcp_builtin_oauth;
 mod mcp_local;
 mod mcp_oauth;
 mod mcp_tool_dispatch;

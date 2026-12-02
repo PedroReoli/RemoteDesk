@@ -48,6 +48,7 @@ struct Endpoint {
     pairing: PairingConfig,
     state: Arc<Access>,
     task: tokio::task::JoinHandle<()>,
+    builtin_web: Option<crate::mcp_builtin_oauth::BuiltinWebTunnel>,
     #[cfg(windows)]
     tunnel: Option<crate::mcp_tunnel::Tunnel>,
 }
@@ -176,6 +177,7 @@ impl LocalMcp {
             pairing,
             state,
             task,
+            builtin_web: None,
             #[cfg(windows)]
             tunnel: None,
         });
@@ -282,7 +284,20 @@ pub async fn mcp_local_start(
 pub async fn mcp_pc_start(
     state: tauri::State<'_, LocalMcp>,
 ) -> Result<PairingStatus, &'static str> {
-    state.start_on(WebAccess::configured()?)
+    if let Some(web) = WebAccess::configured()? {
+        return state.start_on(Some(web));
+    }
+    let expires = Instant::now() + LIFETIME;
+    if let Some((web, builtin)) = crate::mcp_builtin_oauth::start_builtin_if_available(expires)? {
+        let status = state.start_on(Some(web))?;
+        if let Ok(mut current) = state.0.lock() {
+            if let Some(endpoint) = current.as_mut() {
+                endpoint.builtin_web = Some(builtin);
+            }
+        }
+        return Ok(status);
+    }
+    state.start_on(None)
 }
 
 #[tauri::command]
@@ -295,6 +310,11 @@ pub fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Option<String> {
 fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
     let current = state.0.lock().ok()?;
     let endpoint = current.as_ref().filter(|endpoint| endpoint.state.valid())?;
+    if let Some(builtin) = &endpoint.builtin_web {
+        if Instant::now() < builtin.expires {
+            return Some(builtin.approval_code.as_str().to_owned());
+        }
+    }
     let web = endpoint.state.web.as_ref()?;
     let public_url = std::env::var("REMOTEDESK_MCP_PUBLIC_URL").ok()?;
     let expires: u128 = std::env::var("REMOTEDESK_MCP_PILOT_DEADLINE_MS")

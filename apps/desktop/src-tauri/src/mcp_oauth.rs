@@ -59,6 +59,37 @@ impl WebAccess {
         }
     }
 
+    pub(crate) fn new_builtin(
+        public_url: &str,
+        port: u16,
+        issuer: &str,
+        introspection_url: &str,
+        client_id: &str,
+        secret: &str,
+        subject: &str,
+    ) -> Result<Self, &'static str> {
+        let url = https(public_url)?;
+        if url.path() != "/mcp" {
+            return Err(CONFIG_ERROR);
+        }
+        let introspection = Url::parse(introspection_url).map_err(|_| CONFIG_ERROR)?;
+        Ok(Self {
+            url,
+            port,
+            issuer: issuer.to_owned(),
+            introspection,
+            client_id: client_id.to_owned(),
+            secret: Zeroizing::new(secret.to_owned()),
+            subject: subject.to_owned(),
+            client: Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(Duration::from_secs(4))
+                .build()
+                .map_err(|_| CONFIG_ERROR)?,
+        })
+    }
+
     pub(crate) fn configured() -> Result<Option<Self>, &'static str> {
         let setting = |key| {
             env::var(key)
