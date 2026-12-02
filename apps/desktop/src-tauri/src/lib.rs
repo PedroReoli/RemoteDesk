@@ -5,6 +5,8 @@ pub mod auto_updater;
 pub mod capture;
 mod host_consent;
 pub mod input;
+#[cfg(windows)]
+mod invite_link;
 pub mod ipc;
 mod relay_client;
 mod relay_wire;
@@ -54,7 +56,13 @@ pub fn run() {
         commands::AppState::new().expect("Falha ao inicializar estado global do Domus RemoteDesk");
     startup::marker("building-runtime");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .plugin(tauri_plugin_deep_link::init())
+        .manage(invite_link::PendingInvite::default());
+    builder
         .manage(state)
         .manage(startup::StartupState::default())
         .manage(agent_pairing::PairingState::default())
@@ -109,6 +117,8 @@ pub fn run() {
                 support_host::restore_support_host,
                 support_host::support_host_call,
                 support_host::connect_support_host,
+                #[cfg(windows)]
+                invite_link::take_support_invite,
                 support_operator::support_operator_login,
                 support_operator::support_operator_call,
                 support_operator::connect_support_operator,
@@ -134,6 +144,7 @@ pub fn run() {
                 native_commands::close_native_session,
                 native_commands::send_session_input,
                 native_commands::release_session_input,
+                native_commands::pause_native_control,
                 auto_updater::check_for_app_update,
             ];
             handler(invoke)
@@ -141,6 +152,8 @@ pub fn run() {
         .setup(|app| {
             startup::marker("window-created-setup-entered");
             safety_tray::install(app)?;
+            #[cfg(windows)]
+            invite_link::install(app.handle());
             startup::marker("tray-ready");
             startup::initialize(app.handle(), app.path().app_local_data_dir()?);
             startup::marker("setup-returned");

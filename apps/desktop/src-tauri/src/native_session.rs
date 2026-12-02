@@ -31,6 +31,7 @@ pub struct NativeSession {
     running: AtomicBool,
     cleanup_unconfirmed: AtomicBool,
     view_open: AtomicBool,
+    pause_confirmed: AtomicBool,
     remote_display: Mutex<Option<u32>>,
     commands: Mutex<Option<mpsc::SyncSender<Command>>>,
     failure: Mutex<Option<String>>,
@@ -65,6 +66,7 @@ impl NativeSession {
             running: AtomicBool::new(false),
             cleanup_unconfirmed: AtomicBool::new(false),
             view_open: AtomicBool::new(false),
+            pause_confirmed: AtomicBool::new(false),
             remote_display: Mutex::new(None),
             commands: Mutex::new(None),
             failure: Mutex::new(None),
@@ -160,6 +162,9 @@ impl NativeSession {
             && self.remote_display() == Some(id)
     }
     pub fn command(&self, command: Command) -> Result<(), String> {
+        if self.lease.control_paused() {
+            return Ok(());
+        }
         self.lease.check(true)?;
         self.commands
             .lock()
@@ -168,6 +173,9 @@ impl NativeSession {
             .ok_or("IO não autorizado no host.")?
             .try_send(command)
             .map_err(|_| "Fila de entrada cheia ou encerrada.".into())
+    }
+    pub fn pause_confirmed(&self) -> bool {
+        self.pause_confirmed.load(Ordering::SeqCst)
     }
     pub fn start(self: &Arc<Self>, grant: HumanGrant) -> Result<(), String> {
         self.start_driver(grant, NativeDevice::open)
@@ -268,12 +276,34 @@ impl NativeSession {
         let mut sequence = 0u64;
         let mut next = Instant::now();
         let mut last_input = Instant::now();
+        let mut pause_announced = false;
         loop {
             self.lease.check(false)?;
+            if self.lease.control_paused() {
+                if !self.pause_confirmed() {
+                    device.release()?;
+                    self.pause_confirmed.store(true, Ordering::SeqCst);
+                    eprintln!("[native-session] control-pause-confirmed");
+                }
+                if !pause_announced {
+                    pause_announced = self
+                        .outgoing
+                        .try_send(Signal {
+                            kind: INTERNAL_DATA_KIND.into(),
+                            payload: r#"{"type":"control-paused"}"#.into(),
+                        })
+                        .is_ok();
+                }
+            }
             match rx.recv_timeout(Duration::from_millis(25)) {
                 Ok(Command::Input(event)) => {
-                    self.lease.with_io(true, |p| device.input(p, event))?;
-                    last_input = Instant::now();
+                    if !self.lease.control_paused() {
+                        let result = self.lease.with_io(true, |p| device.input(p, event));
+                        if !self.lease.control_paused() {
+                            result?;
+                            last_input = Instant::now();
+                        }
+                    }
                 }
                 Ok(Command::Release) => device.release()?,
                 Err(mpsc::RecvTimeoutError::Disconnected) => {

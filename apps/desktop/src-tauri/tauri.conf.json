@@ -1,8 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-config-schema/schema.json",
   "productName": "Domus RemoteDesk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "com.domus.remotedesk",
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["domus-remotedesk"] }
+    }
+  },
   "build": {
     "beforeDevCommand": "pnpm --filter @remotedesk/desktop run dev",
     "devUrl": "http://localhost:1420",

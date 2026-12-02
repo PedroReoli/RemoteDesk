@@ -138,6 +138,21 @@ pub fn send_session_input(
     relay.send_input(&request_id, generation, event)
 }
 #[tauri::command]
+pub fn pause_native_control(
+    relay: State<'_, RelayState>,
+    request_id: String,
+    generation: u64,
+) -> Result<RelayStatus, String> {
+    let session = relay.selected(&request_id, generation)?;
+    if session.role != "agent" || session.lease.binding.scope != "CONTROL" || !session.running() {
+        return Err("Nenhum controle autorizado para pausar neste computador.".into());
+    }
+    if session.lease.pause_control() {
+        eprintln!("[native-session] control-pause-requested");
+    }
+    relay.status()
+}
+#[tauri::command]
 pub fn release_session_input(
     relay: State<'_, RelayState>,
     request_id: String,

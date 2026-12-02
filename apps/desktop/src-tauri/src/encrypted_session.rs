@@ -38,6 +38,7 @@ pub enum Received {
     Ping(String),
     Pong(String),
     MediaReady(u32),
+    ControlPaused,
     ReleaseInput,
 }
 pub struct EncryptedSession {
@@ -230,6 +231,12 @@ impl EncryptedSession {
                     return Err("Limpeza de entrada inválida.".into());
                 }
                 Ok(Received::ReleaseInput)
+            }
+            Some("control-paused") if sender == "agent" && scope == "CONTROL" => {
+                if v.as_object().is_none_or(|o| o.len() != 1) {
+                    return Err("Estado de controle inválido.".into());
+                }
+                Ok(Received::ControlPaused)
             }
             Some("frame") if sender == "agent" => {
                 let fragment =

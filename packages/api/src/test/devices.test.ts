@@ -33,7 +33,7 @@ describe('Machine Catalog API — Feature Coverage (Tier 1)', () => {
     const json = JSON.parse(response.body)
     expect(json.status).toBe('ok')
     expect(json.service).toBe('domus-remotedesk-api')
-    expect(json.version).toBe('0.1.1')
+    expect(json.version).toBe('0.1.2')
     expect(json.timestamp).toBeDefined()
   })
 

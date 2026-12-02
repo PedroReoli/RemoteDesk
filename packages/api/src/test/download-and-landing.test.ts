@@ -130,7 +130,7 @@ describe('Landing Page and Installer Download', () => {
       expect(infoRes.statusCode).toBe(200)
       const info = infoRes.json()
       expect(info.name).toBe('Domus RemoteDesk')
-      expect(info.version).toBe('0.1.1')
+      expect(info.version).toBe('0.1.2')
       expect(info.available).toBe(false)
       expect(info.downloadUrl).toBe('/download')
 

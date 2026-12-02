@@ -3,20 +3,25 @@ import { Square } from 'lucide-react'
 import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
 import { errorMessage } from '../services/support'
 import { NativeSessionPanel } from './NativeSessionPanel'
+import type { UiDiagnostic } from '../types/uiEvents'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
-export function SupportWorkspace({ initial, onCipherChange }: {
+export function SupportWorkspace({ initial, onCipherChange, onDiagnostic }: {
   initial: RelayStatus
   onCipherChange: (value: boolean | null) => void
+  onDiagnostic?: UiDiagnostic
 }) {
   const [status, setStatus] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopRequested, setStopRequested] = useState(false)
   const stopRevision = useRef(0)
+  useEffect(() => {
+    onDiagnostic?.('relay_state', status.state === 'error' ? 'failed' : 'succeeded', { state: status.state })
+  }, [status.state, onDiagnostic])
   useEffect(() => {
     setStatus(initial); setError(''); let live = true; let pending = false
     const poll = async () => {
@@ -88,7 +93,7 @@ export function SupportWorkspace({ initial, onCipherChange }: {
     </CardHeader>
     <CardContent className="space-y-3">
       {error && <Alert role="alert" variant="danger">Estado atual não confirmado. Use Encerrar atendimento ou a parada pela bandeja do Windows. {error}</Alert>}
-      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} />}
+      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} onDiagnostic={onDiagnostic} />}
       {!!status.message && <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Detalhes técnicos da conexão</summary><p className="mt-1.5 font-mono text-[11px] bg-domus-paper/60 p-2 rounded">{status.message}</p></details>}
     </CardContent>
   </Card>
