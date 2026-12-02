@@ -3,13 +3,21 @@ use std::ptr::null;
 use windows_sys::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::{
-        Shell::ShellExecuteW,
+        Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW},
         WindowsAndMessaging::{
             LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED,
             SW_SHOWNORMAL, WM_SETICON,
         },
     },
 };
+
+pub(crate) fn identify_process() {
+    // Match the AppUserModelID that the Tauri NSIS installer writes to its shortcuts.
+    let id: Vec<u16> = "com.domus.remotedesk".encode_utf16().chain([0]).collect();
+    unsafe {
+        SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
+    }
+}
 
 pub(crate) fn apply_window_icon(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let hwnd = window.hwnd()?.0;

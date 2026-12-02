@@ -48,6 +48,8 @@ use ipc::commands;
 use tauri::Manager;
 
 pub fn run() {
+    #[cfg(windows)]
+    windows_shell::identify_process();
     startup::marker("process-entered");
     #[cfg(debug_assertions)]
     {
