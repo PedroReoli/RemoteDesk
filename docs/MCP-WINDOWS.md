@@ -10,7 +10,13 @@ O assistente `scripts/windows/mcp-web-pilot.mjs` cria uma URL HTTPS temporária 
 node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
 ```
 
-No app, selecione **Servidor HTTPS no PC** e inicie o servidor. No ChatGPT Web, cadastre a URL apresentada, selecione **OAuth** e use o registro automático se for solicitado. Ao autorizar, consulte o código na página local `http://127.0.0.1:40125/`. A sessão dura até 30 minutos. O endereço e as autorizações mudam a cada execução.
+No app, abra **Pareamento MCP → Servidor HTTPS no PC** e clique em **Iniciar no meu PC**, depois **Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
+
+A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
+
+### URL com domínio próprio
+
+O Quick Tunnel gera um nome temporário a cada execução. Para usar um endereço fixo, configure um [túnel nomeado da Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) com o hostname de um domínio que você administra e o destino HTTP `http://127.0.0.1:40126`. Informe o hostname, sem protocolo ou caminho, em `REMOTEDESK_PILOT_PUBLIC_HOST` e injete o token do túnel em `REMOTEDESK_PILOT_TUNNEL_TOKEN` somente no ambiente do processo que executa o assistente. Não coloque o token em argumentos, arquivos versionados ou na configuração do ChatGPT. Cadastre a URL `https://<hostname>/mcp`. O endereço permanece o mesmo, mas será preciso autorizar novamente após reiniciar a sessão.
 
 Em **Configurações → Pareamento MCP → No meu PC**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
 

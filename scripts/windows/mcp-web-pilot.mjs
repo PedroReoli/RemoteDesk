@@ -2,13 +2,28 @@
 import { spawn } from 'node:child_process'
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
 import { createServer, request as forward } from 'node:http'
+import { get as httpsGet } from 'node:https'
+import { Resolver } from 'node:dns'
 import { once } from 'node:events'
 import { isAbsolute } from 'node:path'
+import { readFileSync } from 'node:fs'
 
 const [cloudflared, desktop] = process.argv.slice(2)
 if (!cloudflared || !desktop || !isAbsolute(cloudflared) || !isAbsolute(desktop)) {
   throw new Error('Informe os caminhos absolutos do cloudflared e do RemoteDesk instalado.')
 }
+const namedHost = process.env.REMOTEDESK_PILOT_PUBLIC_HOST
+const tunnelToken = process.env.REMOTEDESK_PILOT_TUNNEL_TOKEN
+if ((namedHost || tunnelToken) &&
+    (!namedHost || !tunnelToken || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(namedHost))) {
+  throw new Error('Configure o hostname público e o token do túnel nomeado juntos.')
+}
+const assets = {
+  '/appearance.css': ['text/css; charset=utf-8', readFileSync(new URL('./mcp-web-pilot.css', import.meta.url))],
+  '/remotedesk.png': ['image/png', readFileSync(new URL('../../apps/desktop/src-tauri/icons/128x128.png', import.meta.url))],
+}
+const quickDns = new Resolver({ timeout: 2200, tries: 1 })
+quickDns.setServers(['1.1.1.1', '1.0.0.1'])
 const scope = 'remotedesk:diagnostics'
 const owner = 'local-pilot-owner'
 const random = () => randomBytes(32).toString('base64url')
@@ -16,6 +31,7 @@ const digest = value => createHash('sha256').update(value).digest()
 const equal = (first, second) => timingSafeEqual(digest(first), digest(second))
 const password = random()
 const introspectionSecret = random()
+const instance = random()
 const deadline = Date.now() + 30 * 60_000
 const clients = new Map()
 const interactions = new Map()
@@ -29,13 +45,34 @@ function json(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
-function page(res, html) {
-  res.writeHead(200, {
+function page(res, html, status = 200) {
+  res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-    'content-security-policy': "default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    'content-security-policy': "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
     'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
   })
-  res.end(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>RemoteDesk</title><main>${html}</main></html>`)
+  res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Domus RemoteDesk</title><link rel="stylesheet" href="/appearance.css"></head><body><main><header><img src="/remotedesk.png" width="36" height="36" alt="">Domus RemoteDesk</header>${html}</main></body></html>`)
+}
+
+function asset(res, path) {
+  if (!Object.hasOwn(assets, path)) return false
+  const [type, content] = assets[path]
+  res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff' })
+  res.end(content)
+  return true
+}
+
+function consent(res, id, invalid = false) {
+  return page(res, `<h1>Conectar ao ChatGPT</h1>
+    <p>Permita que o ChatGPT consulte a versão do RemoteDesk e o estado do serviço durante esta sessão.</p>
+    <form action="/approve" method="post">
+      <input type="hidden" name="interaction" value="${id}">
+      ${invalid ? '<p class="error" role="alert">Código incorreto. Copie novamente pelo RemoteDesk.</p>' : ''}
+      <label for="approval">Código de autorização</label>
+      <input id="approval" type="password" name="password" required autocomplete="off" spellcheck="false" maxlength="43" aria-describedby="code-help">
+      <p id="code-help">No RemoteDesk, abra <strong>Pareamento MCP → No meu PC</strong> e clique em <strong>Copiar código OAuth</strong>.</p>
+      <button type="submit">Autorizar diagnóstico</button>
+    </form>`, invalid ? 400 : 200)
 }
 
 function callback(value) {
@@ -95,6 +132,7 @@ async function route(req, res) {
   if (!issuer || Date.now() >= deadline) return json(res, 503, { error: 'session_unavailable' })
   const url = new URL(req.url, issuer)
   const path = url.pathname
+  if (req.method === 'GET' && asset(res, path)) return
   if (['/mcp', '/.well-known/oauth-protected-resource/mcp'].includes(path)) {
     if (url.search || !['GET', 'POST'].includes(req.method)) return json(res, 404, { error: 'not_found' })
     return proxy(req, res, path)
@@ -102,11 +140,11 @@ async function route(req, res) {
   if (req.method === 'GET' && path === '/.well-known/oauth-authorization-server') {
     return json(res, 200, {
       issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`,
-      registration_endpoint: `${issuer}/register`, introspection_endpoint: `${issuer}/introspect`,
+      registration_endpoint: `${issuer}/register`,
       response_types_supported: ['code'], grant_types_supported: ['authorization_code'],
       code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
-      introspection_endpoint_auth_methods_supported: ['client_secret_basic'],
       authorization_response_iss_parameter_supported: true, scopes_supported: [scope],
+      remotedesk_pilot_instance: instance,
     })
   }
   if (req.method === 'POST' && path === '/register') {
@@ -135,20 +173,23 @@ async function route(req, res) {
         !/^[\w-]{43}$/.test(challenge ?? '') || !state || state.length > 1024 ||
         (p.has('resource') && p.get('resource') !== resource()) ||
         scopes.some(item => item !== scope)) {
-      return json(res, 400, { error: 'invalid_request' })
+      return page(res, '<h1>Solicitação inválida ou expirada</h1><p>Volte aos Plugins do ChatGPT e tente conectar novamente com a URL HTTPS exibida no RemoteDesk.</p>', 400)
     }
     const id = random()
     if (!transient(interactions, id, { client, redirect, challenge, state }, 180_000)) {
       return json(res, 429, { error: 'temporarily_unavailable' })
     }
-    return page(res, `<h1>Autorizar diagnóstico do RemoteDesk</h1><p>Esta autorização permite consultar a versão e o estado do servidor durante o teste.</p><form action="/approve" method="post"><input type="hidden" name="interaction" value="${id}"><label>Código de autorização local <input type="password" name="password" required autocomplete="off"></label><button type="submit">Autorizar diagnóstico</button></form>`)
+    return consent(res, id)
   }
   if (req.method === 'POST' && path === '/approve') {
     if (req.headers.origin !== issuer || attempts >= 25) return json(res, 403, { error: 'access_denied' })
     const data = await body(req, 'application/x-www-form-urlencoded')
+    if (!(interactions.get(data.interaction)?.expires > Date.now())) {
+      return page(res, '<h1>O pedido expirou</h1><p>Volte aos Plugins do ChatGPT e abra uma nova autorização.</p>', 400)
+    }
     if (!equal(data.password || '', password)) {
       attempts++
-      return page(res, '<h1>Código inválido</h1><p>Volte à página anterior e confira o código no painel local do RemoteDesk.</p>')
+      return consent(res, data.interaction, true)
     }
     const entry = consume(interactions, data.interaction)
     if (!entry) return json(res, 400, { error: 'expired_request' })
@@ -178,64 +219,120 @@ async function route(req, res) {
       expires_in: Math.floor((tokens.get(token).expires - Date.now()) / 1000),
     })
   }
-  if (req.method === 'POST' && path === '/introspect') {
-    const expected = 'Basic ' + Buffer.from(`remotedesk:${introspectionSecret}`).toString('base64')
-    if (!equal(req.headers.authorization ?? '', expected)) return json(res, 401, { error: 'invalid_client' })
-    const data = await body(req, 'application/x-www-form-urlencoded')
-    const entry = tokens.get(data.token)
-    return json(res, 200, entry?.expires > Date.now() ? {
-      active: true, iss: issuer, sub: owner, aud: resource(), scope,
-      client_id: entry.client, exp: Math.floor(entry.expires / 1000),
-    } : { active: false })
-  }
   return json(res, 404, { error: 'not_found' })
 }
 
-const gateway = createServer((req, res) => {
-  route(req, res).catch(() => {
-    if (!res.headersSent) json(res, 400, { error: 'invalid_request' })
-    else res.destroy()
-  })
-}).listen(0, '127.0.0.1')
-await once(gateway, 'listening')
-const edge = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${gateway.address().port}`], {
+async function introspect(req, res) {
+  if (req.method !== 'POST' || req.url !== '/introspect') return json(res, 404, { error: 'not_found' })
+  const expected = 'Basic ' + Buffer.from(`remotedesk:${introspectionSecret}`).toString('base64')
+  if (!equal(req.headers.authorization ?? '', expected)) return json(res, 401, { error: 'invalid_client' })
+  const data = await body(req, 'application/x-www-form-urlencoded')
+  const entry = tokens.get(data.token)
+  return json(res, 200, entry?.expires > Date.now() ? {
+    active: true, iss: issuer, sub: owner, aud: resource(), scope,
+    client_id: entry.client, exp: Math.floor(entry.expires / 1000),
+  } : { active: false })
+}
+
+function loopback(port, handle) {
+  return createServer((req, res) => {
+    handle(req, res).catch(() => {
+      if (!res.headersSent) json(res, 400, { error: 'invalid_request' })
+      else res.destroy()
+    })
+  }).listen(port, '127.0.0.1')
+}
+
+const gateway = loopback(namedHost ? 40126 : 0, route)
+const tokenCheck = loopback(0, introspect)
+await Promise.all([once(tokenCheck, 'listening'), once(gateway, 'listening')])
+const { REMOTEDESK_PILOT_TUNNEL_TOKEN: _token, TUNNEL_TOKEN: _existingToken, ...childEnv } = process.env
+const edgeArgs = namedHost
+  ? ['tunnel', '--no-autoupdate', 'run']
+  : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${gateway.address().port}`]
+const edge = spawn(cloudflared, edgeArgs, {
   windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+  env: namedHost ? { ...childEnv, TUNNEL_TOKEN: tunnelToken } : childEnv,
 })
 let desktopChild
 function stop() {
   edge.kill()
   gateway.close()
-  local.close()
+  tokenCheck.close()
 }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
-const local = createServer((req, res) => {
-  if (req.method !== 'GET' || req.url !== '/' || req.headers.host !== '127.0.0.1:40125') {
-    return json(res, 404, { error: 'not_found' })
-  }
-  return page(res, `<h1>Teste do RemoteDesk</h1><p>URL HTTPS para cadastrar: <code>${issuer ?? 'Aguardando HTTPS'}/mcp</code></p><p>Código de autorização local: <code>${password}</code></p><p>Use OAuth no cadastro. O código serve somente para esta sessão.</p>`)
-}).listen(40125, '127.0.0.1')
-local.on('error', () => { stop(); console.error('O painel local de teste não pôde iniciar.'); process.exitCode = 1 })
-const timeout = setTimeout(() => { console.error('O HTTPS temporário não iniciou.'); stop(); process.exitCode = 1 }, 35_000)
+const edgeReady = new AbortController()
+const timeout = setTimeout(() => {
+  edgeReady.abort()
+  console.error('O HTTPS não chegou a este RemoteDesk. Confira o túnel e, se aplicável, o DNS.')
+  stop()
+  process.exitCode = 1
+}, 120_000)
 edge.once('error', () => { clearTimeout(timeout); stop(); console.error('Não foi possível executar cloudflared.'); process.exitCode = 1 })
-edge.once('exit', () => { clearTimeout(timeout); gateway.close(); local.close() })
+edge.once('exit', () => { clearTimeout(timeout); edgeReady.abort(); gateway.close(); tokenCheck.close() })
 let output = ''
 edge.stderr.on('data', chunk => {
   if (issuer) return
   output = (output + chunk.toString()).slice(-4096)
-  const address = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/)
+  const address = namedHost
+    ? output.includes('Registered tunnel connection') && `https://${namedHost}`
+    : output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/)?.[0]
   if (!address) return
+  issuer = address
+  void startDesktop()
+})
+
+async function startDesktop() {
+  while (!edgeReady.signal.aborted) {
+    const metadata = await publicMetadata()
+    if (metadata?.remotedesk_pilot_instance === instance && metadata.issuer === issuer) break
+    await new Promise(resolve => setTimeout(resolve, 750))
+  }
+  if (edgeReady.signal.aborted) return
   clearTimeout(timeout)
-  issuer = address[0]
   desktopChild = spawn(desktop, [], {
     windowsHide: true, stdio: 'ignore', env: {
-      ...process.env, REMOTEDESK_MCP_PUBLIC_URL: resource(), REMOTEDESK_MCP_PORT: '40124',
-      REMOTEDESK_MCP_ISSUER: issuer, REMOTEDESK_MCP_INTROSPECTION_URL: `${issuer}/introspect`,
+      ...childEnv, REMOTEDESK_MCP_PUBLIC_URL: resource(), REMOTEDESK_MCP_PORT: '40124',
+      REMOTEDESK_MCP_ISSUER: issuer, REMOTEDESK_MCP_INTROSPECTION_URL: `http://127.0.0.1:${tokenCheck.address().port}/introspect`,
       REMOTEDESK_MCP_OAUTH_CLIENT_ID: 'remotedesk', REMOTEDESK_MCP_OAUTH_CLIENT_SECRET: introspectionSecret,
       REMOTEDESK_MCP_OAUTH_SUBJECT: owner,
+      REMOTEDESK_MCP_PILOT_APPROVAL_CODE: password, REMOTEDESK_MCP_PILOT_DEADLINE_MS: String(deadline),
     },
   })
   desktopChild.on('error', () => { console.error('Não foi possível abrir o RemoteDesk atualizado.'); stop(); process.exitCode = 1 })
-  console.log(`URL HTTPS: ${resource()}\nPainel local: http://127.0.0.1:40125/`)
-})
+  console.log(`URL HTTPS: ${resource()}`)
+}
+
+async function publicMetadata() {
+  const url = `${issuer}/.well-known/oauth-authorization-server`
+  const signal = AbortSignal.any([edgeReady.signal, AbortSignal.timeout(3500)])
+  if (namedHost) {
+    return fetch(url, { redirect: 'error', signal })
+      .then(response => response.ok ? response.json() : null).catch(() => null)
+  }
+  // Use Cloudflare DNS for its temporary hostname without changing the Windows resolver.
+  return new Promise(resolve => {
+    let payload = ''
+    const probe = httpsGet(url, {
+      signal, family: 4,
+      lookup: (host, _options, callback) => quickDns.resolve4(host, (error, addresses) => {
+        callback(error, addresses?.[0], 4)
+      }),
+    }, response => {
+      response.setEncoding('utf8')
+      response.on('data', chunk => {
+        payload += chunk
+        if (payload.length > 8192) response.destroy()
+      })
+      response.on('error', () => resolve(null))
+      response.on('close', () => resolve(null))
+      response.on('end', () => {
+        try { resolve(response.statusCode === 200 ? JSON.parse(payload) : null) }
+        catch { resolve(null) }
+      })
+    })
+    probe.on('error', () => resolve(null))
+  })
+}
 setTimeout(stop, deadline - Date.now()).unref()
