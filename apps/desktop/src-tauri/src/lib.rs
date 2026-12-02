@@ -5,6 +5,8 @@ pub mod auto_updater;
 pub mod capture;
 mod host_consent;
 mod mcp_local;
+#[cfg(windows)]
+mod mcp_export;
 pub mod input;
 #[cfg(windows)]
 mod invite_link;
@@ -134,6 +136,8 @@ pub fn run() {
                 mcp_local::mcp_local_status,
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,
+                #[cfg(windows)]
+                mcp_export::export_mcp_file,
                 operator_identity::register_operator_identity,
                 operator_identity::revoke_operator_identity,
                 operator_identity::operator_identity_status,
