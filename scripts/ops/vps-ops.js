@@ -72,7 +72,7 @@ export function buildRollbackCommands({ image = '', url = READY_URL } = {}) {
 }
 
 function readinessCommand(url) {
-  return `curl -fsS --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors "${url}" >/dev/null`
+  return `curl -fsS --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors "${url}"`
 }
 
 export function vpsStatus({ dryRun = false } = {}) {
