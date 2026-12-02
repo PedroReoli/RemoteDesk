@@ -1,7 +1,8 @@
 import readline from 'node:readline'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { c } from '../cli/colors.js'
 import { runCommand as executeCommand } from '../cli/run-command.js'
 
@@ -13,7 +14,7 @@ const VPS_REMOTE_DIR = '/opt/services/remotedesk'
 const VPS_SSH_KEY = `${process.env.USERPROFILE || process.env.HOME}/.ssh/id_ed25519_hostinger`
 const COFRE_ENV = 'E:\\AI_HUB\\cofre\\remotedesk.env'
 const BACKUPS_DIR = path.resolve(projectRoot, 'data/backups')
-const DEPLOY_COMPOSE = 'infra/docker/docker-compose.vps-traefik.yml'
+const DEPLOY_COMPOSE = 'docker-compose.yml'
 const READY_URL = 'https://desk.reolicodeapi.com/readyz'
 const SAFE_IMAGE_NAME = /^[a-z0-9][a-z0-9._/-]*:[a-z0-9][a-z0-9._-]*$/i
 const DOCKER_COMPOSE_BIN =
@@ -50,9 +51,8 @@ export function buildDeployCommands({
   url = READY_URL,
 } = {}) {
   return [
-    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} build api migrate`,
-    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} up -d postgres`,
-    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} up -d --no-restart api`,
+    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} build api`,
+    `${DOCKER_COMPOSE_BIN} compose -f ${composeFile} up -d --no-deps --no-build api`,
     readinessCommand(url),
   ]
 }
@@ -66,7 +66,7 @@ export function buildRollbackCommands({ image = '', url = READY_URL } = {}) {
 
   return [
     `${DOCKER_COMPOSE_BIN} tag ${target} remotedesk-api:latest`,
-    `${DOCKER_COMPOSE_BIN} compose up -d --no-restart api`,
+    `${DOCKER_COMPOSE_BIN} compose up -d --no-deps --no-build api`,
     readinessCommand(url),
   ]
 }
@@ -110,7 +110,7 @@ export function vpsDeploy({ dryRun = false } = {}) {
   const tarFile = path.resolve(tempDir, 'remotedesk-deploy.tar.gz')
 
   console.log(`\n  ${c.cyan}▸${c.reset} 1/5 Compactando pacotes para deploy (excluindo node_modules/dist)...`)
-  const packCmd = `tar -czf "${tarFile}" --exclude="node_modules" --exclude="dist" --exclude=".git" package.json pnpm-lock.yaml pnpm-workspace.yaml packages/api packages/database packages/shared ${DEPLOY_COMPOSE}`
+  const packCmd = `tar -czf "${tarFile}" --exclude="node_modules" --exclude="dist" --exclude=".git" --exclude=".env" --exclude=".env.*" --exclude="*.pem" --exclude="*.key" --exclude="*.pfx" --exclude="*.p12" .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml packages/api packages/database packages/shared`
   if (!run(packCmd, 'Gerar pacote compactado', { dryRun })) return false
 
   console.log(`\n  ${c.cyan}▸${c.reset} 2/5 Enviando arquivos para a VPS via SCP...`)
@@ -121,9 +121,8 @@ export function vpsDeploy({ dryRun = false } = {}) {
   if (!ssh('tar -xzf remotedesk-deploy.tar.gz', 'Extração na VPS', { dryRun })) return false
 
   console.log(`\n  ${c.cyan}▸${c.reset} 4/5 Construindo imagem e validando prontidão...`)
-  const [buildCmd, dependenciesCmd, apiCmd, healthCmd] = buildDeployCommands()
+  const [buildCmd, apiCmd, healthCmd] = buildDeployCommands()
   if (!ssh(buildCmd, 'Build Docker', { dryRun })) return false
-  if (!ssh(dependenciesCmd, 'Garantir dependências', { dryRun })) return false
   if (!ssh(apiCmd, 'Subir API', { dryRun })) return false
   if (!run(healthCmd, 'Healthcheck /readyz', { dryRun })) return false
 
@@ -183,27 +182,32 @@ export function vpsLogs({ dryRun = false } = {}) {
   )
 }
 
-export function vpsUploadInstaller({ dryRun = false } = {}) {
+export function vpsUploadInstaller({ dryRun = false, installerPath } = {}) {
   const nsisDir = path.resolve(projectRoot, 'apps/desktop/src-tauri/target/release/bundle/nsis')
-  if (!existsSync(nsisDir)) {
-    console.log(`\n  ${c.red}✖ Diretório do bundle NSIS não encontrado:${c.reset} ${nsisDir}`)
+  const { version } = JSON.parse(readFileSync(path.join(projectRoot, 'package.json'), 'utf8'))
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Versão do instalador inválida')
+  const filename = `Domus RemoteDesk_${version}_x64-setup.exe`
+  const file = path.resolve(installerPath ?? path.join(nsisDir, filename))
+  if (path.basename(file) !== filename || !existsSync(file) || !statSync(file).isFile()) {
+    console.log(`\n  ${c.red}✖ Instalador da versão ${version} não encontrado:${c.reset} ${file}`)
     return false
   }
-  const files = readdirSync(nsisDir)
-    .filter((f) => f.endsWith('.exe'))
-    .sort()
-    .reverse()
-  if (!files.length) {
-    console.log(`\n  ${c.red}✖ Nenhum instalador .exe encontrado em:${c.reset} ${nsisDir}`)
-    return false
-  }
-  const installerFile = path.resolve(nsisDir, files[0])
-  console.log(`\n  ${c.cyan}▸${c.reset} Enviando instalador (${files[0]}) para VPS (/opt/services/remotedesk/downloads/)...`)
-  return run(
-    `scp -i "${VPS_SSH_KEY}" "${installerFile}" root@desk.reolicodeapi.com:${VPS_REMOTE_DIR}/downloads/`,
+  const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
+  const staging = `downloads/.remotedesk-${version}-${randomUUID()}.upload`
+  if (!run(
+    `scp -i "${VPS_SSH_KEY}" "${file}" root@desk.reolicodeapi.com:${VPS_REMOTE_DIR}/${staging}`,
     'Upload do Instalador para VPS',
     { dryRun }
-  )
+  )) return false
+  const published = `downloads/${filename}`
+  return ssh([
+    `echo '${digest}  ${staging}' | sha256sum -c -`,
+    `chmod 644 ${staging}`,
+    `mv -T -n -- ${staging} '${published}'`,
+    `echo '${digest}  ${published}' | sha256sum -c -`,
+    `rm -f -- ${staging}`,
+  ].join(' && '),
+    'Verificar SHA-256 e publicar instalador', { dryRun })
 }
 
 export function vpsRestart({ dryRun = false } = {}) {
@@ -225,7 +229,7 @@ export async function handleVpsSubmenu() {
   console.log(`  ${c.bold}[5]${c.reset} Sincronizar .env seguro do Cofre (E:\\AI_HUB\\cofre) para a VPS`)
   console.log(`  ${c.bold}[6]${c.reset} Ver logs da API em tempo real (docker logs)`)
   console.log(`  ${c.bold}[7]${c.reset} Reiniciar serviço da API`)
-  console.log(`  ${c.bold}[8]${c.reset} Enviar instalador .exe mais recente para VPS (/downloads)`)
+  console.log(`  ${c.bold}[8]${c.reset} Publicar instalador .exe da versão atual na VPS (/downloads)`)
   console.log(`  ${c.bold}[9]${c.reset} Rollback da API para imagem explícita (banco preservado)`)
   console.log(`  ${c.bold}[0]${c.reset} Voltar ao menu principal`)
   console.log('')
