@@ -27,10 +27,16 @@ export type UiAction =
   | 'permission_revoke'
   | 'api_error'
   | 'ipc_error'
+  | 'support_poll'
+  | 'invite_open'
+  | 'control_pause'
+  | 'operator_login'
+  | 'relay_state'
   | 'toast_show'
   | 'toast_dismiss'
 
 export type UiOutcome = 'started' | 'succeeded' | 'failed' | 'cancelled' | 'expired'
+export type UiDiagnostic = (action: UiAction, outcome: UiOutcome, detail?: Record<string, string | number | boolean | null>) => void
 
 export interface UiEvent {
   eventId: string
