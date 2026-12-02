@@ -100,6 +100,9 @@ pub fn run() {
         .manage(host_consent::ConsentState::default())
         .manage(relay_client::RelayState::default())
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             let relay = window.app_handle().state::<relay_client::RelayState>();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 window.state::<mcp_local::LocalMcp>().stop();

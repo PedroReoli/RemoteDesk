@@ -63,8 +63,10 @@ it('shows Agents by default with post-connection options disabled until active',
     expect(nav?.textContent).toContain('Agentes')
     await view.click('Agentes')
     expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
+    const pauseBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Pausar controle')) as HTMLButtonElement
+    expect(pauseBtn?.disabled).toBe(true)
     const fullBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Completo (liberar tudo)')) as HTMLButtonElement
-    expect(fullBtn?.disabled).toBe(true)
+    expect(fullBtn?.disabled).toBe(false)
     await view.click('Iniciar no meu PC')
     expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
     expect(view.container.textContent).not.toContain('masked-fixture')

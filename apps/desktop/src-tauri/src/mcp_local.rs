@@ -155,11 +155,21 @@ impl LocalMcp {
         };
         let session = Arc::new(AgentSessionManager::default());
         session.set_consent_ui(self.consent_ui.clone());
+        let expires = Instant::now() + LIFETIME;
+        let mode = if web.is_some() { "oauth" } else { "local" };
+        session.start_or_update_client(
+            mode,
+            expires,
+            None,
+            None,
+            Some("Aguardando cliente MCP".to_owned()),
+            None,
+        );
         let state = Arc::new(Access {
             host,
             web,
             key,
-            expires: Instant::now() + LIFETIME,
+            expires,
             stopped: AtomicBool::new(false),
             initialized: AtomicBool::new(false),
             paired: AtomicBool::new(false),

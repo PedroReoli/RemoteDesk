@@ -56,6 +56,16 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
   }, [serverPermsKey])
 
   const controlsDisabled = pairing.busy || !session?.active
+  const serverRunning = pairing.status !== 'off' && !!session?.active
+
+  const applyOrSavePreset = (perms: AgentPermissions) => {
+    setDraft(perms)
+    if (serverRunning) {
+      void pairing.grantAgentPermissions(perms, false)
+    } else {
+      void pairing.change(true).then(() => pairing.grantAgentPermissions(perms, false))
+    }
+  }
 
   const clientLabel = session
     ? [session.client.clientName || 'Cliente MCP', session.client.subject, session.client.clientId]
@@ -191,9 +201,9 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
             <Button
               type="button"
               variant={activePreset === 'low' ? 'default' : 'outline'}
-              disabled={controlsDisabled}
+              disabled={pairing.busy}
               className="h-auto flex-col items-start gap-1 p-3 text-left"
-              onClick={() => void pairing.grantAgentPermissions({ ...LOW_RISK_PERMS, filesRead: !!session?.authorizedDir }, false)}
+              onClick={() => applyOrSavePreset({ ...LOW_RISK_PERMS, filesRead: !!session?.authorizedDir })}
             >
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5" aria-hidden="true" /> Baixo risco</span>
               <span className="text-[11px] font-normal opacity-80">Somente leitura: sistema, processos e pasta autorizada.</span>
@@ -202,9 +212,9 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
             <Button
               type="button"
               variant={activePreset === 'full' ? 'default' : 'outline'}
-              disabled={controlsDisabled}
+              disabled={pairing.busy}
               className="h-auto flex-col items-start gap-1 p-3 text-left"
-              onClick={() => void pairing.grantAgentPermissions(FULL_PERMS, false)}
+              onClick={() => applyOrSavePreset(FULL_PERMS)}
             >
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5" aria-hidden="true" /> Completo (liberar tudo)</span>
               <span className="text-[11px] font-normal opacity-80">Tela, mouse/teclado, processos, catálogo e arquivos.</span>
@@ -213,7 +223,7 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
             <Button
               type="button"
               variant={activePreset === 'custom' ? 'default' : 'outline'}
-              disabled={controlsDisabled}
+              disabled={pairing.busy}
               className="h-auto flex-col items-start gap-1 p-3 text-left"
               onClick={() => setCustomOpen(true)}
             >
@@ -264,43 +274,43 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
                 <span>Informações do sistema</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
                 <span>Listar processos</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
                 <span>Encerrar/reiniciar apps</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
                 <span>Ler pasta autorizada</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
                 <span>Criar/editar arquivos</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
                 <span>Ver tela e monitores</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
                 <span>Controlar mouse e teclado</span>
               </label>
               <label className="flex items-center gap-2 text-xs">
-                <Checkbox disabled={controlsDisabled} checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
+                <Checkbox disabled={pairing.busy} checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
                 <span>Catálogo administrativo</span>
               </label>
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
-              <Button type="button" disabled={controlsDisabled} onClick={() => {
+              <Button type="button" disabled={pairing.busy} onClick={() => {
                 setCustomOpen(false)
-                void pairing.grantAgentPermissions(draft, false)
+                applyOrSavePreset(draft)
               }}>
                 Aplicar permissões
               </Button>
