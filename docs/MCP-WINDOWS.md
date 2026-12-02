@@ -1,32 +1,14 @@
 # Parear o RemoteDesk com o ChatGPT no Windows
 
-1. No RemoteDesk, abra **Configurações → Pareamento MCP**, clique em **Gerar servidor local** e em **Copiar configuração privada**.
-2. No mesmo Windows, use o [tunnel-client oficial](https://github.com/openai/tunnel-client/releases). No PowerShell 7, execute na pasta do cliente. Substitua o ID pelo túnel da sua organização e informe a chave de execução quando solicitada.
+1. No RemoteDesk, abra **Configurações → Pareamento MCP** e clique em **Gerar servidor local**.
+2. Clique em **Túnel do ChatGPT (.ps1)** para escolher onde salvar o assistente. Instale o [tunnel-client oficial](https://github.com/openai/tunnel-client/releases) e deixe o executável no PATH do Windows.
+3. Clique em **Copiar configuração privada**. Na pasta onde salvou o arquivo, execute `.\parear-remotedesk.ps1` no PowerShell 7.2 ou mais recente. Informe o ID e a chave de execução do túnel quando solicitados.
+4. No ChatGPT Web, abra **Plugins → Adicionar servidor MCP personalizado → Túnel**. Selecione o mesmo túnel e peça ao plugin para consultar o estado do RemoteDesk.
 
-   ```powershell
-   $noProxy = $env:NO_PROXY
-   $pairing = Get-Clipboard -Raw | ConvertFrom-Json
-   if ($pairing.url -cnotmatch '^http://127\.0\.0\.1:\d{1,5}/mcp$' -or $pairing.key -cnotmatch '^[A-Za-z0-9_-]{43}$') {
-     throw 'Copie a configuração privada no RemoteDesk.'
-   }
-   try {
-     $env:CONTROL_PLANE_TUNNEL_ID = '<tunnel_id>'
-     $env:MCP_SERVER_URL = $pairing.url
-     $env:REMOTEDESK_MCP_KEY = $pairing.key
-     $env:MCP_EXTRA_HEADERS = 'X-RemoteDesk-Pairing: env:REMOTEDESK_MCP_KEY'
-     $env:MCP_OAUTH_DISCOVERY = 'disabled'
-     $env:NO_PROXY = (@($noProxy, '127.0.0.1') | Where-Object { $_ }) -join ','
-     $env:CONTROL_PLANE_API_KEY = Read-Host 'Chave de execução do túnel' -MaskInput
-     .\tunnel-client.exe run
-   } finally {
-     Remove-Item Env:CONTROL_PLANE_API_KEY, Env:CONTROL_PLANE_TUNNEL_ID, Env:MCP_SERVER_URL, Env:REMOTEDESK_MCP_KEY, Env:MCP_EXTRA_HEADERS, Env:MCP_OAUTH_DISCOVERY -ErrorAction SilentlyContinue
-     $env:NO_PROXY = $noProxy
-     Remove-Variable pairing -ErrorAction SilentlyContinue
-   }
-   ```
+O workspace precisa permitir servidores MCP personalizados e estar associado ao túnel. O ID e a chave vêm da organização OpenAI. O formulário de upload de ZIP é para pacotes de plugin, enquanto a conexão privada do RemoteDesk usa **Túnel**. Consulte a [configuração do Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 
-3. No ChatGPT Web, abra **Plugins → Adicionar servidor MCP personalizado → Túnel**. Selecione o mesmo túnel e peça ao plugin para consultar o estado do RemoteDesk. **Agentes** aparece no RemoteDesk quando um cliente lista as ferramentas.
+## VS Code
 
-O workspace precisa permitir servidores MCP personalizados e estar associado ao túnel. O ID e a chave vêm da organização OpenAI. A [configuração do Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) descreve as permissões necessárias.
+Com o servidor em execução, use **VS Code (.json)** e salve como `.vscode/mcp.json` em um workspace sem um arquivo existente. Para um workspace que já tenha a configuração, salve em outro local e mescle as entradas de `servers` e `inputs`. Ao conectar pelo cliente Local do VS Code, cole a chave temporária quando solicitada. O [cliente Copilot usa outro formato para credenciais](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
-O servidor oferece a ferramenta `remotedesk_status`. Pare-o na tela **Agentes** ou feche a janela. A configuração expira em 30 minutos e muda ao iniciar de novo. Mantenha-a privada.
+Os dois arquivos são exportados sem credenciais. **Agentes** aparece quando um cliente lista as ferramentas. O servidor disponibiliza `remotedesk_status`. A chave expira em 30 minutos ou ao encerrar o servidor. Ao reiniciar, exporte novamente o JSON do VS Code para obter a porta atual.

@@ -45,7 +45,7 @@ struct Endpoint {
 
 #[derive(Clone, Serialize)]
 pub struct PairingConfig {
-    url: String,
+    pub(crate) url: String,
     key: String,
 }
 
@@ -157,7 +157,7 @@ impl LocalMcp {
             .unwrap_or(PairingStatus::Off)
     }
 
-    fn pairing(&self) -> Option<PairingConfig> {
+    pub(crate) fn pairing(&self) -> Option<PairingConfig> {
         let current = self.0.lock().ok()?;
         let endpoint = current.as_ref()?;
         endpoint.state.valid().then(|| endpoint.pairing.clone())

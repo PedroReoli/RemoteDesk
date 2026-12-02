@@ -4,6 +4,13 @@ import { hasNativeAgent } from '../services/agentPairing'
 import type { UiDiagnostic } from '../types/uiEvents'
 
 type Status = 'off' | 'waiting' | 'paired'
+type PairingConfig = { url: string; key: string }
+
+export async function getPairingConfig() {
+  const config = await invoke<PairingConfig | null>('mcp_local_config')
+  if (!config) throw new Error('Inicie o servidor MCP primeiro.')
+  return config
+}
 
 export function useMcpPairing(record: UiDiagnostic) {
   const available = hasNativeAgent()
@@ -52,12 +59,11 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
-  async function copy() {
+  async function copy(field?: keyof PairingConfig) {
     try {
-      const config = await invoke<{ url: string; key: string } | null>('mcp_local_config')
-      if (!config) throw new Error()
-      await navigator.clipboard.writeText(JSON.stringify(config))
-      setFeedback('Configuração privada copiada.')
+      const config = await getPairingConfig()
+      await navigator.clipboard.writeText(field ? config[field] : JSON.stringify(config))
+      setFeedback(field === 'key' ? 'Chave copiada.' : field === 'url' ? 'Endereço copiado.' : 'Configuração privada copiada.')
       record('mcp_pairing', 'succeeded', { state: 'copied' })
     } catch {
       setFeedback('Não foi possível copiar a configuração. Confira se o servidor MCP está ativo.')
@@ -65,5 +71,21 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
-  return { available, status, busy, feedback, change, copy }
+  async function exportFile(format: 'vs_code' | 'chat_gpt') {
+    setBusy(true)
+    setFeedback('')
+    try {
+      if (await invoke<boolean>('export_mcp_file', { format })) {
+        setFeedback('Arquivo salvo na pasta escolhida.')
+        record('mcp_pairing', 'succeeded', { state: 'exported', format })
+      }
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Não foi possível exportar o arquivo.')
+      record('mcp_pairing', 'failed', { state: 'export', format })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return { available, status, busy, feedback, change, copy, exportFile }
 }
