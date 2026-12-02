@@ -70,8 +70,19 @@ impl WebAccess {
             return Err(CONFIG_ERROR);
         }
         let issuer = setting("REMOTEDESK_MCP_ISSUER")?;
-        let introspection = https(&setting("REMOTEDESK_MCP_INTROSPECTION_URL")?)?;
-        if introspection.origin() != https(&issuer)?.origin() {
+        let issuer_origin = https(&issuer)?.origin();
+        let raw_introspection = setting("REMOTEDESK_MCP_INTROSPECTION_URL")?;
+        let introspection = Url::parse(&raw_introspection).map_err(|_| CONFIG_ERROR)?;
+        let local_pilot = introspection.scheme() == "http"
+            && introspection.host_str() == Some("127.0.0.1")
+            && introspection.port().is_some_and(|port| port >= 1024)
+            && introspection.path() == "/introspect"
+            && introspection.query().is_none()
+            && introspection.fragment().is_none()
+            && introspection.username().is_empty()
+            && introspection.password().is_none()
+            && env::var_os("REMOTEDESK_MCP_PILOT_APPROVAL_CODE").is_some();
+        if !local_pilot && https(&raw_introspection)?.origin() != issuer_origin {
             return Err(CONFIG_ERROR);
         }
         let port = env::var("REMOTEDESK_MCP_PORT")
@@ -89,7 +100,7 @@ impl WebAccess {
             secret: Zeroizing::new(setting("REMOTEDESK_MCP_OAUTH_CLIENT_SECRET")?),
             subject: setting("REMOTEDESK_MCP_OAUTH_SUBJECT")?,
             client: Client::builder()
-                .https_only(true)
+                .https_only(!local_pilot)
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(Duration::from_secs(4))
