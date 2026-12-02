@@ -89,6 +89,8 @@ it('shows an OAuth URL separately from the local pairing credentials', async () 
     if (command === 'mcp_pc_start') { started = true; return 'waiting' }
     if (command === 'mcp_local_status') return started ? 'waiting' : 'off'
     if (command === 'mcp_pc_web_url') return started ? 'https://desk.example.invalid/mcp' : null
+    if (command === 'mcp_pc_approval_available') return started
+    if (command === 'mcp_pc_approval_code') return 'approval-fixture'
     if (command === 'host_consent_status') return []
     return null
   })
@@ -100,6 +102,12 @@ it('shows an OAuth URL separately from the local pairing credentials', async () 
     expect(local.textContent).toContain('https://desk.example.invalid/mcp')
     expect(local.textContent).not.toContain('127.0.0.1')
     expect(view.container.textContent).not.toContain('Chave temporária')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_pc_approval_code')
+    expect(local.textContent).not.toContain('approval-fixture')
+    await view.click('Mostrar código OAuth')
+    expect(local.textContent).toContain('approval-fixture')
+    await act(async () => window.dispatchEvent(new Event('blur')))
+    expect(local.textContent).not.toContain('approval-fixture')
   } finally { await view.cleanup() }
 })
 
