@@ -187,6 +187,10 @@ it('lets an authenticated operator revoke the request from the relay screen', as
     const revoke = Array.from(element.querySelectorAll('button')).find(button => button.textContent === 'Revogar pedido na API')
     expect(revoke).toBeDefined()
     await act(async () => { revoke!.click(); await Promise.resolve() })
+    for (const label of ['Continuar', 'Confirmar ação']) {
+      const button = Array.from(element.querySelectorAll('button')).find(item => item.textContent === label)!
+      await act(async () => button.click())
+    }
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.test/api/v1/session-requests/mine/r1/revoke')
     expect(element.textContent).toContain('Pedido r1 revogado na API')
   } finally { await act(async () => root.unmount()) }

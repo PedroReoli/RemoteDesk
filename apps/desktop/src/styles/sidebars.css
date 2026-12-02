@@ -1,119 +1,169 @@
 .domus-shell {
-  min-height: 100vh;
-  background: radial-gradient(circle at 18% 0%, hsl(var(--domus-cyan-soft) / 0.34), transparent 36%),
-    radial-gradient(circle at 92% 12%, hsl(var(--domus-accent-soft) / 0.3), transparent 32%),
-    hsl(var(--domus-bg));
+  min-height: 100dvh;
+  background: hsl(var(--domus-bg));
 }
 
 .domus-sidebar {
-  background: linear-gradient(180deg, hsl(var(--domus-graphite)), hsl(var(--domus-surface)));
-  border-color: var(--domus-visual-border);
-  box-shadow: var(--domus-visual-shadow);
+  background: hsl(var(--domus-graphite));
   color: hsl(var(--domus-ink));
 }
 
+.domus-sidebar--left {
+  border-block-end: 1px solid var(--domus-visual-border);
+}
+
 .domus-sidebar--right {
-  grid-column: 1 / -1;
-  border-top: 1px solid var(--domus-visual-border);
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  inline-size: min(100%, 19rem);
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--domus-visual-border);
+  box-shadow: var(--domus-visual-shadow);
 }
 
 .domus-sidebar--right:focus-visible {
-  outline: 2px solid hsl(var(--domus-accent));
+  outline: 2px solid hsl(var(--domus-cyan));
   outline-offset: -2px;
 }
 
 .domus-sidebar__brand {
-  border-bottom: 1px solid var(--domus-visual-border);
-  background-image: linear-gradient(110deg, hsl(var(--domus-visual-amber) / 0.14), transparent 60%);
-}
-
-.domus-sidebar__nav {
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: hsl(var(--domus-cyan) / 0.55) hsl(var(--domus-graphite) / 0.45);
+  border-block-end: 1px solid var(--domus-visual-border);
 }
 
 .domus-sidebar__item {
-  border-radius: var(--domus-visual-radius);
-  transition: background-color var(--domus-motion-normal) var(--domus-motion-ease),
-    color var(--domus-motion-normal) var(--domus-motion-ease);
+  border-radius: 0.55rem;
 }
 
-.domus-sidebar__item[aria-current='page'] {
-  background: linear-gradient(90deg, hsl(var(--domus-visual-amber) / 0.18), hsl(var(--domus-cyan) / 0.08));
-  box-shadow: inset 2px 0 0 hsl(var(--domus-visual-amber));
+.domus-sidebar .domus-sidebar__item:is(:hover, [aria-current='page']) {
+  background-color: hsl(var(--domus-cyan) / 0.11);
+  color: hsl(var(--domus-ink));
 }
 
-.domus-sidebar__item:focus-visible {
-  outline: 2px solid hsl(var(--domus-visual-amber));
-  outline-offset: 2px;
+.domus-sidebar .domus-sidebar__item[aria-current='page'] svg {
+  color: hsl(var(--domus-cyan));
+}
+
+.domus-sidebar .domus-sidebar__item:focus-visible {
+  outline: 2px solid hsl(var(--domus-cyan));
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 .domus-context-badge {
-  border-color: hsl(var(--domus-visual-jade) / 0.45);
   background: hsl(var(--domus-success-soft));
   color: hsl(var(--domus-ink));
 }
 
 .domus-coachmark {
-  margin: 0.75rem 1rem 0.25rem;
-  border: 1px solid hsl(var(--domus-visual-amber) / 0.55);
-  border-radius: var(--domus-visual-radius);
-  background: hsl(var(--domus-surface) / 0.98);
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  z-index: 60;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  border: 1px solid hsl(var(--domus-cyan) / 0.45);
+  border-radius: 1rem;
+  background: hsl(var(--domus-surface));
   color: hsl(var(--domus-ink));
-  box-shadow: var(--domus-visual-shadow);
+  box-shadow: 0 14px 48px hsl(215 65% 5% / 0.56);
 }
 
 [data-tutorial-highlight] {
-  box-shadow: 0 0 0 2px hsl(var(--domus-visual-amber)), 0 0 0 6px hsl(var(--domus-cyan) / 0.24);
+  outline: 2px solid hsl(var(--domus-cyan));
+  outline-offset: -2px;
 }
 
-.domus-coachmark button:focus-visible {
-  outline: 2px solid hsl(var(--domus-visual-amber));
-  outline-offset: 2px;
+#primary-navigation[data-tutorial-highlight] {
+  outline: none;
+}
+
+#primary-navigation[data-tutorial-highlight] [aria-current='page'] {
+  outline: 2px solid hsl(var(--domus-cyan));
+  outline-offset: -2px;
+}
+
+.domus-tooltip {
+  position: fixed;
+  z-index: 70;
+  width: max-content;
+  max-width: min(14rem, calc(100vw - 16px));
+  border: 1px solid var(--domus-visual-border);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  background: hsl(var(--domus-graphite));
+  color: hsl(var(--domus-ink));
+  font-size: 0.75rem;
+  box-shadow: var(--domus-visual-shadow);
+  pointer-events: none;
+}
+
+.domus-confirmation {
+  inset: 0;
+  margin: auto;
+  width: min(27rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--domus-visual-border);
+  border-radius: 1rem;
+  background: hsl(var(--domus-surface));
+  color: hsl(var(--domus-ink));
+}
+
+.domus-confirmation::backdrop {
+  background: hsl(215 65% 5% / 0.7);
 }
 
 .domus-shell__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
-  align-items: start;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
-.domus-shell__content {
-  min-width: 0;
+@media (max-width: 767px) {
+  #primary-navigation {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #primary-navigation p {
+    width: 100%;
+  }
 }
 
 @media (min-width: 768px) {
   .domus-shell__grid {
-    grid-template-columns: 12rem minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: start;
   }
 
-  .domus-sidebar--right {
-    grid-column: 2;
+  .domus-sidebar--left {
+    position: sticky;
+    top: 0;
+    max-height: 100dvh;
+    overflow-y: auto;
+    border-block-end: 1px solid var(--domus-visual-border);
+    border-inline-end: 1px solid var(--domus-visual-border);
+    border-radius: 0 0 0.8rem 0;
   }
 }
 
-/* Keep this breakpoint aligned with the initial context preference in types/layout.ts. */
 @media (min-width: 1200px) {
   .domus-shell__grid {
-    grid-template-columns: 14rem minmax(0, 1fr) 16rem;
-    grid-template-rows: 1fr;
+    grid-template-columns: 11.5rem minmax(0, 1fr) 16rem;
   }
 
   .domus-shell__grid--no-context {
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: 11.5rem minmax(0, 1fr);
   }
 
   .domus-sidebar--right {
     grid-column: 3;
     position: sticky;
-    top: 0;
-    max-height: 100dvh;
-    overflow-y: auto;
-    border-top: 0;
-    border-left: 1px solid var(--domus-visual-border);
+    inset: 0 auto auto;
+    inline-size: auto;
+    height: 100dvh;
+    box-shadow: none;
   }
 }

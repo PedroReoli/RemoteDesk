@@ -54,5 +54,9 @@ export function useTutorial(onEvent?: TutorialEvent) {
     close(true)
   }, [close, onEvent, state.index])
 
-  return { state, start, next, previous, goTo, restart, targetUnavailable, skip, finish }
+  const dismissOnNavigation = useCallback(() => {
+    setState(current => current.active ? { ...current, active: false, trigger: null } : current)
+  }, [])
+
+  return { state, start, next, previous, goTo, restart, targetUnavailable, skip, finish, dismissOnNavigation }
 }

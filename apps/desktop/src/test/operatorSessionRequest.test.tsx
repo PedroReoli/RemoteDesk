@@ -70,6 +70,8 @@ it('blocks relay until approval and lets the operator revoke an active request',
     await click('Continuar para Relay TLS')
     expect(onContinue).toHaveBeenCalledWith('r1')
     await click('Revogar pedido')
+    await click('Continuar')
+    await click('Confirmar ação')
     expect(element.textContent).toContain('Revogado')
     expect(element.textContent).not.toContain('Continuar para Relay TLS')
     expect(fetchMock.mock.calls[2][0]).toBe('https://api.example.test/api/v1/session-requests/mine/r1/revoke')

@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useRef, useState, type FormEvent } from 'react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { getApiUrl } from '../services/apiClient'
@@ -61,7 +62,7 @@ export function OperatorIdentity() {
       <Label htmlFor="operator-account">ID da conta para consulta ou revogação<Input id="operator-account" maxLength={128} value={userId} disabled={busy} onChange={e => { setUserId(e.target.value); reset() }} /></Label>
       <Label className="flex items-center gap-2"><Checkbox checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Confirmo a origem, conta e alteração da identidade.</Label>
       <Button disabled={!hasNativeAgent() || busy || !confirmed}>Cadastrar ou rotacionar chave</Button>
-      <Button type="button" variant="danger" disabled={!hasNativeAgent() || busy || !confirmed || !userId.trim() || !email.trim()} onClick={() => void run(true)}>Bloquear localmente e revogar na API</Button>
+      <ConfirmAction variant="danger" disabled={!hasNativeAgent() || busy || !confirmed || !userId.trim() || !email.trim()} heading="Revogar identidade do prestador?" consequence="O acesso desta identidade será bloqueado localmente e a API receberá a solicitação de revogação. Um novo registro será necessário para voltar a prestar suporte." onConfirm={() => void run(true)}>Bloquear localmente e revogar na API</ConfirmAction>
       <Button type="button" variant="secondary" disabled={!hasNativeAgent() || busy || !userId.trim()} onClick={() => {
         setBusy(true); setError(''); setIdentity(null)
         void operatorIdentityStatus(apiUrl.trim(), userId.trim()).then(setIdentity)

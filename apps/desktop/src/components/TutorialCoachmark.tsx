@@ -1,6 +1,6 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from './ui/button'
-import { cn } from '../lib/utils'
 import { TUTORIAL_STEPS, type TutorialStepId } from '../types/tutorial'
 
 export interface TutorialCoachmarkProps {
@@ -18,6 +18,7 @@ export interface TutorialCoachmarkProps {
 
 export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, onGoTo, onRestart, onTargetUnavailable, onSkip, onFinish }: TutorialCoachmarkProps) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null)
   const unavailableStep = useRef<TutorialStepId | null>(null)
   const step = TUTORIAL_STEPS[index]
   useEffect(() => { if (active) heading.current?.focus({ preventScroll: true }) }, [active, index])
@@ -33,6 +34,13 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
         target?.setAttribute('data-tutorial-highlight', '')
         highlighted = target
       }
+      const rect = target?.getBoundingClientRect()
+      const hasRoom = rect && window.innerWidth >= 840 && rect.right + 410 < window.innerWidth && rect.top < window.innerHeight - 60 && rect.bottom > 0
+      const left = rect ? Math.round(rect.right + 16) : 0
+      const top = rect ? Math.round(Math.max(16, Math.min(rect.top, window.innerHeight - 300))) : 0
+      setAnchor(previous => hasRoom
+        ? previous?.left === left && previous?.top === top ? previous : { left, top }
+        : null)
       if (target) unavailableStep.current = null
       else if (unavailableStep.current !== step.id) {
         unavailableStep.current = step.id
@@ -42,15 +50,19 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
     syncHighlight()
     const observer = new MutationObserver(syncHighlight)
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] })
+    window.addEventListener('resize', syncHighlight)
+    window.addEventListener('scroll', syncHighlight, true)
     return () => {
       observer.disconnect()
+      window.removeEventListener('resize', syncHighlight)
+      window.removeEventListener('scroll', syncHighlight, true)
       highlighted?.removeAttribute('data-tutorial-highlight')
     }
   }, [active, step, scope, onTargetUnavailable])
   if (!active || !step) return null
   const last = index === TUTORIAL_STEPS.length - 1
-  return (
-    <section className="domus-coachmark domus-motion-enter p-4" aria-label="Tutorial guiado" onKeyDown={event => {
+  return createPortal(
+    <section className="domus-coachmark domus-motion-enter p-4" role="dialog" aria-label="Tutorial guiado" style={anchor ? { ...anchor, right: 'auto', bottom: 'auto', maxHeight: `calc(100dvh - ${anchor.top + 16}px)` } : undefined} onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         onSkip()
@@ -64,23 +76,24 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
         <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Pular</button>
       </div>
       <p className="mt-2 text-xs leading-5 text-domus-muted">{step.instruction}</p>
+      <details className="mt-3 text-xs leading-5 text-domus-muted">
+        <summary className="w-fit cursor-pointer rounded font-semibold focus-visible:outline focus-visible:outline-domus-cyan">Todos os passos</summary>
+        <ol className="mt-1 space-y-1">
+          {TUTORIAL_STEPS.map((item, itemIndex) => (
+            <li key={item.id}>
+              <Button type="button" variant={itemIndex === index ? 'secondary' : 'ghost'} size="sm" aria-current={itemIndex === index ? 'step' : undefined} onClick={() => onGoTo(itemIndex)}>
+                {itemIndex + 1}. {item.title}
+              </Button>
+            </li>
+          ))}
+        </ol>
+      </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" className="domus-control" disabled={index === 0} onClick={onPrevious}>Anterior</Button>
         <Button type="button" size="sm" className="domus-control" onClick={last ? onFinish : onNext}>{last ? 'Concluir' : 'Próximo'}</Button>
         {index > 0 && <Button type="button" size="sm" variant="ghost" className="domus-control" onClick={onRestart}>Reiniciar tutorial</Button>}
-        <div className="ml-auto flex gap-1" aria-label="Escolher passo">
-          {TUTORIAL_STEPS.map((item, itemIndex) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn('domus-control grid size-6 place-items-center rounded-full', itemIndex === index ? 'bg-domus-accent text-domus-paper' : 'text-domus-muted')}
-              aria-label={`Ir para o passo ${itemIndex + 1}: ${item.title}`}
-              aria-current={itemIndex === index ? 'step' : undefined}
-              onClick={() => onGoTo(itemIndex)}
-            >{itemIndex + 1}</button>
-          ))}
-        </div>
       </div>
-    </section>
+    </section>,
+    document.body,
   )
 }

@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Laptop, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useSupportQuery } from '../hooks/useSupportQuery'
@@ -101,9 +102,9 @@ export function SupportConnections({ apiUrl, session, onResult, hasActiveRequest
                   <Button type="button" size="sm" disabled={busy || hasActiveRequest} aria-label={`Pedir autorização para ${connection.hostname}`} onClick={() => void apply(connection, 'request')}>
                     Pedir autorização <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Revogar vínculo de ${connection.hostname}`} onClick={() => void apply(connection, 'forget')}>
+                  <ConfirmAction variant="ghost" size="sm" disabled={busy} aria-label={`Revogar vínculo de ${connection.hostname}`} heading="Revogar vínculo recorrente?" consequence="O vínculo será removido e novos pedidos por ele serão bloqueados. Para voltar a atender este computador por vínculo, solicite um novo convite." onConfirm={() => void apply(connection, 'forget')}>
                     <Trash2 className="size-3.5" aria-hidden="true" /> Revogar vínculo
-                  </Button>
+                  </ConfirmAction>
                 </div>
               </li>
             ))}

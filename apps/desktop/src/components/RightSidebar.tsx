@@ -1,4 +1,5 @@
 import type { Ref } from 'react'
+import { PanelRightClose } from 'lucide-react'
 import { Button } from './ui/button'
 
 export interface RightSidebarProps {
@@ -19,9 +20,9 @@ export function RightSidebar({ open, provider, cipherReady, correlationId, event
         onClose()
       }
     }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 id="context-heading" className="text-sm font-semibold text-domus-ink">Contexto da sessão</h2>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Ocultar contexto</Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Ocultar contexto" title="Recolhe o painel e devolve o foco ao botão Contexto." onClick={onClose}><PanelRightClose aria-hidden="true" /></Button>
       </div>
       <section className="rounded-xl border border-domus-border bg-domus-surface/60 p-3">
         <h3 className="font-semibold text-domus-ink">Modo atual</h3>

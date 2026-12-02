@@ -48,6 +48,10 @@ it('clears password before native registration and restores persistent revoke-pe
     // Changing account details requires confirmation again.
     await act(async () => (element.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     await act(async () => Array.from(element.querySelectorAll('button')).find(b => b.textContent?.startsWith('Bloquear localmente'))!.click())
+    for (const label of ['Continuar', 'Confirmar ação']) {
+      const button = Array.from(element.querySelectorAll('button')).find(item => item.textContent === label)!
+      await act(async () => button.click())
+    }
     expect(element.textContent).toContain('Revogação pendente')
     expect(element.textContent).not.toContain('REVOKE_PENDING')
     expect(element.textContent).toContain('Revogação não confirmada')

@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useState, type FormEvent } from 'react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { getApiUrl, getBearerToken, revokeSessionRequest } from '../services/apiClient'
@@ -108,7 +109,7 @@ export function RelayPanel({ operatorRequestId = '' }: { operatorRequestId?: str
       <Button disabled={!native || !!active || busy || statusUnavailable}>Conectar sinalização</Button>
     </form>
     <Button variant="secondary" disabled={!native || (!active && !statusUnavailable)} onClick={() => { void closeRelay().then((value) => { setStatus(value); setStatusUnavailable(false) }).catch(() => setError('Falha ao solicitar fechamento nativo.')) }}>Fechar canal local</Button>
-    {role === 'operator' && <Button variant="danger" disabled={busy || !requestId.trim()} onClick={() => void revokeOperatorRequest()}>Revogar pedido na API</Button>}
+    {role === 'operator' && <ConfirmAction variant="danger" disabled={busy || !requestId.trim()} heading="Revogar pedido na API?" consequence="O servidor bloqueará novas conexões desse pedido e revalidará os canais existentes." onConfirm={() => void revokeOperatorRequest()}>Revogar pedido na API</ConfirmAction>}
     {statusUnavailable && <Alert role="alert" variant="danger">Estado nativo de sinalização indisponível. Envio e reconexão bloqueados até nova confirmação. Você pode solicitar o fechamento local.</Alert>}
     {status && <div role="status" className="space-y-3 rounded-xl border border-domus-border p-4">
       {statusUnavailable && <p>Último estado conhecido, sem confirmação atual:</p>}

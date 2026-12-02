@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
+import { createPortal } from 'react-dom'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
@@ -31,9 +32,28 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, title, onPointerEnter, onPointerLeave, onFocus, onBlur, onKeyDown, ...props }, ref) => {
     const Component = asChild ? Slot : 'button'
-    return <Component ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+    const tooltip = title ?? props['aria-label']
+    const tooltipId = React.useId()
+    const [anchor, setAnchor] = React.useState<DOMRect>()
+    const show = (element: HTMLElement) => { if (tooltip) setAnchor(element.getBoundingClientRect()) }
+    const hide = () => setAnchor(undefined)
+    return <>
+      <Component ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props}
+        aria-describedby={anchor && tooltip ? [props['aria-describedby'], tooltipId].filter(Boolean).join(' ') : props['aria-describedby']}
+        onPointerEnter={event => { onPointerEnter?.(event); if (event.pointerType !== 'touch') show(event.currentTarget) }}
+        onPointerLeave={event => { onPointerLeave?.(event); if (!event.currentTarget.matches(':focus-visible')) hide() }}
+        onFocus={event => { onFocus?.(event); if (event.currentTarget.matches(':focus-visible')) show(event.currentTarget) }}
+        onBlur={event => { onBlur?.(event); hide() }}
+        onKeyDown={event => { onKeyDown?.(event); if (event.key === 'Escape') hide() }}
+      />
+      {anchor && tooltip && createPortal(
+        <span id={tooltipId} role="tooltip" className="domus-tooltip" style={{
+          left: Math.max(8, Math.min(anchor.left, window.innerWidth - 230)),
+          ...(anchor.top > 80 ? { bottom: window.innerHeight - anchor.top + 8 } : { top: anchor.bottom + 8 }),
+        }}>{tooltip}</span>, document.body)}
+    </>
   },
 )
 Button.displayName = 'Button'
