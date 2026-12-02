@@ -7,6 +7,54 @@ type Status = 'off' | 'waiting' | 'paired'
 type PairingConfig = { url: string; key: string }
 type TunnelStatus = { id: string; running: boolean }
 
+export interface AgentPermissions {
+  systemInfo: boolean
+  processesRead: boolean
+  processesManage: boolean
+  filesRead: boolean
+  filesWrite: boolean
+  screenView: boolean
+  inputControl: boolean
+  executeCatalog: boolean
+}
+
+export interface AgentMonitorStamp {
+  id: number
+  name: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface AgentSessionSnapshot {
+  active: boolean
+  revoked: boolean
+  controlPaused: boolean
+  remainingSeconds: number
+  client: {
+    mode: string
+    subject?: string | null
+    clientId?: string | null
+    clientName?: string | null
+    clientVersion?: string | null
+  }
+  permissions: AgentPermissions
+  authorizedDir?: string | null
+  approvedMonitors: number[]
+  selectedMonitor?: AgentMonitorStamp | null
+}
+
+export interface AgentAuditEntry {
+  correlationId: string
+  timestampMs: number
+  tool: string
+  outcome: 'succeeded' | 'denied' | 'failed'
+  appVersion: string
+  identity: string
+  summary: string
+}
+
 export async function getPairingConfig() {
   const config = await invoke<PairingConfig | null>('mcp_local_config')
   if (!config) throw new Error('Inicie o servidor MCP primeiro.')
@@ -27,6 +75,8 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [tunnel, setTunnel] = useState<TunnelStatus | null>(null)
   const [webUrl, setWebUrl] = useState<string | null>(null)
   const [approvalAvailable, setApprovalAvailable] = useState(false)
+  const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
+  const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
 
   useEffect(() => {
     if (!available || busy) return
@@ -34,17 +84,21 @@ export function useMcpPairing(record: UiDiagnostic) {
     let timer: number
     async function poll() {
       try {
-        const [next, transport, url, canApprove] = await Promise.all([
+        const [next, transport, url, canApprove, sessionSnap, auditItems] = await Promise.all([
           invoke<Status>('mcp_local_status'),
           invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
           invoke<string | null>('mcp_pc_web_url').catch(() => null),
           invoke<boolean>('mcp_pc_approval_available').catch(() => false),
+          invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null),
+          invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []),
         ])
         if (active) {
           setStatus(next)
           setTunnel(typeof transport?.id === 'string' ? transport : null)
           setWebUrl(typeof url === 'string' ? url : null)
           setApprovalAvailable(canApprove === true)
+          setAgentSession(sessionSnap && typeof sessionSnap === 'object' ? sessionSnap : null)
+          setAgentAudit(Array.isArray(auditItems) ? auditItems : [])
         }
       } catch {
         if (active) {
@@ -52,6 +106,8 @@ export function useMcpPairing(record: UiDiagnostic) {
           setTunnel(null)
           setWebUrl(null)
           setApprovalAvailable(false)
+          setAgentSession(null)
+          setAgentAudit([])
         }
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), 1000)
@@ -180,6 +236,70 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
+  async function pauseAgentControl() {
+    setBusy(true)
+    setFeedback('')
+    try {
+      setAgentSession(await invoke<AgentSessionSnapshot>('mcp_agent_pause_control'))
+      setFeedback('Controle pausado. Teclas e botões foram liberados.')
+      record('mcp_pairing', 'succeeded', { state: 'agent_paused' })
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Não foi possível pausar o controle.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resumeAgentControl() {
+    setBusy(true)
+    setFeedback('')
+    try {
+      setAgentSession(await invoke<AgentSessionSnapshot>('mcp_agent_resume_control'))
+      setFeedback('Controle retomado.')
+      record('mcp_pairing', 'succeeded', { state: 'agent_resumed' })
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Retomada de controle recusada.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revokeAgentSession() {
+    setBusy(true)
+    setFeedback('')
+    try {
+      await invoke('mcp_agent_revoke_session')
+      setAgentSession(null)
+      setFeedback('Acesso do agente encerrado imediatamente.')
+      record('mcp_pairing', 'succeeded', { state: 'agent_revoked' })
+    } catch {
+      setFeedback('Não foi possível encerrar a sessão do agente.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function grantAgentPermissions(permissions: AgentPermissions, chooseDir: boolean, monitorId?: number) {
+    setBusy(true)
+    setFeedback('')
+    try {
+      const snap = await invoke<AgentSessionSnapshot>('mcp_agent_grant_permissions', {
+        permissions,
+        chooseDir,
+        monitorId: monitorId ?? null,
+      })
+      setAgentSession(snap)
+      setFeedback('Permissões do agente atualizadas.')
+      record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Permissões não autorizadas.')
+      record('mcp_pairing', 'failed', { state: 'agent_permissions_denied' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
-    approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage }
+    approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
+    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions }
 }

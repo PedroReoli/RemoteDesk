@@ -15,6 +15,7 @@ import { diagnosticRequestId, SupportFailure } from './components/SupportFailure
 import { SupportHistory } from './components/SupportHistory'
 import { SupportSettings } from './components/SupportSettings'
 import { McpPairingCard } from './components/McpPairingCard'
+import { AgentsWorkspace } from './components/AgentsWorkspace'
 import { UpdateNotification } from './components/UpdateNotification'
 import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
@@ -241,7 +242,12 @@ export default function SupportApp() {
     setPage(destination); setError(''); setNotice(''); setFailedRequestId(undefined)
   }, [shellEvent, page])
   const copyDiagnostics = (requestId?: string) => {
-    const payload = JSON.stringify({ version: APP_VERSION, requestId: diagnosticRequestId(requestId), events }, null, 2)
+    const payload = JSON.stringify({
+      version: APP_VERSION,
+      requestId: diagnosticRequestId(requestId),
+      events,
+      mcpAgentAudit: pairing.agentAudit,
+    }, null, 2)
     void (async () => {
       try {
         await navigator.clipboard.writeText(payload)
@@ -277,7 +283,7 @@ export default function SupportApp() {
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
-        {visiblePage === 'agents' && <McpPairingCard pairing={pairing} />}
+        {visiblePage === 'agents' && <div className="space-y-4"><AgentsWorkspace pairing={pairing} /><McpPairingCard pairing={pairing} /></div>}
         {visiblePage === 'settings' && (
           <SupportSettings
             key={apiUrl}
