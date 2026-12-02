@@ -220,10 +220,8 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
       }
       const status = decision === 'APPROVE' ? 'APPROVED' : decision === 'DENY' ? 'DENIED' : 'REVOKED'
       const from = decision === 'REVOKE' ? ['PENDING', 'APPROVED'] : ['PENDING']
-      const updateData: { status: typeof status; decidedAt: Date; expiresAt?: Date } = { status, decidedAt: new Date() }
-      if (decision === 'APPROVE') {
-        updateData.expiresAt = new Date(Date.now() + 30 * 60 * 1000)
-      }
+      // The host binds the decision to the same request and deadline it showed in the native prompt.
+      const updateData = { status, decidedAt: new Date() }
       const changed = await tx.sessionRequest.updateMany({ where: { id: requestId, deviceId: claims.sub, status: { in: from }, expiresAt: { gt: new Date() } }, data: updateData })
       if (changed.count !== 1) return { kind: 'conflict' as const }
       if (decision === 'APPROVE' && entry.supportCodeId) {
