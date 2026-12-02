@@ -8,8 +8,28 @@ import { errorSchema } from '../schemas/common.js'
 
 const id = { type: 'string', minLength: 1, maxLength: 128 } as const
 const errors = { 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 409: errorSchema, 429: errorSchema, 503: errorSchema }
-const record = { type: 'object', additionalProperties: true } as const
 const scopeSchema = { type: 'string', enum: ['VIEW', 'CONTROL'] } as const
+const string = { type: 'string' } as const
+const date = { type: 'string', format: 'date-time' } as const
+const nullableString = { ...string, nullable: true } as const
+const nullableDate = { ...date, nullable: true } as const
+const mode = { type: 'string', enum: ['ONCE', 'RECURRING'] } as const
+const codeFields = {
+  id, deviceId: id, mode, scope: scopeSchema, expiresAt: nullableDate, consumedAt: nullableDate,
+  revokedAt: nullableDate, operatorId: { ...id, nullable: true }, operatorName: nullableString,
+}
+function object(properties: Record<string, unknown>, additionalProperties = false) {
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties }
+}
+const codeRecord = object(codeFields)
+const supportRequest = object({
+  request: object({
+    id, deviceId: id, operatorId: id, scope: scopeSchema, status: string, expiresAt: date,
+    decidedAt: nullableDate, createdAt: date, supportCodeId: { ...id, nullable: true },
+  }, true),
+  hostPublicKey: string, hostname: string, mode,
+})
+const revoked = object({ status: { type: 'string', enum: ['revoked'] } })
 const idParams = { type: 'object', required: ['id'], properties: { id } } as const
 const actor = (request: FastifyRequest) => (request.user as { sub?: string } | undefined)?.sub
 const denied = (reply: FastifyReply, code = 'SUPPORT_UNAVAILABLE', error = 'Support authorization unavailable') =>
@@ -52,20 +72,22 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     attempts.set(key, value); return ++value.count <= max
   }
 
-  app.get('/me', { preHandler: user, schema: { operationId: 'supportOperatorProfile', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+  app.get('/me', { preHandler: user, schema: { operationId: 'supportOperatorProfile', summary: 'Consultar perfil e chave pública do operador autenticado', tags: ['support'], security: [{ bearerAuth: [] }], response: {
+    200: object({ userId: id, name: string, publicKey: nullableString, version: { type: 'integer', minimum: 0 } }), ...errors,
+  } } }, async (request, reply) => {
     const account = await db.user.findUniqueOrThrow({ where: { id: actor(request)! }, select: { id: true, name: true } })
     const identity = await db.operatorIdentity.findUnique({ where: { userId: account.id } })
     return reply.send({ userId: account.id, name: account.name, publicKey: identity && !identity.revokedAt ? identity.publicKey : null,
       version: identity?.version ?? 0 })
   })
 
-  app.post('/enroll', { schema: { operationId: 'enrollSupportHost', tags: ['support'],
+  app.post('/enroll', { schema: { operationId: 'enrollSupportHost', summary: 'Cadastrar um host com prova de posse da chave', tags: ['support'],
     description: 'Passwordless host enrollment with fresh proof of possession. Never restores a revoked identity or authorizes media.',
     body: { type: 'object', additionalProperties: false, required: ['publicKey', 'signature', 'timestamp', 'nonce', 'hostname'], properties: {
       publicKey: { type: 'string', minLength: 59, maxLength: 59 }, signature: { type: 'string', minLength: 86, maxLength: 86 },
       timestamp: { type: 'integer', minimum: 0 }, nonce: { type: 'string', minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]+$' },
       hostname: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[^\\u0000-\\u001f\\u007f]+$' },
-    } }, response: { 200: record, ...errors } } }, async (request, reply) => {
+    } }, response: { 200: object({ deviceId: id, publicKey: string }), ...errors } } }, async (request, reply) => {
     if (!limit(`enroll:${request.ip}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
     const b = request.body as { publicKey: string; signature: string; timestamp: number; nonce: string; hostname: string }
     if (!Number.isSafeInteger(b.timestamp) || Math.abs(Date.now() - b.timestamp) > 30000 ||
@@ -91,11 +113,11 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return ok ? reply.send({ deviceId, publicKey: b.publicKey }) : denied(reply)
   })
 
-  app.post('/host/codes', { preHandler: host, schema: { operationId: 'createSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
+  app.post('/host/codes', { preHandler: host, schema: { operationId: 'createSupportCode', summary: 'Registrar um convite gerado pelo host', description: 'Requer JWT do agente. Convites iniciais expiram em dez minutos e apenas permitem solicitar consentimento.', tags: ['support'], security: [{ bearerAuth: [] }],
     body: { type: 'object', additionalProperties: false, required: ['code', 'mode', 'scope', 'acknowledged'], properties: {
       code: { type: 'string', minLength: 86, maxLength: 86 }, mode: { type: 'string', enum: ['ONCE', 'RECURRING'] }, scope: scopeSchema, acknowledged: { type: 'boolean' },
       clientVersion: { type: 'string', minLength: 1, maxLength: 32 },
-    } }, response: { 201: record, ...errors } } }, async (request, reply) => {
+    } }, response: { 201: codeRecord, ...errors } } }, async (request, reply) => {
     const claims = await readAgentClaims(request); if (!claims) return denied(reply)
     const b = request.body as { code: string; mode: 'ONCE' | 'RECURRING'; scope: 'VIEW' | 'CONTROL'; acknowledged: boolean; clientVersion?: string }
     const parsed = parseSupportCode(b.code)
@@ -115,7 +137,10 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return entry ? reply.code(201).send(codeView(entry)) : denied(reply)
   })
 
-  app.get('/host', { preHandler: host, schema: { operationId: 'getHostSupport', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+  app.get('/host', { preHandler: host, schema: { operationId: 'getHostSupport', summary: 'Listar convites e eventos do próprio host', description: 'Requer JWT do agente. Retorna até 50 convites e 50 eventos recentes.', tags: ['support'], security: [{ bearerAuth: [] }], response: {
+    200: object({ deviceId: id, codes: { type: 'array', items: codeRecord }, events: { type: 'array', items: object({ id: string, action: string, createdAt: date }) } }),
+    ...errors,
+  } } }, async (request, reply) => {
     const claims = await readAgentClaims(request); if (!claims) return denied(reply)
     const [codes, events] = await Promise.all([
       db.supportCode.findMany({ where: { deviceId: claims.sub }, include: { operator: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
@@ -124,8 +149,8 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return reply.send({ deviceId: claims.sub, codes: codes.map(c => codeView(c, c.operator?.name)), events })
   })
 
-  app.post('/host/codes/:id/revoke', { preHandler: host, schema: { operationId: 'revokeSupportCode', tags: ['support'], params: idParams,
-    security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+  app.post('/host/codes/:id/revoke', { preHandler: host, schema: { operationId: 'revokeSupportCode', summary: 'Revogar um convite do próprio host', description: 'Requer JWT do agente. Revoga também pedidos pendentes ou aprovados associados ao convite.', tags: ['support'], params: idParams,
+    security: [{ bearerAuth: [] }], response: { 200: revoked, ...errors } } }, async (request, reply) => {
     const claims = await readAgentClaims(request); if (!claims) return denied(reply)
     const { id: codeId } = request.params as { id: string }
     const ok = await db.$transaction(async tx => {
@@ -140,11 +165,11 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return ok ? reply.send({ status: 'revoked' }) : denied(reply)
   })
 
-  app.post('/redeem', { preHandler: user, schema: { operationId: 'redeemSupportCode', tags: ['support'], security: [{ bearerAuth: [] }],
+  app.post('/redeem', { preHandler: user, schema: { operationId: 'redeemSupportCode', summary: 'Resgatar convite e abrir pedido de consentimento', description: 'Requer JWT do operador e identidade ativa. Se houver versões informadas pelo host e pelo operador, elas devem coincidir. O pedido expira em até dois minutos.', tags: ['support'], security: [{ bearerAuth: [] }],
     body: { type: 'object', additionalProperties: false, required: ['code'], properties: {
       code: { type: 'string', minLength: 86, maxLength: 86 },
       clientVersion: { type: 'string', minLength: 1, maxLength: 32 },
-    } }, response: { 201: record, ...errors } } }, async (request, reply) => {
+    } }, response: { 201: supportRequest, ...errors } } }, async (request, reply) => {
     const operatorId = actor(request)!; const body = request.body as { code: string; clientVersion?: string }; const parsed = parseSupportCode(body.code)
     if (!limit(`redeem:${operatorId}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
     if (!parsed) return denied(reply)
@@ -184,12 +209,12 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return 'ok' in outcome ? reply.code(201).send(outcome.ok) : denied(reply, outcome.error)
   })
 
-  app.get('/connections', { preHandler: user, schema: { operationId: 'listTrustedSupportConnections', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: { type: 'array', items: record }, ...errors } } }, async (request, reply) => {
+  app.get('/connections', { preHandler: user, schema: { operationId: 'listTrustedSupportConnections', summary: 'Listar vínculos recorrentes ativos do operador', tags: ['support'], security: [{ bearerAuth: [] }], response: { 200: { type: 'array', items: object({ ...codeFields, hostname: string }) }, ...errors } } }, async (request, reply) => {
     const codes = await db.supportCode.findMany({ where: { operatorId: actor(request)!, mode: 'RECURRING', consumedAt: { not: null }, expiresAt: null, revokedAt: null }, include: { device: { select: { hostname: true } } }, take: 100, orderBy: { createdAt: 'desc' } })
     return reply.send(codes.map(c => ({ ...codeView(c), hostname: c.device.hostname })))
   })
 
-  app.post('/connections/:id/request', { preHandler: user, schema: { operationId: 'requestTrustedSupport', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 201: record, ...errors } } }, async (request, reply) => {
+  app.post('/connections/:id/request', { preHandler: user, schema: { operationId: 'requestTrustedSupport', summary: 'Pedir consentimento usando um vínculo recorrente', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 201: supportRequest, ...errors } } }, async (request, reply) => {
     const { id: codeId } = request.params as { id: string }; const operatorId = actor(request)!
     const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply, 'CONNECTION_REVOKED')
     const outcome = await db.$transaction(async tx => {
@@ -206,7 +231,7 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     return 'ok' in outcome ? reply.code(201).send(outcome.ok) : denied(reply, outcome.error)
   })
 
-  app.post('/connections/:id/revoke', { preHandler: user, schema: { operationId: 'revokeOwnSupportConnection', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: record, ...errors } } }, async (request, reply) => {
+  app.post('/connections/:id/revoke', { preHandler: user, schema: { operationId: 'revokeOwnSupportConnection', summary: 'Revogar um vínculo do operador e seus pedidos ativos', tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: revoked, ...errors } } }, async (request, reply) => {
     const { id: codeId } = request.params as { id: string }; const operatorId = actor(request)!
     const first = await db.supportCode.findFirst({ where: { id: codeId, operatorId } }); if (!first) return denied(reply)
     await db.$transaction(async tx => {
@@ -221,7 +246,9 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
 
   for (const role of ['host', 'mine'] as const) app.get(`/${role}/requests/:id/peer`, {
     preHandler: role === 'host' ? host : user,
-    schema: { operationId: `supportPeer${role}`, tags: ['support'], params: idParams, security: [{ bearerAuth: [] }], response: { 200: record, ...errors } },
+    schema: { operationId: `supportPeer${role}`, summary: role === 'host' ? 'Conferir a chave do operador como host' : 'Conferir a chave do host como operador',
+      tags: ['support'], params: idParams, security: [{ bearerAuth: [] }],
+      response: { 200: object({ publicKey: string, operatorName: string, requestId: id, recurringPending: { type: 'boolean' } }), ...errors } },
   }, async (request, reply) => {
     const { id: requestId } = request.params as { id: string }
     const owner = role === 'host' ? (await readAgentClaims(request))?.sub : actor(request)

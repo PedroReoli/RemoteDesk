@@ -2,26 +2,41 @@ import { createReadStream } from 'node:fs'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { findLatestInstaller, getDownloadMetadata } from '../services/download-service.js'
 
+const installerResponse = {
+  200: {
+    description: 'Instalador Windows x64, enviado como anexo.',
+    content: { 'application/vnd.microsoft.portable-executable': { schema: { type: 'string', format: 'binary' } } },
+  },
+  404: {
+    description: 'Nenhum instalador disponível.',
+    type: 'object',
+    required: ['error', 'code', 'infoUrl'],
+    properties: { error: { type: 'string' }, code: { type: 'string', enum: ['INSTALLER_NOT_FOUND'] }, infoUrl: { type: 'string', example: '/download/info' } },
+  },
+}
+
 export const downloadRoutes: FastifyPluginAsync = async (app) => {
   // Metadados do instalador para o site e auto-updater
   app.get('/download/info', {
     schema: {
       operationId: 'getDownloadInfo',
       summary: 'Metadados e versão do instalador Windows oficial',
+      description: 'Verifique `available` antes de baixar. Quando disponível, `version` identifica o instalador servido e `sha256` permite verificar o binário. Sem instalador, `version` indica o release da API e os campos do arquivo são omitidos.',
       tags: ['download'],
       response: {
         200: {
           type: 'object',
+          required: ['name', 'version', 'buildDate', 'platform', 'available', 'downloadUrl'],
           properties: {
             name: { type: 'string' },
-            version: { type: 'string' },
-            buildDate: { type: 'string' },
-            platform: { type: 'string' },
+            version: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+$' },
+            buildDate: { type: 'string', format: 'date' },
+            platform: { type: 'string', enum: ['windows-x64'] },
             available: { type: 'boolean' },
             filename: { type: 'string' },
-            size: { type: 'number' },
-            sha256: { type: 'string' },
-            downloadUrl: { type: 'string' },
+            size: { type: 'integer', minimum: 1, description: 'Tamanho em bytes.' },
+            sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
+            downloadUrl: { type: 'string', example: '/download' },
           },
         },
       },
@@ -56,6 +71,7 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
       operationId: 'downloadInstaller',
       summary: 'Download direto do instalador Domus RemoteDesk (.exe)',
       tags: ['download'],
+      response: installerResponse,
     },
   }, handleDownload)
 
@@ -64,6 +80,7 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
       operationId: 'downloadLatestInstaller',
       summary: 'Alias para download do executável mais recente',
       tags: ['download'],
+      response: installerResponse,
     },
   }, handleDownload)
 }

@@ -168,6 +168,7 @@ describe('Landing Page and Installer Download', () => {
       expect(infoRes.statusCode).toBe(200)
       const info = infoRes.json()
       expect(info.available).toBe(true)
+      expect(info.version).toBe('0.1.1')
       expect(info.filename).toBe('Domus-RemoteDesk-0.1.1-Setup.exe')
       expect(info.size).toBe(fakePayload.length)
       expect(info.sha256).toBeTruthy()
