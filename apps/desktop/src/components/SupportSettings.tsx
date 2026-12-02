@@ -3,6 +3,8 @@ import { Download, Server, ShieldCheck } from 'lucide-react'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmAction } from './ui/confirm-action'
+import { Select } from './ui/select'
+import { COLOR_THEMES, type ColorTheme } from '../hooks/useColorTheme'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
@@ -19,10 +21,12 @@ interface SupportSettingsProps {
   onOpenAdvanced: () => void
   onCopyDiagnostics?: () => void
   mcpPairing?: ReactNode
+  theme: ColorTheme
+  onThemeChange: (theme: ColorTheme) => void
 }
 
 export function SupportSettings({
-  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced, onCopyDiagnostics, mcpPairing,
+  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced, onCopyDiagnostics, mcpPairing, theme, onThemeChange,
 }: SupportSettingsProps) {
   const [draft, setDraft] = useState(apiUrl)
   const changed = draft.trim() !== apiUrl
@@ -34,6 +38,20 @@ export function SupportSettings({
 
   return (
     <div className="domus-motion-enter space-y-3">
+      <Card as="section" aria-labelledby="settings-theme-title">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle id="settings-theme-title">Aparência</CardTitle>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="color-theme">Tema</Label>
+            <Select id="color-theme" value={theme} onChange={event => {
+              const selected = COLOR_THEMES.find(([value]) => value === event.target.value)
+              if (selected) onThemeChange(selected[0])
+            }}>
+              {COLOR_THEMES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
       <Card as="section" aria-labelledby="settings-use-title">
         <CardHeader>
           <CardTitle id="settings-use-title" className="flex items-center gap-2">

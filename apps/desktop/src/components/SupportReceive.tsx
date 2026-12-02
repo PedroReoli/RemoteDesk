@@ -16,8 +16,11 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
 
-export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onConnect, connectionBusy, onDiagnostic }: {
+import type { ReceivePage } from './LeftSidebar'
+
+export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntries, onConnect, connectionBusy, onDiagnostic, view, onNavigate }: {
   apiUrl: string; prepared: boolean; setPrepared: (ready: boolean) => void; entries: HostEntry[];
+  view: ReceivePage; onNavigate: (view: ReceivePage) => void;
   onEntries: (entries: HostEntry[]) => void; onConnect: (id: string) => void;
   connectionBusy: boolean;
   onDiagnostic: UiDiagnostic;
@@ -141,14 +144,14 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     }
   }
   return <div className="space-y-4">
-    <Card as="section" aria-labelledby="receive-title"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><Badge variant={prepared ? 'success' : 'neutral'}>{prepared ? 'Pronto para receber' : 'Sem conta necessária'}</Badge></div><CardDescription>Gere um convite temporário, envie ao técnico de confiança e aprove o pedido na janela do Windows.</CardDescription></CardHeader>
+    {view === 'receive' && <Card as="section" aria-labelledby="receive-title"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><Badge variant={prepared ? 'success' : 'neutral'}>{prepared ? 'Pronto para receber' : 'Sem conta necessária'}</Badge></div><CardDescription>Gere um convite temporário, envie ao técnico de confiança e aprove o pedido na janela do Windows.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
         <p className="text-xs leading-5 text-domus-muted">Envie o convite só ao técnico esperado. Você confirma a identidade e escolhe a tela no Windows.</p>
         <div className="grid gap-3 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
           <Label htmlFor="support-scope">O que poderá ser solicitado<Select id="support-scope" disabled={busy} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="VIEW">Somente visualização</option><option value="CONTROL">Tela, mouse e teclado</option></Select></Label></div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
-        <div id="tutorial-code" className="flex flex-wrap items-center gap-3"><Button disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
+        <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
         {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -184,8 +187,13 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
           {notice && <p className="text-xs text-domus-accent font-medium">{notice}</p>}
         </div>
         {error && <Alert role="alert" variant="danger">{error}</Alert>}
-      </CardContent></Card>
-    {prepared && <>
+        {(prepared || entries.length > 0) && <Button type="button" variant="outline" onClick={() => onNavigate('requests')}>Ver pedidos recebidos</Button>}
+      </CardContent></Card>}
+    {view !== 'receive' && !prepared && <Card><CardHeader>
+      <CardTitle>{view === 'requests' ? 'Nenhum pedido recebido' : 'Nenhum convite criado'}</CardTitle>
+      <CardDescription>Gere um convite para a pessoa que vai prestar suporte a este computador.</CardDescription>
+    </CardHeader><CardContent><Button type="button" onClick={() => onNavigate('receive')}>Criar novo convite</Button></CardContent></Card>}
+    {prepared && view === 'requests' && <>
       {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => (
         <Alert key={e.request.id} variant="success" className="domus-motion-enter flex flex-wrap items-center justify-between gap-3">
           <span>Pedido aprovado. Conecte para conferir a identidade do prestador. O monitor será autorizado em uma etapa separada no Windows.</span>
@@ -193,8 +201,12 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
         </Alert>
       ))}
       {requestsError && <Alert role="status" variant="warning">Pedidos indisponíveis. O aplicativo tenta novamente automaticamente.</Alert>}
-      {snapshotError && <Alert role="status" variant="warning">Histórico de convites indisponível.</Alert>}
       <HostConsent entries={entries} onUpdate={onEntries} />
+    </>}
+    {prepared && view === 'invitations' && <>
+      <div className="flex justify-end"><Button type="button" onClick={() => onNavigate('receive')}>Criar novo convite</Button></div>
+      {snapshotError && <Alert role="status" variant="warning">Histórico de convites indisponível.</Alert>}
+      {!snapshotError && !snapshot?.codes.length && <p className="text-sm text-domus-muted">{snapshot ? 'Nenhum convite registrado.' : 'Consultando seus convites…'}</p>}
       {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5"><div><p className="text-sm font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-xs text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><ConfirmAction heading="Revogar autorização?" consequence="O convite e o vínculo deixam de permitir novos pedidos. O aplicativo solicitará o bloqueio dos pedidos ativos associados." variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onConfirm={() => void revoke(c.id)}>Revogar autorização</ConfirmAction></li>)}</ul></CardContent></Card>}
     </>}
   </div>

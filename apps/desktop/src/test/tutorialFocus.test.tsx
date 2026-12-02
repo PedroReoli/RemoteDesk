@@ -45,7 +45,7 @@ it('restores focus, resumes, restarts and completes all steps even when a target
     await click('Abrir tutorial')
     expect(container.querySelector('nav[data-tutorial-highlight]')).not.toBeNull()
     expect(document.activeElement?.textContent).toBe('Escolha o caminho')
-    await click('Próximo')
+    await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(container.querySelector('[data-tutorial-highlight]')).toBeNull()
     expect(document.activeElement?.textContent).toBe('Código de uso único')
     expect(onEvent.mock.calls.filter(([action, outcome]) => action === 'tutorial_step' && outcome === 'failed'))
