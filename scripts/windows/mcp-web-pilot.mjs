@@ -7,6 +7,7 @@ import { Resolver } from 'node:dns'
 import { once } from 'node:events'
 import { dirname, isAbsolute, join } from 'node:path'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { completeApproval, page } from './mcp-web-page.mjs'
 
 const [transportOrCloudflared, desktop] = process.argv.slice(2)
 const sshTarget = process.env.REMOTEDESK_PILOT_SSH_TARGET
@@ -77,15 +78,6 @@ function saveClients() {
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(JSON.stringify(value))
-}
-
-function page(res, html, status = 200) {
-  res.writeHead(status, {
-    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-    'content-security-policy': "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
-    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
-  })
-  res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Domus RemoteDesk</title><link rel="stylesheet" href="/appearance.css"></head><body><main><header><img src="/remotedesk.png" width="36" height="36" alt="">Domus RemoteDesk</header>${html}</main></body></html>`)
 }
 
 function asset(res, path) {
@@ -235,8 +227,7 @@ async function route(req, res) {
     if (!transient(codes, code, entry, 90_000)) return json(res, 429, { error: 'temporarily_unavailable' })
     const redirect = new URL(entry.redirect)
     redirect.search = new URLSearchParams({ code, state: entry.state, iss: issuer })
-    res.writeHead(302, { location: redirect.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
-    return res.end()
+    return completeApproval(res, redirect)
   }
   if (req.method === 'POST' && path === '/token') {
     const data = await body(req, 'application/x-www-form-urlencoded')
