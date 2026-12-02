@@ -1,11 +1,13 @@
 # Parear o RemoteDesk com o ChatGPT no Windows
 
-1. No RemoteDesk, abra **Configurações → Pareamento MCP** e clique em **Gerar servidor local**.
-2. Clique em **Túnel do ChatGPT (.ps1)** para escolher onde salvar o assistente. Instale o [tunnel-client oficial](https://github.com/openai/tunnel-client/releases) e deixe o executável no PATH do Windows.
-3. Clique em **Copiar configuração privada**. Na pasta onde salvou o arquivo, execute `.\parear-remotedesk.ps1` no PowerShell 7.2 ou mais recente. Informe o ID e a chave de execução do túnel quando solicitados.
-4. No ChatGPT Web, abra **Plugins → Adicionar servidor MCP personalizado → Túnel**. Selecione o mesmo túnel e peça ao plugin para consultar o estado do RemoteDesk.
+1. Crie ou selecione um **Secure MCP Tunnel** nas [configurações da OpenAI Platform](https://platform.openai.com/settings/organization/tunnels). Associe o túnel ao workspace do ChatGPT e obtenha uma chave de execução com permissão de uso. Consulte o [guia oficial do túnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) se precisar configurar as permissões.
+2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Configurações → Pareamento MCP → ChatGPT Web**, informe o ID e a chave de execução e clique em **Iniciar túnel do ChatGPT**. A chave é passada ao cliente em memória durante a execução.
+3. Clique em **Copiar ID do túnel**. No ChatGPT Web, abra **Plugins → Adicionar servidor MCP personalizado**, escolha **Túnel** e cole o ID que começa com `tunnel_`. Em **Autenticação**, selecione **Sem autenticação**. A autorização do túnel no workspace e a autenticação do trecho local já são tratadas pelo cliente.
+4. Peça ao plugin para consultar o estado do RemoteDesk. O processo do túnel iniciado, por si só, não confirma a conexão. Valide pela chamada à ferramenta `remotedesk_status`.
 
-O workspace precisa permitir servidores MCP personalizados e estar associado ao túnel. O ID e a chave vêm da organização OpenAI. O formulário de upload de ZIP é para pacotes de plugin, enquanto a conexão privada do RemoteDesk usa **Túnel**. Consulte a [configuração do Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+O endereço `127.0.0.1` é o destino local do cliente do túnel dentro do Windows. A conexão do ChatGPT usa o ID fornecido pela OpenAI Platform. Fechar a janela do RemoteDesk, encerrar o servidor MCP ou expirar o pareamento encerra a conexão local.
+
+**Execução manual.** Em **Clientes locais e exportação manual**, inicie o servidor local, copie a configuração privada e exporte o assistente `.ps1`. Na pasta escolhida, execute `.\parear-remotedesk.ps1` no PowerShell 7.2 ou mais recente. Informe o ID e a chave do túnel quando solicitado.
 
 ## VS Code
 

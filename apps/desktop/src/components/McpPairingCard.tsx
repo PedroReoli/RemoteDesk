@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, Eye, EyeOff, Plug } from 'lucide-react'
 import { getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
 
 type Pairing = ReturnType<typeof useMcpPairing>
 export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const running = pairing.status !== 'off'
+  const keyInput = useRef<HTMLInputElement>(null)
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title">
       <CardHeader>
@@ -20,22 +23,50 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           {pairing.status === 'paired' ? 'Ferramentas consultadas pelo cliente MCP.'
             : running ? 'Aguardando um cliente MCP.' : 'Servidor MCP desligado.'}
         </p>
-        {running ? <PairingFields pairing={pairing} /> : (
-          <Button type="button" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Gerar servidor local</Button>
-        )}
+        <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-web-title">
+          <h3 id="mcp-web-title" className="text-sm font-semibold">ChatGPT Web</h3>
+          <p className="text-xs leading-5 text-domus-muted">Use um Secure MCP Tunnel da sua organização. O RemoteDesk inicia o cliente oficial da OpenAI no Windows e encaminha as consultas pelo túnel.</p>
+          {pairing.tunnel?.running ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="break-all">{pairing.tunnel.id}</code>
+              <Button type="button" variant="outline" onClick={() => void pairing.copyTunnelId()}>Copiar ID do túnel</Button>
+            </div>
+          ) : (
+            <form className="space-y-3" onSubmit={event => {
+              event.preventDefault()
+              const id = new FormData(event.currentTarget).get('tunnel-id')
+              const key = keyInput.current?.value ?? ''
+              if (keyInput.current) keyInput.current.value = ''
+              if (typeof id === 'string' && key) void pairing.connectTunnel(id, key)
+            }}>
+              {pairing.tunnel && <p role="status" className="text-xs text-domus-muted">O cliente do túnel encerrou. Confira o ID, a chave e as permissões antes de tentar novamente.</p>}
+              <Label htmlFor="mcp-tunnel-id">ID do túnel</Label>
+              <Input id="mcp-tunnel-id" name="tunnel-id" placeholder="tunnel_…" autoComplete="off" maxLength={44} required />
+              <Label htmlFor="mcp-tunnel-key">Chave de execução do túnel</Label>
+              <Input ref={keyInput} id="mcp-tunnel-key" type="password" autoComplete="off" maxLength={512} required />
+              <Button type="submit" disabled={pairing.busy}>Iniciar túnel do ChatGPT</Button>
+            </form>
+          )}
+          <p className="text-xs leading-5 text-domus-muted">No ChatGPT, escolha <strong>Túnel</strong> em Conexão, cole o ID e selecione <strong>Sem autenticação</strong>. A autorização do túnel e a chave local continuam sendo exigidas.</p>
+        </section>
+        {running && <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(false)}>Encerrar servidor MCP</Button>}
         {pairing.feedback && <p role="status" className="text-xs text-domus-muted">{pairing.feedback}</p>}
-        <div className="space-y-2 border-t border-domus-border pt-3">
-          <h3 className="text-sm font-semibold">Exportar configuração</h3>
+        <details className="space-y-3 border-t border-domus-border pt-3">
+          <summary className="cursor-pointer text-sm font-semibold">Clientes locais e exportação manual</summary>
+          <p className="text-xs leading-5 text-domus-muted">O endereço 127.0.0.1 só funciona neste Windows. Use-o em um cliente local ou como destino do assistente manual do túnel.</p>
+          {running ? <PairingFields pairing={pairing} /> : (
+            <Button type="button" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Gerar servidor local</Button>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={pairing.busy || !running} onClick={() => void pairing.exportFile('vs_code')}>
               <Download aria-hidden="true" /> VS Code (.json)
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={pairing.busy} onClick={() => void pairing.exportFile('chat_gpt')}>
-              <Download aria-hidden="true" /> Túnel do ChatGPT (.ps1)
+              <Download aria-hidden="true" /> Assistente manual do túnel (.ps1)
             </Button>
           </div>
           <p className="text-xs leading-5 text-domus-muted">O VS Code pede a chave ao conectar. Para o ChatGPT Web, execute o assistente do túnel e selecione Túnel ao adicionar um servidor MCP personalizado.</p>
-        </div>
+        </details>
       </CardContent>
     </Card>
   )
@@ -92,7 +123,6 @@ function PairingFields({ pairing }: { pairing: Pairing }) {
       {error && <p role="alert" className="text-xs text-domus-muted">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.copy()}>Copiar configuração privada</Button>
-        <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(false)}>Encerrar servidor MCP</Button>
       </div>
       <p className="text-xs leading-5 text-domus-muted">A chave expira após 30 minutos ou ao encerrar o servidor. Use a configuração privada somente no cliente do túnel.</p>
     </div>
