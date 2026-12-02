@@ -2,6 +2,16 @@
 
 ## No meu PC
 
+### Teste temporário no ChatGPT Web
+
+O assistente `scripts/windows/mcp-web-pilot.mjs` cria uma URL HTTPS temporária com o cloudflared e abre o RemoteDesk com OAuth configurado. Ele usa um túnel de rede da Cloudflare e dispensa a chave e o ID de túnel da OpenAI. Use o Node.js e o [cloudflared oficial](https://developers.cloudflare.com/tunnel/downloads/). Feche o RemoteDesk antes de executar:
+
+```powershell
+node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
+```
+
+No app, selecione **Servidor HTTPS no PC** e inicie o servidor. No ChatGPT Web, cadastre a URL apresentada, selecione **OAuth** e use o registro automático se for solicitado. Ao autorizar, consulte o código na página local `http://127.0.0.1:40125/`. A sessão dura até 30 minutos. O endereço e as autorizações mudam a cada execução.
+
 Em **Configurações → Pareamento MCP → No meu PC**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
 
 ### URL HTTPS e OAuth para o ChatGPT Web
