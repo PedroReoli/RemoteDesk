@@ -121,7 +121,9 @@ it('continues to fetch pending requests when the host history fails', async () =
   const view = await render()
   try {
     expect(invoke).toHaveBeenCalledWith('list_host_requests')
+    await view.click('Convites e acessos')
     expect(view.container.textContent).toContain('Histórico de convites indisponível')
+    await view.click('Pedidos recebidos')
     expect(view.container.textContent).not.toContain('Pedidos indisponíveis')
   } finally { await view.cleanup() }
 })
@@ -144,6 +146,28 @@ it('defaults to receiving support without account fields and hides provider tool
     expect(view.container.querySelector('#provider-email')).not.toBeNull()
     expect(invoke).not.toHaveBeenCalled()
   } finally { await view.cleanup() }
+})
+
+it('persists the chosen appearance and opens the new invite flow from its section', async () => {
+  const view = await render()
+  try {
+    await view.click('Convites e acessos')
+    await view.click('Criar novo convite')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+    expect(view.container.querySelector('#support-kind')).not.toBeNull()
+    await view.click('Configurações')
+    const control = view.container.querySelector<HTMLSelectElement>('#color-theme')!
+    await act(async () => {
+      control.value = 'contrast'
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(document.documentElement.dataset.theme).toBe('contrast')
+    expect(localStorage.getItem('remotedesk.theme')).toBe('contrast')
+  } finally { await view.cleanup() }
+  const reopened = await render()
+  try {
+    expect(document.documentElement.dataset.theme).toBe('contrast')
+  } finally { await reopened.cleanup() }
 })
 
 it('opens context in a compact window and returns keyboard focus when dismissed', async () => {
@@ -214,6 +238,7 @@ it('waits for explicit host connection after an approved request', async () => {
   const view = await render()
   try {
     expect(invoke).not.toHaveBeenCalledWith('connect_support_host', expect.anything())
+    await view.click('Pedidos recebidos')
     await view.click('Conectar atendimento aprovado')
     expect(invoke).toHaveBeenCalledWith('connect_support_host', expect.objectContaining({ requestId: entry.request.id }))
   } finally { await view.cleanup() }

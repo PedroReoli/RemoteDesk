@@ -27,8 +27,8 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
     if (!active || !step || !root) return
     let highlighted: HTMLElement | null = null
     const syncHighlight = () => {
-      const candidate = root.querySelector<HTMLElement>(step.target)
-      const target = candidate?.closest('[hidden]') ? null : candidate
+      const target = Array.from(root.querySelectorAll<HTMLElement>(step.target))
+        .find(candidate => !candidate.closest('[hidden]')) ?? null
       if (highlighted !== target) {
         highlighted?.removeAttribute('data-tutorial-highlight')
         target?.setAttribute('data-tutorial-highlight', '')
@@ -67,15 +67,21 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
         event.preventDefault()
         onSkip()
       }
+      if (event.key === 'Enter' && !event.defaultPrevented && !event.repeat &&
+          !(event.target instanceof HTMLElement && event.target.closest('button, summary, input, select, textarea, a, [contenteditable]'))) {
+        event.preventDefault()
+        if (last) onFinish()
+        else onNext()
+      }
     }}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-domus-accent">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
-          <h2 ref={heading} tabIndex={-1} className="rounded text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{step.title}</h2>
+          <p className="domus-coachmark__step">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
+          <h2 ref={heading} tabIndex={-1} className="mt-2 rounded text-xl font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{step.title}</h2>
         </div>
         <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Pular</button>
       </div>
-      <p className="mt-2 text-xs leading-5 text-domus-muted">{step.instruction}</p>
+      <p className="mt-2 text-sm leading-6 text-domus-muted">{step.instruction}</p>
       <details className="mt-3 text-xs leading-5 text-domus-muted">
         <summary className="w-fit cursor-pointer rounded font-semibold focus-visible:outline focus-visible:outline-domus-cyan">Todos os passos</summary>
         <ol className="mt-1 space-y-1">
@@ -90,7 +96,7 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
       </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" className="domus-control" disabled={index === 0} onClick={onPrevious}>Anterior</Button>
-        <Button type="button" size="sm" className="domus-control" onClick={last ? onFinish : onNext}>{last ? 'Concluir' : 'Próximo'}</Button>
+        <Button type="button" size="sm" className="domus-control" title={last ? 'Pressione Enter no texto do tutorial para concluir.' : 'Pressione Enter no texto do tutorial para avançar.'} onClick={last ? onFinish : onNext}>{last ? 'Concluir' : 'Próximo'}</Button>
         {index > 0 && <Button type="button" size="sm" variant="ghost" className="domus-control" onClick={onRestart}>Reiniciar tutorial</Button>}
       </div>
     </section>,

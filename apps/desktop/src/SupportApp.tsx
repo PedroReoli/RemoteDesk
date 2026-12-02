@@ -22,6 +22,7 @@ import { cn } from './lib/utils'
 import { AppShell } from './components/AppShell'
 import { useOperationLog } from './hooks/useOperationLog'
 import { useMcpPairing } from './hooks/useMcpPairing'
+import { useColorTheme } from './hooks/useColorTheme'
 import { useSidebarLayout } from './hooks/useSidebarLayout'
 import { useTutorial } from './hooks/useTutorial'
 import { useToasts } from './hooks/useToasts'
@@ -45,6 +46,7 @@ function apiOrigin(input: string) {
 function initialOrigin() { try { return apiOrigin(preference('remotedesk.apiOrigin') || getApiUrl()) } catch { return 'https://desk.reolicodeapi.com' } }
 
 export default function SupportApp() {
+  const { theme, setTheme } = useColorTheme()
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
   const [page, setPage] = useState<Page>('receive')
   const [apiUrl, setApiUrl] = useState(initialOrigin)
@@ -258,7 +260,6 @@ export default function SupportApp() {
     navigate={destination => navigate(destination as Page)}
     layout={shellSidebar.layout}
     onToggleContext={shellSidebar.toggleContext}
-    onNavigate={destination => navigate(destination as Page)}
     tutorial={shellTutorial}
     toasts={{ visible, grouped, dismiss: dismissToast }}
     cipherReady={workspace ? observedCipher : null}
@@ -273,7 +274,7 @@ export default function SupportApp() {
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
         {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
-        <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} /></div>
+        <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
         {visiblePage === 'agents' && <McpPairingCard pairing={pairing} />}
@@ -288,6 +289,8 @@ export default function SupportApp() {
             onCheckUpdates={() => setUpdateTrigger(trigger => trigger + 1)}
             onChangeServer={origin => void changeServer(origin)}
             onOpenAdvanced={() => navigate('advanced')}
+            theme={theme}
+            onThemeChange={setTheme}
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
             mcpPairing={pairing.available && <McpPairingCard pairing={pairing} />}
           />

@@ -1,6 +1,8 @@
 export type UiScreen =
   | 'app'
   | 'receive'
+  | 'requests'
+  | 'invitations'
   | 'provide'
   | 'connections'
   | 'history'

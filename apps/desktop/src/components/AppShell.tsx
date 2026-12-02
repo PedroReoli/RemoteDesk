@@ -17,7 +17,6 @@ export interface AppShellProps {
   navigate: (page: NavPage) => void
   layout: SidebarLayout
   onToggleContext: () => void
-  onNavigate: (page: NavPage) => void
   tutorial: ReturnType<typeof useTutorial>
   toasts: { visible: ToastItem[]; grouped: number; dismiss: (toast: ToastItem) => void }
   cipherReady: boolean | null
@@ -30,7 +29,7 @@ export interface AppShellProps {
   mcpPaired?: boolean
 }
 
-export function AppShell({ version, page, provider, navigate, layout, onToggleContext, onNavigate, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired }: AppShellProps) {
+export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
@@ -51,7 +50,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   return (
     <div ref={shell} className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
-        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} onNavigate={onNavigate} mcpPaired={mcpPaired} onStartTutorial={trigger => tutorial.start(trigger)} />
+        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} mcpPaired={mcpPaired} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
@@ -90,6 +89,8 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
 const PAGE_LABELS: Record<NavPage | 'advanced', string> = {
   advanced: 'Ferramentas avançadas',
   receive: 'Receber suporte',
+  requests: 'Pedidos recebidos',
+  invitations: 'Convites e acessos',
   provide: 'Prestar suporte',
   connections: 'Computadores autorizados',
   history: 'Histórico',
