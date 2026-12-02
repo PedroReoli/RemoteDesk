@@ -1,6 +1,6 @@
 import { c } from './colors.js'
 
-export function renderOpsBanner({ version = '0.1.5' } = {}) {
+export function renderOpsBanner({ version = '0.1.6' } = {}) {
   console.clear()
   console.log(`
   ${c.cyan}${c.bold}██████╗  ██████╗ ███╗   ███╗██╗   ██╗███████╗${c.reset}
