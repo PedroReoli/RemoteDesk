@@ -432,6 +432,7 @@ async fn rpc(
             Ok(json!({ "tools": announced_tools(access.session.permissions()) }))
         }
         "tools/call" => {
+            access.paired.store(true, Ordering::Release);
             let tool_name = request["params"]["name"].as_str().unwrap_or_default();
             let args = request["params"]["arguments"].clone();
             let args = if args.is_null() { json!({}) } else { args };

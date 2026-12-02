@@ -10,6 +10,7 @@ mod mcp_audit;
 mod mcp_builtin_oauth;
 mod mcp_local;
 mod mcp_oauth;
+mod mcp_oauth_store;
 mod mcp_tool_dispatch;
 mod mcp_tool_schemas;
 mod mcp_tools_execute;

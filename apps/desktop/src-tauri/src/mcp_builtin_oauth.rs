@@ -1,4 +1,11 @@
-use crate::mcp_oauth::{WebAccess, METADATA_PATH};
+use crate::{
+    mcp_oauth::{WebAccess, METADATA_PATH},
+    mcp_oauth_store::{
+        hydrate_tokens, instant_to_epoch_ms, load_clients, load_or_init_oauth_state, save_clients,
+        save_oauth_state, state_file_path, valid_chatgpt_callback, PersistedOAuthState,
+        PersistedToken, TOKEN_TTL,
+    },
+};
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, State},
@@ -14,7 +21,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    env, fs,
+    env,
     path::PathBuf,
     process::Stdio,
     sync::{Arc, Mutex},
@@ -50,6 +57,7 @@ struct OAuthStore {
     issuer: String,
     approval_code: Zeroizing<String>,
     introspection_secret: Zeroizing<String>,
+    state_file: PathBuf,
     deadline: Instant,
     attempts: u32,
     clients_file: PathBuf,
@@ -86,23 +94,6 @@ fn constant_eq(a: &str, b: &str) -> bool {
     let da = Sha256::digest(a.as_bytes());
     let db = Sha256::digest(b.as_bytes());
     da == db
-}
-
-pub fn valid_chatgpt_callback(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix("https://chatgpt.com/") else {
-        return false;
-    };
-    if rest == "connector_platform_oauth_redirect" {
-        return true;
-    }
-    if let Some(suffix) = rest.strip_prefix("connector/oauth/") {
-        return !suffix.is_empty()
-            && suffix.len() <= 180
-            && suffix
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
-    }
-    false
 }
 
 fn escape_html(raw: &str) -> String {
@@ -188,55 +179,6 @@ fn parse_query(uri: &Uri) -> Result<HashMap<String, String>, ()> {
     parse_kv_pairs(uri.query().unwrap_or(""))
 }
 
-fn load_clients(path: &PathBuf, issuer: &str) -> HashMap<String, Vec<String>> {
-    let mut out = HashMap::new();
-    let Ok(raw) = fs::read_to_string(path) else {
-        return out;
-    };
-    let Ok(json) = serde_json::from_str::<Value>(&raw) else {
-        return out;
-    };
-    let Some(entries) = json.get(issuer).and_then(|v| v.as_array()) else {
-        return out;
-    };
-    for item in entries {
-        let Some(cid) = item.get("client_id").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some(uris) = item.get("redirect_uris").and_then(|v| v.as_array()) else {
-            continue;
-        };
-        let parsed: Vec<String> = uris
-            .iter()
-            .filter_map(|u| u.as_str().map(str::to_owned))
-            .collect();
-        if !parsed.is_empty() && parsed.iter().all(|u| valid_chatgpt_callback(u)) {
-            out.insert(cid.to_owned(), parsed);
-        }
-    }
-    out
-}
-
-fn save_clients(path: &PathBuf, issuer: &str, clients: &HashMap<String, Vec<String>>) {
-    let mut root = fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| json!({}));
-    let list: Vec<Value> = clients
-        .iter()
-        .map(|(cid, uris)| json!({ "client_id": cid, "redirect_uris": uris }))
-        .collect();
-    root[issuer] = Value::Array(list);
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let _ = fs::write(
-        path,
-        serde_json::to_string_pretty(&root).unwrap_or_default(),
-    );
-}
-
 fn default_ssh_key_path() -> Option<PathBuf> {
     let home = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME"))?;
     let path = PathBuf::from(home).join(DEFAULT_SSH_KEY_REL);
@@ -281,7 +223,13 @@ pub(crate) fn start_builtin_if_available(
     let ssh_target = env::var("REMOTEDESK_PILOT_SSH_TARGET").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| DEFAULT_SSH_TARGET.to_owned());
     let issuer = format!("https://{host}");
     let public_url = format!("{issuer}/mcp");
-    let approval_code = Zeroizing::new(random_b64());
+    let state_file = state_file_path();
+    let persisted = load_or_init_oauth_state(&state_file, random_b64);
+    let approval_code = Zeroizing::new(persisted.approval_code.clone());
+    let mut tokens = HashMap::new();
+    for (tok, (cid, exp)) in hydrate_tokens(&persisted.tokens) {
+        tokens.insert(tok, TokenEntry { client_id: cid, expires: exp });
+    }
     let introspection_secret = Zeroizing::new(random_b64());
     let clients_file = env::var_os("LOCALAPPDATA")
         .map(|d| PathBuf::from(d).join("Domus RemoteDesk").join("mcp-oauth-clients.json"))
@@ -304,13 +252,14 @@ pub(crate) fn start_builtin_if_available(
         issuer: issuer.clone(),
         approval_code: approval_code.clone(),
         introspection_secret: introspection_secret.clone(),
+        state_file,
         deadline: expires,
         attempts: 0,
         clients_file,
         clients,
         interactions: HashMap::new(),
         codes: HashMap::new(),
-        tokens: HashMap::new(),
+        tokens,
         http: proxy_client,
     }));
 
@@ -605,13 +554,29 @@ async fn oauth_token(State(store): State<Arc<Mutex<OAuthStore>>>, bytes: Bytes) 
     }
     s.tokens.retain(|_, v| v.expires > now);
     let token = random_b64();
-    let token_exp = (now + Duration::from_secs(20 * 60)).min(s.deadline);
+    let token_exp = now + TOKEN_TTL;
     let expires_in = token_exp.saturating_duration_since(now).as_secs();
     s.tokens.insert(
         token.clone(),
         TokenEntry {
             client_id: entry.client_id,
             expires: token_exp,
+        },
+    );
+    let persisted_tokens: Vec<PersistedToken> = s
+        .tokens
+        .iter()
+        .map(|(t, e)| PersistedToken {
+            token: t.clone(),
+            client_id: e.client_id.clone(),
+            expires_epoch_ms: instant_to_epoch_ms(e.expires),
+        })
+        .collect();
+    save_oauth_state(
+        &s.state_file,
+        &PersistedOAuthState {
+            approval_code: s.approval_code.as_str().to_owned(),
+            tokens: persisted_tokens,
         },
     );
     (
