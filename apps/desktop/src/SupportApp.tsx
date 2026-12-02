@@ -14,12 +14,14 @@ import { SupportWorkspace } from './components/SupportWorkspace'
 import { diagnosticRequestId, SupportFailure } from './components/SupportFailure'
 import { SupportHistory } from './components/SupportHistory'
 import { SupportSettings } from './components/SupportSettings'
+import { McpPairingCard } from './components/McpPairingCard'
 import { UpdateNotification } from './components/UpdateNotification'
 import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { cn } from './lib/utils'
 import { AppShell } from './components/AppShell'
 import { useOperationLog } from './hooks/useOperationLog'
+import { useMcpPairing } from './hooks/useMcpPairing'
 import { useSidebarLayout } from './hooks/useSidebarLayout'
 import { useTutorial } from './hooks/useTutorial'
 import { useToasts } from './hooks/useToasts'
@@ -27,11 +29,12 @@ import type { ToastInput, ToastItem } from './types/toast'
 import { createCorrelationId } from './services/uiEventLog'
 import { readSupportInvite } from './services/supportInvite'
 import type { UiAction, UiOutcome } from './types/uiEvents'
+import type { NavPage } from './components/LeftSidebar'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
 const APP_VERSION = '0.1.2'
-type Page = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'advanced'
+type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
 function apiOrigin(input: string) {
@@ -64,6 +67,12 @@ export default function SupportApp() {
   const shellEvent = useCallback((action: UiAction, outcome: UiOutcome, detail?: Record<string, string | number | boolean | null>) => {
     record({ screen: pageRef.current, action, outcome, detail })
   }, [record])
+  const pairing = useMcpPairing(shellEvent)
+  const mcpPaired = pairing.status === 'paired'
+  const visiblePage = page === 'agents' && !mcpPaired ? 'settings' : page
+  useEffect(() => {
+    if (visiblePage !== page) setPage(visiblePage)
+  }, [page, visiblePage])
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
     const event = record({ screen: pageRef.current, action: 'toast_show', outcome, correlationId: input.correlationId, detail: { kind: input.kind ?? 'info' } })
     return push({ ...input, correlationId: event.correlationId })
@@ -243,7 +252,8 @@ export default function SupportApp() {
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
   return <AppShell
     version={APP_VERSION}
-    page={page as 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'advanced'}
+    page={visiblePage}
+    mcpPaired={mcpPaired}
     provider={provider}
     navigate={destination => navigate(destination as Page)}
     layout={shellSidebar.layout}
@@ -266,7 +276,8 @@ export default function SupportApp() {
         <div className="domus-motion-enter" hidden={page !== 'receive'}><SupportReceive key={apiUrl} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
-        {page === 'settings' && (
+        {visiblePage === 'agents' && <McpPairingCard pairing={pairing} />}
+        {visiblePage === 'settings' && (
           <SupportSettings
             key={apiUrl}
             apiUrl={apiUrl}
@@ -278,6 +289,7 @@ export default function SupportApp() {
             onChangeServer={origin => void changeServer(origin)}
             onOpenAdvanced={() => navigate('advanced')}
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
+            mcpPairing={pairing.available && <McpPairingCard pairing={pairing} />}
           />
         )}
       </main>

@@ -1,8 +1,8 @@
-import { History, LifeBuoy, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { History, LifeBuoy, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 
-export type NavPage = 'receive' | 'provide' | 'connections' | 'history' | 'settings'
+export type NavPage = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'agents'
 
 export interface LeftSidebarProps {
   provider: boolean
@@ -11,9 +11,10 @@ export interface LeftSidebarProps {
   navigate: (page: NavPage) => void
   onStartTutorial: (trigger: HTMLElement | null) => void
   onNavigate?: (page: NavPage) => void
+  mcpPaired?: boolean
 }
 
-export function LeftSidebar({ provider, page, version, navigate, onStartTutorial, onNavigate }: LeftSidebarProps) {
+export function LeftSidebar({ provider, page, version, navigate, onStartTutorial, onNavigate, mcpPaired }: LeftSidebarProps) {
   const nav = (id: NavPage, Icon: LucideIcon) => {
     const hidden = !provider && (id === 'provide' || id === 'connections')
     if (hidden) return null
@@ -46,6 +47,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
           </>}
           {nav('receive', LifeBuoy)}
           {nav('history', History)}
+          {mcpPaired && nav('agents', Plug)}
           {nav('settings', Settings)}
           <Button
             id="tutorial-trigger"
@@ -73,4 +75,5 @@ const LABELS: Record<NavPage, string> = {
   connections: 'Computadores autorizados',
   history: 'Histórico',
   settings: 'Configurações',
+  agents: 'Agentes',
 }

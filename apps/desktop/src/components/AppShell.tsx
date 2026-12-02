@@ -26,9 +26,10 @@ export interface AppShellProps {
   session: { name: string; expiresAt: number | string } | null
   busy: boolean
   onExit: () => void
+  mcpPaired?: boolean
 }
 
-export function AppShell({ version, page, provider, navigate, layout, onToggleContext, onNavigate, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit }: AppShellProps) {
+export function AppShell({ version, page, provider, navigate, layout, onToggleContext, onNavigate, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
@@ -48,7 +49,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   return (
     <div ref={shell} className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
-        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} onNavigate={onNavigate} onStartTutorial={trigger => tutorial.start(trigger)} />
+        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} onNavigate={onNavigate} mcpPaired={mcpPaired} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
@@ -91,4 +92,5 @@ const PAGE_LABELS: Record<NavPage | 'advanced', string> = {
   connections: 'Computadores autorizados',
   history: 'Histórico',
   settings: 'Configurações',
+  agents: 'Agentes',
 }

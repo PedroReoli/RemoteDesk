@@ -5,6 +5,7 @@ export type UiScreen =
   | 'connections'
   | 'history'
   | 'settings'
+  | 'agents'
   | 'advanced'
 
 export type UiAction =
@@ -30,6 +31,7 @@ export type UiAction =
   | 'support_poll'
   | 'invite_open'
   | 'control_pause'
+  | 'mcp_pairing'
   | 'operator_login'
   | 'relay_state'
   | 'toast_show'
