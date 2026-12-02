@@ -51,6 +51,31 @@ O Swagger UI em `/docs/` mostra o release publicado e as rotas de suporte
 continuam em `/api/v1`. Confira a versão do instalador e o SHA-256 em
 `/download/info` e compare com o arquivo servido em `/download`.
 
+## Atualizar pelo aplicativo Windows
+
+O botão **Atualizar agora** fica disponível quando o aplicativo instalado
+contém a chave pública de release do RemoteDesk e `/download/info` anuncia
+um instalador mais recente com assinatura Tauri. O Windows pede confirmação
+antes do download. O aplicativo valida o tamanho, o SHA-256 e a assinatura
+vinculada à versão antes de iniciar o instalador. Encerre qualquer sessão de
+suporte ou aguarde a limpeza nativa antes de atualizar.
+
+Para preparar um release com atualização integrada:
+
+1. Injete no build a chave **pública** em `REMOTEDESK_UPDATER_PUBLIC_KEY`.
+   Use o conteúdo do arquivo público do assinador Tauri. Guarde a chave
+   privada e a senha no cofre de release.
+2. Gere o NSIS da versão e assine o arquivo final com
+   `tauri signer sign --app-version <versão> <instalador>`. Injete a chave
+   privada e a senha no ambiente do assinador. Se usar Authenticode, assine
+   primeiro com Authenticode e depois gere o `.sig` Tauri.
+3. Publique o `.exe` e o arquivo `.exe.sig` no caminho de publicação. A
+   opção 8 do menu envia ambos quando encontra a assinatura ao lado do
+   instalador. Confirme a presença de `updateSignature` em `/download/info`.
+
+A instalação inicial com a chave pública incorporada é manual. Builds sem
+assinatura Tauri mantêm **Baixar instalador** como opção.
+
 ---
 
 ## 🔒 Segurança e Boas Práticas

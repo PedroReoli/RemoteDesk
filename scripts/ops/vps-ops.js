@@ -192,8 +192,20 @@ export function vpsUploadInstaller({ dryRun = false, installerPath } = {}) {
     console.log(`\n  ${c.red}✖ Instalador da versão ${version} não encontrado:${c.reset} ${file}`)
     return false
   }
+  const sidecar = `${file}.sig`
+  if (existsSync(sidecar)) {
+    const stat = statSync(sidecar)
+    if (!stat.isFile() || stat.size > 4096 || !/^[A-Za-z0-9+/=]{80,4096}$/.test(readFileSync(sidecar, 'utf8').trim())) {
+      throw new Error('Assinatura .sig inválida')
+    }
+    if (!publishDownload(sidecar, `${filename}.sig`, { dryRun })) return false
+  }
+  return publishDownload(file, filename, { dryRun })
+}
+
+function publishDownload(file, filename, { dryRun }) {
   const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
-  const staging = `downloads/.remotedesk-${version}-${randomUUID()}.upload`
+  const staging = `downloads/.remotedesk-${randomUUID()}.upload`
   if (!run(
     `scp -i "${VPS_SSH_KEY}" "${file}" root@2.25.255.147:${VPS_REMOTE_DIR}/${staging}`,
     'Upload do Instalador para VPS',

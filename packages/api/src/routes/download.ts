@@ -21,7 +21,7 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
     schema: {
       operationId: 'getDownloadInfo',
       summary: 'Metadados e versão do instalador Windows oficial',
-      description: 'Verifique `available` antes de baixar. Quando disponível, `version` identifica o instalador servido e `sha256` permite verificar o binário. Sem instalador, `version` indica o release da API e os campos do arquivo são omitidos.',
+      description: 'Verifique `available` antes de baixar. Quando disponível, `version` identifica o instalador servido e `sha256` permite verificar o binário. Releases assinados incluem também `updateSignature`. Sem instalador, `version` indica o release da API e os campos do arquivo são omitidos.',
       tags: ['download'],
       response: {
         200: {
@@ -36,6 +36,7 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
             filename: { type: 'string' },
             size: { type: 'integer', minimum: 1, description: 'Tamanho em bytes.' },
             sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
+            updateSignature: { type: 'string', minLength: 80, maxLength: 4096, description: 'Assinatura Tauri que vincula o instalador à sua versão. Presente em releases assinados.' },
             downloadUrl: { type: 'string', example: '/download' },
           },
         },
