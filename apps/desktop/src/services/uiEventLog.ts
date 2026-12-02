@@ -1,11 +1,12 @@
 import type { UiEvent, UiEventInput } from '../types/uiEvents'
 
 export const UI_LOG_VERSION = 'visual-02'
+const MAX_EVENTS = 300
 
 const SENSITIVE_KEYS = new Set([
   'password', 'token', 'accesstoken', 'code', 'cookie', 'authorization', 'secret', 'jwt', 'email',
 ])
-const SENSITIVE_PATTERN = /(password|token|accessToken|code|cookie|authorization|secret|jwt|[\w.+-]+@[\w-]+\.[\w.]+)/i
+const SENSITIVE_PATTERN = /(password|token|accessToken|code|cookie|authorization|secret|jwt|RD1\.|:\/\/|[\w.+-]+@[\w-]+\.[\w.]+)/i
 const REDACTED = '[REDACTED]'
 
 export function redact(value: string): string {
@@ -55,6 +56,7 @@ export class UiEventLog {
       ...(input.detail ? { detail: redactDetail(input.detail) } : {}),
     }
     this.events.push(event)
+    if (this.events.length > MAX_EVENTS) this.events.shift()
     return event
   }
 
