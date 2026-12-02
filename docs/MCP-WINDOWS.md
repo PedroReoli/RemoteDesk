@@ -16,6 +16,21 @@ A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido s
 
 ### URL com domínio próprio
 
+Para a rota do projeto na VPS com SSH reverso, execute o assistente com
+`--ssh` e a conta dedicada previamente provisionada. Feche instâncias
+anteriores pelo menu **Sair com segurança** do ícone na bandeja. Em PowerShell:
+
+```powershell
+$env:REMOTEDESK_PILOT_PUBLIC_HOST = 'mcp.reolicodeapi.com'
+$env:REMOTEDESK_PILOT_SSH_TARGET = 'mcp-tunnel@desk.reolicodeapi.com'
+$env:REMOTEDESK_PILOT_SSH_KEY = Join-Path $env:USERPROFILE '.ssh/id_ed25519_remotedesk_mcp_tunnel'
+node scripts/windows/mcp-web-pilot.mjs --ssh "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
+```
+
+Depois que o RemoteDesk abrir, clique em **Iniciar no meu PC**. Cadastre
+`https://mcp.reolicodeapi.com/mcp` no ChatGPT Web com OAuth. O endereço é
+estável e o diagnóstico fica disponível enquanto a sessão local estiver ativa.
+
 O Quick Tunnel gera um nome temporário a cada execução. Para usar um endereço fixo, configure um [túnel nomeado da Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) com o hostname de um domínio que você administra e o destino HTTP `http://127.0.0.1:40126`. Informe o hostname, sem protocolo ou caminho, em `REMOTEDESK_PILOT_PUBLIC_HOST` e injete o token do túnel em `REMOTEDESK_PILOT_TUNNEL_TOKEN` somente no ambiente do processo que executa o assistente. Não coloque o token em argumentos, arquivos versionados ou na configuração do ChatGPT. Cadastre a URL `https://<hostname>/mcp`. O endereço permanece o mesmo, mas será preciso autorizar novamente após reiniciar a sessão.
 
 Em **Configurações → Pareamento MCP → No meu PC**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
