@@ -43,6 +43,7 @@ código AGPL/GPL é incorporado ao executável, instalador ou runtime atual.
 | `serde`, `serde_json` | MIT OR Apache-2.0 | Contratos serializados |
 | `tokio`, `tokio-util`, `futures-util` | MIT ou MIT OR Apache-2.0 | Runtime e transporte assíncrono |
 | `reqwest`, `native-tls`, `tokio-native-tls` | MIT OR Apache-2.0 ou MIT | HTTPS e TLS nativo |
+| `axum` | MIT | Servidor MCP local |
 | `ring` | Apache-2.0 AND ISC | AEAD, HKDF e primitivas criptográficas |
 | `curve25519-dalek`, `ed25519-dalek` | BSD-3-Clause | Identidade e prova Ed25519/X25519 |
 | `sha2`, `base64`, `rand_core`, `zeroize` | MIT OR Apache-2.0 | Hash, codificação, aleatoriedade e limpeza |
