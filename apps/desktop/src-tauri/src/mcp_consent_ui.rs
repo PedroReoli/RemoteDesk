@@ -1,0 +1,207 @@
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tokio::sync::oneshot;
+
+const CONSENT_TIMEOUT: Duration = Duration::from_secs(45);
+const AUTOSTART_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const AUTOSTART_VALUE_NAME: &str = "DomusRemoteDesk";
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsentPromptData {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub details: String,
+}
+
+struct PendingPrompt {
+    data: ConsentPromptData,
+    tx: oneshot::Sender<bool>,
+}
+
+#[derive(Default)]
+pub struct ConsentPromptManager {
+    app: Mutex<Option<AppHandle>>,
+    pending: Mutex<HashMap<String, PendingPrompt>>,
+}
+
+impl ConsentPromptManager {
+    pub fn set_app_handle(&self, handle: AppHandle) {
+        if let Ok(mut guard) = self.app.lock() {
+            *guard = Some(handle);
+        }
+    }
+
+    pub fn app_handle(&self) -> Option<AppHandle> {
+        self.app.lock().ok().and_then(|g| g.clone())
+    }
+}
+
+pub fn new_prompt_id() -> String {
+    crate::mcp_agent_session::random_token_id("cns_")
+}
+
+pub async fn request_styled_consent(
+    manager: Option<&Arc<ConsentPromptManager>>,
+    title: &str,
+    summary: &str,
+    details: &str,
+) -> bool {
+    let Some(mgr) = manager else {
+        return fallback_dialog(title, summary, details).await;
+    };
+    let Some(app) = mgr.app_handle() else {
+        return fallback_dialog(title, summary, details).await;
+    };
+
+    let id = new_prompt_id();
+    let (tx, rx) = oneshot::channel::<bool>();
+    let data = ConsentPromptData {
+        id: id.clone(),
+        title: title.to_owned(),
+        summary: summary.to_owned(),
+        details: details.to_owned(),
+    };
+    {
+        let Ok(mut map) = mgr.pending.lock() else {
+            return false;
+        };
+        map.insert(id.clone(), PendingPrompt { data, tx });
+    }
+
+    let label = format!("consent-{id}");
+    let url = WebviewUrl::App(format!("index.html?consent={id}").into());
+    let built = WebviewWindowBuilder::new(&app, &label, url)
+        .title(title)
+        .inner_size(480.0, 390.0)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .build();
+
+    if built.is_err() {
+        if let Ok(mut map) = mgr.pending.lock() {
+            map.remove(&id);
+        }
+        return fallback_dialog(title, summary, details).await;
+    }
+
+    let approved = match tokio::time::timeout(CONSENT_TIMEOUT, rx).await {
+        Ok(Ok(val)) => val,
+        _ => false,
+    };
+
+    if let Ok(mut map) = mgr.pending.lock() {
+        map.remove(&id);
+    }
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.close();
+    }
+    approved
+}
+
+async fn fallback_dialog(title: &str, summary: &str, details: &str) -> bool {
+    let t = title.to_owned();
+    let body = if details.is_empty() {
+        summary.to_owned()
+    } else {
+        format!("{summary}\n\n{details}")
+    };
+    tokio::task::spawn_blocking(move || {
+        crate::mcp_agent_session::confirm_windows_dialog(&t, &body)
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn get_consent_prompt(
+    state: tauri::State<'_, Arc<ConsentPromptManager>>,
+    id: String,
+) -> Option<ConsentPromptData> {
+    state
+        .pending
+        .lock()
+        .ok()?
+        .get(&id)
+        .map(|entry| entry.data.clone())
+}
+
+#[tauri::command]
+pub fn resolve_consent_prompt(
+    state: tauri::State<'_, Arc<ConsentPromptManager>>,
+    app: AppHandle,
+    id: String,
+    approved: bool,
+) {
+    if let Ok(mut map) = state.pending.lock() {
+        if let Some(entry) = map.remove(&id) {
+            let _ = entry.tx.send(approved);
+        }
+    }
+    let label = format!("consent-{id}");
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.close();
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn get_windows_autostart() -> bool {
+    let out = std::process::Command::new("reg.exe")
+        .args(["query", AUTOSTART_REG_KEY, "/v", AUTOSTART_VALUE_NAME])
+        .output();
+    out.is_ok_and(|o| o.status.success())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn get_windows_autostart() -> bool {
+    false
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
+    if enabled {
+        let exe = std::env::current_exe()
+            .map_err(|_| "Não foi possível localizar o executável do RemoteDesk.".to_owned())?;
+        let quoted = format!("\"{}\"", exe.to_string_lossy());
+        let status = std::process::Command::new("reg.exe")
+            .args([
+                "add",
+                AUTOSTART_REG_KEY,
+                "/v",
+                AUTOSTART_VALUE_NAME,
+                "/t",
+                "REG_SZ",
+                "/d",
+                &quoted,
+                "/f",
+            ])
+            .status()
+            .map_err(|_| "Falha ao registrar inicialização automática no Windows.".to_owned())?;
+        if !status.success() {
+            return Err("Windows recusou gravar a inicialização automática.".to_owned());
+        }
+        Ok(true)
+    } else {
+        let _ = std::process::Command::new("reg.exe")
+            .args(["delete", AUTOSTART_REG_KEY, "/v", AUTOSTART_VALUE_NAME, "/f"])
+            .status();
+        Ok(false)
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn set_windows_autostart(_enabled: bool) -> Result<bool, String> {
+    Err("Inicialização automática exige Windows.".to_owned())
+}

@@ -23,10 +23,14 @@ interface SupportSettingsProps {
   mcpPairing?: ReactNode
   theme: ColorTheme
   onThemeChange: (theme: ColorTheme) => void
+  autostart?: boolean
+  onToggleAutostart?: (enabled: boolean) => void
+  alwaysOnMcp?: boolean
+  onToggleAlwaysOnMcp?: (enabled: boolean) => void
 }
 
 export function SupportSettings({
-  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced, onCopyDiagnostics, mcpPairing, theme, onThemeChange,
+  apiUrl, version, provider, busy, onToggleProvider, onCheckUpdates, onChangeServer, onOpenAdvanced, onCopyDiagnostics, mcpPairing, theme, onThemeChange, autostart, onToggleAutostart, alwaysOnMcp, onToggleAlwaysOnMcp,
 }: SupportSettingsProps) {
   const [draft, setDraft] = useState(apiUrl)
   const changed = draft.trim() !== apiUrl
@@ -70,6 +74,18 @@ export function SupportSettings({
               ? 'Desativar remove o acesso de prestador e solicita o encerramento do canal local.'
               : 'Ative para entrar com sua conta e atender outras pessoas.'}
           </p>
+          {onToggleAutostart && (
+            <Label className="flex min-h-8 w-fit items-center gap-3 pt-1">
+              <Checkbox checked={!!autostart} disabled={busy} onChange={event => onToggleAutostart(event.target.checked)} />
+              Iniciar junto com o Windows
+            </Label>
+          )}
+          {onToggleAlwaysOnMcp && (
+            <Label className="flex min-h-8 w-fit items-center gap-3">
+              <Checkbox checked={!!alwaysOnMcp} disabled={busy} onChange={event => onToggleAlwaysOnMcp(event.target.checked)} />
+              Manter servidor HTTPS do agente sempre ligado ao abrir
+            </Label>
+          )}
           {provider && (
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onOpenAdvanced}>Abrir ferramentas de compatibilidade</Button>
           )}

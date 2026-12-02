@@ -1,7 +1,5 @@
 use crate::{
-    mcp_agent_session::{
-        confirm_windows_dialog, AgentPermissions, AgentSessionManager, AgentSessionSnapshot,
-    },
+    mcp_agent_session::{AgentPermissions, AgentSessionManager, AgentSessionSnapshot},
     mcp_audit::AuditEntry,
     mcp_local::LocalMcp,
     native_monitor::exact_monitor,
@@ -26,6 +24,38 @@ pub fn mcp_agent_clear_audit(state: tauri::State<'_, LocalMcp>) {
 }
 
 #[tauri::command]
+pub async fn mcp_agent_add_workspace(
+    state: tauri::State<'_, LocalMcp>,
+    window: tauri::Window,
+    read_only: bool,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, _) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    let picked = tokio::task::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title("Adicionar pasta autorizada (workspace) para o agente")
+            .pick_folder()
+    })
+    .await
+    .map_err(|_| "Falha ao abrir seletor de pasta.")?
+    .ok_or_else(|| "Seleção de pasta cancelada.".to_owned())?;
+    session.add_workspace(picked, read_only)
+}
+
+#[tauri::command]
+pub fn mcp_agent_remove_workspace(
+    state: tauri::State<'_, LocalMcp>,
+    id: String,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, _) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    session.remove_workspace(&id)
+}
+
+#[tauri::command]
 pub fn mcp_agent_pause_control(
     state: tauri::State<'_, LocalMcp>,
 ) -> Result<AgentSessionSnapshot, String> {
@@ -42,14 +72,13 @@ pub async fn mcp_agent_resume_control(
     let (session, client_label) = state
         .active_session()
         .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
-    let confirmed = tokio::task::spawn_blocking(move || {
-        confirm_windows_dialog(
+    let confirmed = session
+        .confirm(
             "RemoteDesk: retomar controle do agente",
             &format!("Retomar o controle de mouse e teclado para {client_label}?"),
+            "",
         )
-    })
-    .await
-    .map_err(|_| "Falha ao abrir confirmação no Windows.")?;
+        .await;
     if !confirmed {
         return Err("Retomada de controle recusada.".to_owned());
     }
@@ -146,14 +175,16 @@ pub async fn mcp_agent_grant_permissions(
             .as_ref()
             .map(|m| format!("\nMonitor: {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
             .unwrap_or_default();
-        let body = format!(
-            "Autorizar o cliente MCP ({client_label}) a usar as seguintes permissões nesta sessão?\n\n{summary}{mon_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
+        let details = format!(
+            "{summary}{mon_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
         );
-        let confirmed = tokio::task::spawn_blocking(move || {
-            confirm_windows_dialog("RemoteDesk: autorizar permissões do agente", &body)
-        })
-        .await
-        .map_err(|_| "Falha ao abrir confirmação no Windows.")?;
+        let confirmed = session
+            .confirm(
+                "RemoteDesk: autorizar permissões do agente",
+                &format!("Autorizar o cliente MCP ({client_label}) a usar as permissões selecionadas nesta sessão?"),
+                &details,
+            )
+            .await;
         if !confirmed {
             return Err("Autorização recusada no Windows.".to_owned());
         }

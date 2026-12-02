@@ -49,6 +49,8 @@ function initialOrigin() { try { return apiOrigin(preference('remotedesk.apiOrig
 export default function SupportApp() {
   const { theme, setTheme } = useColorTheme()
   const [fullWidth, setFullWidth] = useState(() => preference('remotedesk.fullWidth') === 'true')
+  const [autostart, setAutostart] = useState(false)
+  const [alwaysOnMcp, setAlwaysOnMcp] = useState(() => preference('remotedesk.alwaysOnMcp') === 'true')
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
   const [page, setPage] = useState<Page>('receive')
   const [apiUrl, setApiUrl] = useState(initialOrigin)
@@ -72,6 +74,16 @@ export default function SupportApp() {
     record({ screen: pageRef.current, action, outcome, detail })
   }, [record])
   const pairing = useMcpPairing(shellEvent)
+  const mcpAutoStarted = useRef(false)
+  useEffect(() => {
+    if (!hasNativeAgent()) return
+    void invoke<boolean>('get_windows_autostart').then(v => setAutostart(v === true)).catch(() => {})
+  }, [])
+  useEffect(() => {
+    if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current || pairing.status !== 'off') return
+    mcpAutoStarted.current = true
+    void pairing.change(true)
+  }, [alwaysOnMcp, pairing])
   const mcpPaired = pairing.status === 'paired'
   const visiblePage = page
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
@@ -301,6 +313,19 @@ export default function SupportApp() {
             onOpenAdvanced={() => navigate('advanced')}
             theme={theme}
             onThemeChange={setTheme}
+            autostart={autostart}
+            onToggleAutostart={enabled => {
+              void invoke<boolean>('set_windows_autostart', { enabled })
+                .then(val => { setAutostart(val); setNotice(val ? 'Inicialização com o Windows ativada.' : 'Inicialização com o Windows desativada.') })
+                .catch(err => setError(errorMessage(err)))
+            }}
+            alwaysOnMcp={alwaysOnMcp}
+            onToggleAlwaysOnMcp={enabled => {
+              setAlwaysOnMcp(enabled)
+              savePreference('remotedesk.alwaysOnMcp', String(enabled))
+              if (enabled && pairing.status === 'off') void pairing.change(true)
+              setNotice(enabled ? 'Servidor HTTPS do agente será iniciado automaticamente ao abrir o app.' : 'Inicialização automática do servidor HTTPS desativada.')
+            }}
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
           />
         )}

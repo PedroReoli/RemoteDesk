@@ -27,6 +27,13 @@ export interface AgentMonitorStamp {
   height: number
 }
 
+export interface WorkspaceGrant {
+  id: string
+  label: string
+  path: string
+  readOnly: boolean
+}
+
 export interface AgentSessionSnapshot {
   active: boolean
   revoked: boolean
@@ -41,6 +48,7 @@ export interface AgentSessionSnapshot {
   }
   permissions: AgentPermissions
   authorizedDir?: string | null
+  workspaces?: WorkspaceGrant[]
   approvedMonitors: number[]
   selectedMonitor?: AgentMonitorStamp | null
 }
@@ -309,7 +317,32 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
+  async function addWorkspace(readOnly: boolean) {
+    setBusy(true)
+    setFeedback('')
+    try {
+      setAgentSession(await invoke<AgentSessionSnapshot>('mcp_agent_add_workspace', { readOnly }))
+      setFeedback('Pasta autorizada adicionada.')
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Seleção de pasta cancelada.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeWorkspace(id: string) {
+    setBusy(true)
+    try {
+      setAgentSession(await invoke<AgentSessionSnapshot>('mcp_agent_remove_workspace', { id }))
+      setFeedback('Pasta removida da sessão.')
+    } catch {
+      setFeedback('Não foi possível remover a pasta.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit }
+    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

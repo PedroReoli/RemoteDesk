@@ -223,10 +223,28 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions({ ...draft, filesRead: true }, true)}>
-              <FolderOpen aria-hidden="true" /> Escolher pasta autorizada…
+            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(true)}>
+              <FolderOpen aria-hidden="true" /> Adicionar pasta (somente leitura)…
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(false)}>
+              <FolderOpen aria-hidden="true" /> Adicionar pasta (leitura e escrita)…
             </Button>
           </div>
+          {session?.workspaces && session.workspaces.length > 0 && (
+            <ul className="space-y-1.5 text-xs">
+              {session.workspaces.map(ws => (
+                <li key={ws.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-domus-border px-2.5 py-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Badge variant={ws.readOnly ? 'neutral' : 'warning'}>{ws.readOnly ? 'Leitura' : 'Leitura/Escrita'}</Badge>
+                    <span className="truncate font-mono text-[11px]">{ws.path}</span>
+                  </div>
+                  <Button type="button" size="sm" variant="ghost" disabled={controlsDisabled} onClick={() => void pairing.removeWorkspace(ws.id)}>
+                    Revogar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <Alert variant="info" className="text-xs">
             <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />

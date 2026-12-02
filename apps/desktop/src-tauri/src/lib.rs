@@ -8,16 +8,20 @@ mod mcp_agent_ipc;
 mod mcp_agent_session;
 mod mcp_audit;
 mod mcp_builtin_oauth;
+mod mcp_consent_ui;
 mod mcp_local;
 mod mcp_oauth;
 mod mcp_oauth_store;
 mod mcp_tool_dispatch;
 mod mcp_tool_schemas;
+mod mcp_tools_browser;
+mod mcp_tools_dev;
 mod mcp_tools_execute;
 mod mcp_tools_files;
 mod mcp_tools_input;
 mod mcp_tools_screen;
 mod mcp_tools_system;
+mod mcp_tools_windows;
 #[cfg(windows)]
 mod mcp_export;
 #[cfg(windows)]
@@ -86,11 +90,13 @@ pub fn run() {
         .manage(invite_link::PendingInvite::default());
     #[cfg(windows)]
     let builder = auto_updater::installer::configure(builder);
+    let consent_prompts = std::sync::Arc::new(mcp_consent_ui::ConsentPromptManager::default());
     builder
         .manage(state)
         .manage(startup::StartupState::default())
         .manage(agent_pairing::PairingState::default())
-        .manage(mcp_local::LocalMcp::default())
+        .manage(consent_prompts.clone())
+        .manage(mcp_local::LocalMcp::with_consent_ui(consent_prompts.clone()))
         .manage(host_consent::ConsentState::default())
         .manage(relay_client::RelayState::default())
         .on_window_event(|window, event| {
@@ -164,10 +170,16 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_session_snapshot,
                 mcp_agent_ipc::mcp_agent_audit_log,
                 mcp_agent_ipc::mcp_agent_clear_audit,
+                mcp_agent_ipc::mcp_agent_add_workspace,
+                mcp_agent_ipc::mcp_agent_remove_workspace,
                 mcp_agent_ipc::mcp_agent_pause_control,
                 mcp_agent_ipc::mcp_agent_resume_control,
                 mcp_agent_ipc::mcp_agent_revoke_session,
                 mcp_agent_ipc::mcp_agent_grant_permissions,
+                mcp_consent_ui::get_consent_prompt,
+                mcp_consent_ui::resolve_consent_prompt,
+                mcp_consent_ui::get_windows_autostart,
+                mcp_consent_ui::set_windows_autostart,
                 #[cfg(windows)]
                 mcp_export::export_mcp_file,
                 #[cfg(windows)]
@@ -201,7 +213,7 @@ pub fn run() {
             ];
             handler(invoke)
         })
-        .setup(|app| {
+        .setup(move |app| {
             startup::marker("window-created-setup-entered");
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("main") {
@@ -210,6 +222,7 @@ pub fn run() {
                 windows_shell::apply_window_icon(&window)?;
             }
             safety_tray::install(app)?;
+            consent_prompts.set_app_handle(app.handle().clone());
             #[cfg(windows)]
             invite_link::install(app.handle());
             startup::marker("tray-ready");

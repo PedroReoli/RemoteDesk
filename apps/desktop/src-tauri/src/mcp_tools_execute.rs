@@ -1,7 +1,10 @@
-use crate::mcp_agent_session::confirm_windows_dialog;
+use crate::{
+    mcp_agent_session::AgentSessionManager,
+    mcp_tools_system::list_session_processes,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{env, process::Stdio, time::Duration};
+use std::{env, path::PathBuf, process::Stdio, time::Duration};
 use tokio::process::Command;
 
 const EXEC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -13,6 +16,126 @@ pub struct ExecuteArgs {
     pub operation_id: String,
     #[serde(default)]
     pub args: Value,
+}
+
+struct BuiltinApp {
+    id: &'static str,
+    label: &'static str,
+    exe_name: &'static str,
+    candidates: &'static [&'static str],
+}
+
+const BUILTIN_APPS: &[BuiltinApp] = &[
+    BuiltinApp { id: "notepad", label: "Bloco de Notas", exe_name: "notepad.exe", candidates: &["notepad.exe"] },
+    BuiltinApp { id: "calc", label: "Calculadora", exe_name: "calc.exe", candidates: &["calc.exe"] },
+    BuiltinApp { id: "mspaint", label: "Paint", exe_name: "mspaint.exe", candidates: &["mspaint.exe"] },
+    BuiltinApp { id: "explorer", label: "Explorador de Arquivos", exe_name: "explorer.exe", candidates: &["explorer.exe"] },
+    BuiltinApp {
+        id: "chrome",
+        label: "Google Chrome",
+        exe_name: "chrome.exe",
+        candidates: &[
+            r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+            r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+            r"%LocalAppData%\Google\Chrome\Application\chrome.exe",
+        ],
+    },
+    BuiltinApp {
+        id: "msedge",
+        label: "Microsoft Edge",
+        exe_name: "msedge.exe",
+        candidates: &[
+            r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+            r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+        ],
+    },
+    BuiltinApp {
+        id: "firefox",
+        label: "Mozilla Firefox",
+        exe_name: "firefox.exe",
+        candidates: &[
+            r"%ProgramFiles%\Mozilla Firefox\firefox.exe",
+            r"%ProgramFiles(x86)%\Mozilla Firefox\firefox.exe",
+        ],
+    },
+    BuiltinApp {
+        id: "brave",
+        label: "Brave Browser",
+        exe_name: "brave.exe",
+        candidates: &[
+            r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"%LocalAppData%\BraveSoftware\Brave-Browser\Application\brave.exe",
+        ],
+    },
+    BuiltinApp {
+        id: "opera",
+        label: "Opera",
+        exe_name: "opera.exe",
+        candidates: &[r"%LocalAppData%\Programs\Opera\opera.exe"],
+    },
+    BuiltinApp {
+        id: "code",
+        label: "Visual Studio Code",
+        exe_name: "Code.exe",
+        candidates: &[
+            r"%LocalAppData%\Programs\Microsoft VS Code\Code.exe",
+            r"%ProgramFiles%\Microsoft VS Code\Code.exe",
+        ],
+    },
+    BuiltinApp {
+        id: "wt",
+        label: "Windows Terminal",
+        exe_name: "WindowsTerminal.exe",
+        candidates: &[r"%LocalAppData%\Microsoft\WindowsApps\wt.exe"],
+    },
+    BuiltinApp {
+        id: "github_desktop",
+        label: "GitHub Desktop",
+        exe_name: "GitHubDesktop.exe",
+        candidates: &[r"%LocalAppData%\GitHubDesktop\GitHubDesktop.exe"],
+    },
+];
+
+fn expand_env_path(template: &str) -> PathBuf {
+    let mut out = template.to_owned();
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"] {
+        let token = format!("%{var}%");
+        if out.contains(&token) {
+            if let Ok(val) = env::var(var) {
+                out = out.replace(&token, &val);
+            }
+        }
+    }
+    PathBuf::from(out)
+}
+
+pub fn resolve_app_executable(app_id: &str) -> Option<(&'static str, &'static str, String)> {
+    let app = BUILTIN_APPS.iter().find(|a| a.id == app_id)?;
+    for cand in app.candidates {
+        if !cand.contains('%') {
+            return Some((app.label, app.exe_name, (*cand).to_owned()));
+        }
+        let expanded = expand_env_path(cand);
+        if expanded.is_file() {
+            return Some((app.label, app.exe_name, expanded.to_string_lossy().into_owned()));
+        }
+    }
+    None
+}
+
+pub fn list_authorized_apps_catalog() -> Vec<Value> {
+    BUILTIN_APPS
+        .iter()
+        .map(|app| {
+            let installed = resolve_app_executable(app.id).is_some();
+            json!({
+                "appId": app.id,
+                "label": app.label,
+                "executable": app.exe_name,
+                "installed": installed
+            })
+        })
+        .collect()
 }
 
 fn is_valid_service_name(name: &str) -> bool {
@@ -67,7 +190,11 @@ async fn run_bounded_command(program: &str, args: &[&str]) -> Result<String, Str
     Ok(bounded.trim().to_owned())
 }
 
-pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, String> {
+pub async fn execute_catalog_operation(
+    session: Option<&AgentSessionManager>,
+    input: ExecuteArgs,
+) -> Result<Value, String> {
+    let utf8_prefix = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; ";
     match input.operation_id.as_str() {
         "get_service_status" => {
             let name = input.args["serviceName"]
@@ -80,6 +207,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
                         .to_owned(),
                 );
             }
+            let script = format!("{utf8_prefix}& {{ param($n) Get-Service -Name $n -ErrorAction Stop | Select-Object Name, DisplayName, Status, StartType | ConvertTo-Json -Compress }}");
             let out = run_bounded_command(
                 "powershell.exe",
                 &[
@@ -88,7 +216,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
                     "-ExecutionPolicy",
                     "Bypass",
                     "-Command",
-                    "& { param($n) Get-Service -Name $n -ErrorAction Stop | Select-Object Name, DisplayName, Status, StartType | ConvertTo-Json -Compress }",
+                    &script,
                     "-n",
                     name,
                 ],
@@ -130,40 +258,50 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
             let app_id = input.args["appId"]
                 .as_str()
                 .map(str::trim)
-                .ok_or_else(|| "Informe args.appId (notepad, calc, mspaint, explorer).".to_owned())?;
-            let (exe, label) = match app_id {
-                "notepad" => ("notepad.exe", "Bloco de Notas"),
-                "calc" => ("calc.exe", "Calculadora"),
-                "mspaint" => ("mspaint.exe", "Paint"),
-                "explorer" => ("explorer.exe", "Explorador de Arquivos"),
-                _ => {
-                    return Err(
-                        "Aplicativo não está no catálogo autorizado (notepad, calc, mspaint, explorer)."
-                            .to_owned(),
-                    )
+                .ok_or_else(|| "Informe args.appId (consulte remotedesk_list_apps).".to_owned())?;
+            let (label, exe_name, exe_path) = resolve_app_executable(app_id)
+                .ok_or_else(|| format!("Aplicativo '{app_id}' não instalado ou fora do catálogo autorizado (consulte remotedesk_list_apps)."))?;
+            let summary = format!("Um cliente MCP conectado solicitou abrir {label} ({exe_name}).");
+            let confirmed = match session {
+                Some(mgr) => {
+                    mgr.confirm("RemoteDesk: confirmar abertura de aplicativo", &summary, &exe_path)
+                        .await
+                }
+                None => {
+                    tokio::task::spawn_blocking(move || {
+                        crate::mcp_agent_session::confirm_windows_dialog(
+                            "RemoteDesk: confirmar abertura de aplicativo",
+                            &summary,
+                        )
+                    })
+                    .await
+                    .unwrap_or(false)
                 }
             };
-            let title = "RemoteDesk: confirmar abertura de aplicativo";
-            let body = format!(
-                "Um cliente MCP conectado solicitou abrir o seguinte aplicativo autorizado:\n\n{label} ({exe})\n\nConfirma a abertura?"
-            );
-            let confirmed = tokio::task::spawn_blocking(move || confirm_windows_dialog(title, &body))
-                .await
-                .map_err(|_| "Falha ao exibir confirmação no Windows.".to_owned())?;
             if !confirmed {
                 return Err("Abertura de aplicativo recusada pelo usuário no Windows.".to_owned());
             }
-            let child = std::process::Command::new(exe)
+            let child = std::process::Command::new(&exe_path)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
                 .map_err(|_| format!("Não foi possível abrir {label}."))?;
+            let launcher_pid = child.id();
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let stem = exe_name.trim_end_matches(".exe");
+            let matching = list_session_processes(Some(stem), 0, 20)
+                .map(|(items, _)| items)
+                .unwrap_or_default();
             Ok(json!({
                 "operationId": "open_authorized_app",
                 "appId": app_id,
-                "pid": child.id(),
-                "launched": true
+                "label": label,
+                "launcherPid": launcher_pid,
+                "pid": launcher_pid,
+                "matchingProcesses": matching,
+                "launched": true,
+                "note": "Se launcherPid divergir de matchingProcesses, o Windows reutilizou ou delegou a janela para uma instância existente/empacotada."
             }))
         }
         "network_diagnostics" => {
@@ -174,6 +312,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
             if !is_valid_hostname(host) {
                 return Err("hostname inválido.".to_owned());
             }
+            let script = format!("{utf8_prefix}& {{ param($h) Resolve-DnsName -Name $h -Type A -ErrorAction Stop | Select-Object Name, Type, IPAddress, TTL | ConvertTo-Json -Compress }}");
             let out = run_bounded_command(
                 "powershell.exe",
                 &[
@@ -182,7 +321,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
                     "-ExecutionPolicy",
                     "Bypass",
                     "-Command",
-                    "& { param($h) Resolve-DnsName -Name $h -Type A -ErrorAction Stop | Select-Object Name, Type, IPAddress, TTL | ConvertTo-Json -Compress }",
+                    &script,
                     "-h",
                     host,
                 ],
@@ -192,6 +331,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
             Ok(json!({ "operationId": "network_diagnostics", "records": parsed }))
         }
         "disk_health_summary" => {
+            let script = format!("{utf8_prefix}Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel, FileSystem, HealthStatus, OperationalStatus, SizeRemaining, Size | ConvertTo-Json -Compress");
             let out = run_bounded_command(
                 "powershell.exe",
                 &[
@@ -200,7 +340,7 @@ pub async fn execute_catalog_operation(input: ExecuteArgs) -> Result<Value, Stri
                     "-ExecutionPolicy",
                     "Bypass",
                     "-Command",
-                    "Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel, FileSystem, HealthStatus, OperationalStatus, SizeRemaining, Size | ConvertTo-Json -Compress",
+                    &script,
                 ],
             )
             .await?;
@@ -232,18 +372,24 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_unknown_operation_and_disallowed_app() {
-        let err = execute_catalog_operation(ExecuteArgs {
-            operation_id: "powershell_raw".into(),
-            args: json!({}),
-        })
+        let err = execute_catalog_operation(
+            None,
+            ExecuteArgs {
+                operation_id: "powershell_raw".into(),
+                args: json!({}),
+            },
+        )
         .await
         .unwrap_err();
         assert!(err.contains("operationId desconhecido"));
 
-        let err = execute_catalog_operation(ExecuteArgs {
-            operation_id: "get_app_version".into(),
-            args: json!({ "appId": "cmd" }),
-        })
+        let err = execute_catalog_operation(
+            None,
+            ExecuteArgs {
+                operation_id: "get_app_version".into(),
+                args: json!({ "appId": "cmd" }),
+            },
+        )
         .await
         .unwrap_err();
         assert!(err.contains("appId não permitido"));

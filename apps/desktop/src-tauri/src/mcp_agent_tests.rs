@@ -67,7 +67,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     // Authenticated tools/list exposes all 15 tools stably before local permissions are granted.
     let initial_list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let initial_tools = initial_list["result"]["tools"].as_array().unwrap();
-    assert_eq!(initial_tools.len(), 15);
+    assert_eq!(initial_tools.len(), 38);
     for tool in initial_tools {
         assert!(tool["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
         assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
@@ -90,7 +90,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     fs::write(dir.path().join(".env"), "SECRET=123").unwrap();
 
     let session = {
-        let guard = server.0.lock().unwrap();
+        let guard = server.inner.lock().unwrap();
         guard.as_ref().unwrap().state.session.clone()
     };
     let stamp = MonitorStamp {
@@ -124,11 +124,13 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(names.len(), 15);
+    assert_eq!(names.len(), 38);
     assert!(names.contains(&"remotedesk_system_info"));
     assert!(names.contains(&"remotedesk_read_file"));
     assert!(names.contains(&"remotedesk_click"));
     assert!(names.contains(&"remotedesk_execute"));
+    assert!(names.contains(&"remotedesk_get_permissions"));
+    assert!(names.contains(&"remotedesk_browser_open"));
 
     // Ungranted tool in catalog is still denied at tools/call time.
     let exec_denied = rpc_call(

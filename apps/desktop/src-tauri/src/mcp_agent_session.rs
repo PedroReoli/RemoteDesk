@@ -67,6 +67,15 @@ pub struct AgentFrame {
     pub captured_at: Instant,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceGrant {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    pub read_only: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionSnapshot {
@@ -77,6 +86,7 @@ pub struct AgentSessionSnapshot {
     pub client: ClientIdentity,
     pub permissions: AgentPermissions,
     pub authorized_dir: Option<String>,
+    pub workspaces: Vec<WorkspaceGrant>,
     pub approved_monitors: Vec<u32>,
     pub selected_monitor: Option<MonitorStamp>,
 }
@@ -91,6 +101,7 @@ pub struct AgentSessionInner {
     pub client: ClientIdentity,
     pub permissions: AgentPermissions,
     pub authorized_dir: Option<PathBuf>,
+    pub workspaces: Vec<(String, PathBuf, bool)>,
     pub approved_monitors: Vec<u32>,
     pub selected_monitor: Option<MonitorStamp>,
     pub frames: VecDeque<AgentFrame>,
@@ -104,6 +115,20 @@ pub struct AgentSessionInner {
 #[derive(Default)]
 pub struct AgentSessionManager {
     inner: Mutex<Option<AgentSessionInner>>,
+    consent_ui: Mutex<Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>>,
+}
+
+impl AgentSessionManager {
+    pub fn set_consent_ui(&self, ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>) {
+        if let Ok(mut guard) = self.consent_ui.lock() {
+            *guard = ui;
+        }
+    }
+
+    pub async fn confirm(&self, title: &str, summary: &str, details: &str) -> bool {
+        let ui = self.consent_ui.lock().ok().and_then(|g| g.clone());
+        crate::mcp_consent_ui::request_styled_consent(ui.as_ref(), title, summary, details).await
+    }
 }
 
 pub fn random_token_id(prefix: &str) -> String {
@@ -160,6 +185,19 @@ impl AgentSessionInner {
                 .authorized_dir
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
+            workspaces: self
+                .workspaces
+                .iter()
+                .map(|(id, p, ro)| WorkspaceGrant {
+                    id: id.clone(),
+                    label: p
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| p.to_string_lossy().into_owned()),
+                    path: p.to_string_lossy().into_owned(),
+                    read_only: *ro,
+                })
+                .collect(),
             approved_monitors: self.approved_monitors.clone(),
             selected_monitor: self.selected_monitor.clone(),
         }
@@ -287,6 +325,7 @@ impl AgentSessionManager {
                     },
                     permissions: AgentPermissions::default(),
                     authorized_dir: None,
+                    workspaces: Vec::new(),
                     approved_monitors: Vec::new(),
                     selected_monitor: None,
                     frames: VecDeque::new(),
@@ -375,11 +414,13 @@ impl AgentSessionManager {
                 session.control_paused = true;
                 session.permissions = AgentPermissions::default();
                 session.authorized_dir = None;
+                session.workspaces.clear();
                 session.approved_monitors.clear();
                 session.selected_monitor = None;
                 session.release_device();
             }
         }
+        crate::mcp_tools_browser::browser_manager().stop();
     }
 
     pub fn with_session<T>(
@@ -413,10 +454,14 @@ impl AgentSessionManager {
             .ok_or("Nenhuma sessão de agente ativa.")?;
         session.permissions = permissions;
         if let Some(dir) = authorized_dir {
-            session.authorized_dir = Some(dir);
+            session.authorized_dir = Some(dir.clone());
+            if !session.workspaces.iter().any(|(_, p, _)| p == &dir) {
+                session.workspaces.push((random_token_id("ws_"), dir, !permissions.files_write));
+            }
         }
         if !permissions.files_read && !permissions.files_write {
             session.authorized_dir = None;
+            session.workspaces.clear();
         }
         if let Some(stamp) = selected_monitor {
             if !session.approved_monitors.contains(&stamp.id) {
@@ -452,6 +497,69 @@ impl AgentSessionManager {
             session.lease = Some(lease);
         }
         Ok(session.snapshot())
+    }
+
+    pub fn add_workspace(
+        &self,
+        path: PathBuf,
+        read_only: bool,
+    ) -> Result<AgentSessionSnapshot, String> {
+        self.with_session(|s| {
+            s.permissions.files_read = true;
+            if !read_only {
+                s.permissions.files_write = true;
+            }
+            if let Some(existing) = s.workspaces.iter_mut().find(|(_, p, _)| p == &path) {
+                existing.2 = read_only;
+            } else {
+                s.workspaces.push((random_token_id("ws_"), path.clone(), read_only));
+            }
+            if s.authorized_dir.is_none() {
+                s.authorized_dir = Some(path);
+            }
+            Ok(s.snapshot())
+        })
+    }
+
+    pub fn remove_workspace(&self, id: &str) -> Result<AgentSessionSnapshot, String> {
+        self.with_session(|s| {
+            s.workspaces.retain(|(wid, _, _)| wid != id);
+            s.authorized_dir = s.workspaces.first().map(|(_, p, _)| p.clone());
+            if s.workspaces.is_empty() {
+                s.permissions.files_read = false;
+                s.permissions.files_write = false;
+            }
+            Ok(s.snapshot())
+        })
+    }
+
+    pub fn resolve_workspace(
+        &self,
+        workspace_id: Option<&str>,
+        require_write: bool,
+    ) -> Result<PathBuf, String> {
+        self.with_session(|s| {
+            if let Some(wid) = workspace_id {
+                let (_, path, ro) = s
+                    .workspaces
+                    .iter()
+                    .find(|(id, _, _)| id == wid)
+                    .ok_or_else(|| format!("Workspace '{wid}' não encontrado ou revogado."))?;
+                if require_write && *ro {
+                    return Err("Workspace autorizado apenas para leitura.".to_owned());
+                }
+                return Ok(path.clone());
+            }
+            if let Some((_, path, ro)) = s.workspaces.first() {
+                if require_write && *ro {
+                    return Err("Workspace autorizado apenas para leitura.".to_owned());
+                }
+                return Ok(path.clone());
+            }
+            s.authorized_dir
+                .clone()
+                .ok_or_else(|| "Nenhuma pasta autorizada selecionada.".to_owned())
+        })
     }
 }
 

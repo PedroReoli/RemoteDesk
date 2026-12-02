@@ -1,4 +1,4 @@
-use crate::mcp_agent_session::confirm_windows_dialog;
+use crate::mcp_agent_session::AgentSessionManager;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -28,6 +28,7 @@ const RESERVED_DEVICE_NAMES: &[&str] = &[
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListDirArgs {
+    pub workspace_id: Option<String>,
     #[serde(default)]
     pub path: String,
     #[serde(default)]
@@ -43,6 +44,7 @@ fn default_dir_limit() -> usize {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadFileArgs {
+    pub workspace_id: Option<String>,
     pub path: String,
     #[serde(default)]
     pub offset: usize,
@@ -57,11 +59,37 @@ fn default_read_limit() -> usize {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteFileArgs {
+    pub workspace_id: Option<String>,
     pub path: String,
     pub content: String,
     #[serde(default = "default_write_mode")]
     pub mode: String,
     pub expected_hash: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchFilesArgs {
+    pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub path: String,
+    pub query: String,
+    #[serde(default = "default_search_limit")]
+    pub limit: usize,
+}
+
+fn default_search_limit() -> usize {
+    50
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyPatchArgs {
+    pub workspace_id: Option<String>,
+    pub path: String,
+    pub find: String,
+    pub replace: String,
+    pub expected_hash: String,
 }
 
 fn default_write_mode() -> String {
@@ -335,7 +363,11 @@ pub fn read_file(authorized_dir: &Path, args: ReadFileArgs) -> Result<Value, Str
     }))
 }
 
-pub async fn write_file(authorized_dir: PathBuf, args: WriteFileArgs) -> Result<Value, String> {
+pub async fn write_file(
+    session: Option<&AgentSessionManager>,
+    authorized_dir: PathBuf,
+    args: WriteFileArgs,
+) -> Result<Value, String> {
     if args.content.len() > MAX_WRITE_BYTES {
         return Err(format!(
             "Conteúdo excede o limite de {} KiB por gravação.",
@@ -377,12 +409,18 @@ pub async fn write_file(authorized_dir: PathBuf, args: WriteFileArgs) -> Result<
             new_lines
         );
         let title = "RemoteDesk: confirmar sobrescrita de arquivo";
-        let body = format!(
-            "Um cliente MCP solicitou sobrescrever um arquivo na pasta autorizada:\n\n{summary}\n\nConfirma a gravação?"
-        );
-        let confirmed = tokio::task::spawn_blocking(move || confirm_windows_dialog(title, &body))
-            .await
-            .map_err(|_| "Falha ao abrir confirmação no Windows.".to_owned())?;
+        let head = "Um cliente MCP solicitou sobrescrever um arquivo na pasta autorizada:";
+        let confirmed = match session {
+            Some(mgr) => mgr.confirm(title, head, &summary).await,
+            None => {
+                let body = format!("{head}\n\n{summary}\n\nConfirma a gravação?");
+                tokio::task::spawn_blocking(move || {
+                    crate::mcp_agent_session::confirm_windows_dialog(title, &body)
+                })
+                .await
+                .unwrap_or(false)
+            }
+        };
         if !confirmed {
             return Err("Sobrescrita recusada pelo usuário no Windows.".to_owned());
         }
@@ -422,6 +460,106 @@ pub async fn write_file(authorized_dir: PathBuf, args: WriteFileArgs) -> Result<
     }))
 }
 
+pub fn search_files(authorized_dir: &Path, args: SearchFilesArgs) -> Result<Value, String> {
+    let query = args.query.trim().to_ascii_lowercase();
+    if query.is_empty() || query.len() > 120 {
+        return Err("Informe query com 1 a 120 caracteres.".to_owned());
+    }
+    let (start_dir, rel_root) = resolve_safe_path(authorized_dir, &args.path, true, true)?;
+    if !start_dir.is_dir() {
+        return Err("O caminho inicial não é uma pasta.".to_owned());
+    }
+    let limit = args.limit.clamp(1, 100);
+    let mut stack = vec![(start_dir, rel_root.clone(), 0usize)];
+    let mut matches = Vec::new();
+    while let Some((dir, prefix, depth)) = stack.pop() {
+        if depth > 6 || matches.len() >= limit {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if matches.len() >= limit {
+                break;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_blocked_segment(&name) {
+                continue;
+            }
+            let path = entry.path();
+            if is_reparse_point(&path) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            let rel = if prefix == "." {
+                name.clone()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            if meta.is_dir() {
+                stack.push((path, rel, depth + 1));
+            } else if meta.is_file() && name.to_ascii_lowercase().contains(&query) {
+                matches.push(json!({
+                    "path": rel,
+                    "size": meta.len()
+                }));
+            }
+        }
+    }
+    Ok(json!({
+        "query": args.query,
+        "count": matches.len(),
+        "matches": matches
+    }))
+}
+
+pub async fn apply_patch(
+    session: Option<&AgentSessionManager>,
+    authorized_dir: PathBuf,
+    args: ApplyPatchArgs,
+) -> Result<Value, String> {
+    if args.find.is_empty() {
+        return Err("O trecho 'find' não pode ser vazio.".to_owned());
+    }
+    let (target, rel_display) = resolve_safe_path(&authorized_dir, &args.path, false, true)?;
+    check_allowed_extension(&target)?;
+    let existing = fs::read(&target).map_err(|_| "Não foi possível ler o arquivo.".to_owned())?;
+    let current_hash = sha256_hex(&existing);
+    if current_hash != args.expected_hash {
+        return Err("Conflito de edição concorrente: expectedHash divergente.".to_owned());
+    }
+    let text = String::from_utf8(existing)
+        .map_err(|_| "O arquivo não é UTF-8 válido.".to_owned())?;
+    let occurrences = text.matches(&args.find).count();
+    if occurrences == 0 {
+        return Err("Trecho 'find' não encontrado no arquivo.".to_owned());
+    }
+    if occurrences > 1 {
+        return Err(format!(
+            "Trecho 'find' aparece {occurrences} vezes; forneça contexto mais específico."
+        ));
+    }
+    let updated = text.replacen(&args.find, &args.replace, 1);
+    write_file(
+        session,
+        authorized_dir,
+        WriteFileArgs {
+            workspace_id: args.workspace_id,
+            path: rel_display,
+            content: updated,
+            mode: "overwrite".to_owned(),
+            expected_hash: Some(args.expected_hash),
+        },
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,6 +585,7 @@ mod tests {
         let read = read_file(
             dir.path(),
             ReadFileArgs {
+                workspace_id: None,
                 path: "a.txt".into(),
                 offset: 0,
                 limit: 1024,
@@ -460,8 +599,10 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let err = rt
             .block_on(write_file(
+                None,
                 dir.path().to_path_buf(),
                 WriteFileArgs {
+                    workspace_id: None,
                     path: "a.txt".into(),
                     content: "v2".into(),
                     mode: "overwrite".into(),
@@ -474,8 +615,10 @@ mod tests {
         // Creating new file succeeds without dialog.
         let created = rt
             .block_on(write_file(
+                None,
                 dir.path().to_path_buf(),
                 WriteFileArgs {
+                    workspace_id: None,
                     path: "b.txt".into(),
                     content: "hello".into(),
                     mode: "create".into(),

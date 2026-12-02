@@ -4,7 +4,7 @@ use crate::{
     mcp_audit::{new_correlation_id, AuditEntry, AuditLog, AuditOutcome},
     mcp_oauth::{OAuthPrincipal, WebAccess, METADATA_PATH},
     mcp_tool_dispatch::dispatch_tool_call,
-    mcp_tool_schemas::{all_tools, authorized_tool_count},
+    mcp_tool_schemas::{all_tools, readiness_summary},
 };
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -34,7 +34,19 @@ const PAIRING_HEADER: &str = "x-remotedesk-pairing";
 const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
 
 #[derive(Default)]
-pub struct LocalMcp(Mutex<Option<Endpoint>>);
+pub struct LocalMcp {
+    inner: Mutex<Option<Endpoint>>,
+    consent_ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>,
+}
+
+impl LocalMcp {
+    pub fn with_consent_ui(consent_ui: Arc<crate::mcp_consent_ui::ConsentPromptManager>) -> Self {
+        Self {
+            inner: Mutex::new(None),
+            consent_ui: Some(consent_ui),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,7 +121,7 @@ impl LocalMcp {
     }
 
     fn start_on(&self, web: Option<WebAccess>) -> Result<PairingStatus, &'static str> {
-        let mut current = self.0.lock().map_err(|_| "Pareamento indisponível.")?;
+        let mut current = self.inner.lock().map_err(|_| "Pareamento indisponível.")?;
         if let Some(endpoint) = current.as_ref() {
             let status = endpoint.status();
             if status != PairingStatus::Off {
@@ -141,6 +153,8 @@ impl LocalMcp {
             url: format!("http://{host}/mcp"),
             key: URL_SAFE_NO_PAD.encode(hmac::sign(&key, PAIRING_LABEL).as_ref()),
         };
+        let session = Arc::new(AgentSessionManager::default());
+        session.set_consent_ui(self.consent_ui.clone());
         let state = Arc::new(Access {
             host,
             web,
@@ -149,7 +163,7 @@ impl LocalMcp {
             stopped: AtomicBool::new(false),
             initialized: AtomicBool::new(false),
             paired: AtomicBool::new(false),
-            session: Arc::new(AgentSessionManager::default()),
+            session,
             audit: Arc::new(AuditLog::default()),
         });
         let app = Router::new().route("/mcp", post(rpc));
@@ -185,7 +199,7 @@ impl LocalMcp {
     }
 
     fn status(&self) -> PairingStatus {
-        self.0
+        self.inner
             .lock()
             .ok()
             .and_then(|current| current.as_ref().map(Endpoint::status))
@@ -193,27 +207,27 @@ impl LocalMcp {
     }
 
     pub(crate) fn pairing(&self) -> Option<PairingConfig> {
-        let current = self.0.lock().ok()?;
+        let current = self.inner.lock().ok()?;
         let endpoint = current.as_ref()?;
         (endpoint.state.valid() && endpoint.state.web.is_none()).then(|| endpoint.pairing.clone())
     }
 
     pub fn stop(&self) {
-        self.0
+        self.inner
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
     }
 
     pub(crate) fn active_session(&self) -> Option<(Arc<AgentSessionManager>, String)> {
-        let current = self.0.lock().ok()?;
+        let current = self.inner.lock().ok()?;
         let endpoint = current.as_ref().filter(|value| value.state.valid())?;
         let label = endpoint.state.session.identity_label();
         Some((endpoint.state.session.clone(), label))
     }
 
     pub(crate) fn audit_entries(&self) -> Vec<AuditEntry> {
-        let Ok(current) = self.0.lock() else {
+        let Ok(current) = self.inner.lock() else {
             return Vec::new();
         };
         current
@@ -223,7 +237,7 @@ impl LocalMcp {
     }
 
     pub(crate) fn clear_audit(&self) {
-        if let Ok(current) = self.0.lock() {
+        if let Ok(current) = self.inner.lock() {
             if let Some(endpoint) = current.as_ref() {
                 endpoint.state.audit.clear();
             }
@@ -247,7 +261,7 @@ pub async fn mcp_tunnel_start(
 ) -> Result<(), &'static str> {
     let api_key = zeroize::Zeroizing::new(api_key);
     state.start()?;
-    let mut current = state.0.lock().map_err(|_| "Pareamento indisponível.")?;
+    let mut current = state.inner.lock().map_err(|_| "Pareamento indisponível.")?;
     let endpoint = current
         .as_mut()
         .filter(|value| value.state.valid())
@@ -272,7 +286,7 @@ pub async fn mcp_tunnel_start(
 #[cfg(windows)]
 #[tauri::command]
 pub fn mcp_tunnel_status(state: tauri::State<'_, LocalMcp>) -> Option<TunnelStatus> {
-    let current = state.0.lock().ok()?;
+    let current = state.inner.lock().ok()?;
     let endpoint = current.as_ref().filter(|value| value.state.valid())?;
     let tunnel = endpoint.tunnel.as_ref()?;
     Some(TunnelStatus {
@@ -298,7 +312,7 @@ pub async fn mcp_pc_start(
     let expires = Instant::now() + LIFETIME;
     if let Some((web, builtin)) = crate::mcp_builtin_oauth::start_builtin_if_available(expires)? {
         let status = state.start_on(Some(web))?;
-        if let Ok(mut current) = state.0.lock() {
+        if let Ok(mut current) = state.inner.lock() {
             if let Some(endpoint) = current.as_mut() {
                 endpoint.builtin_web = Some(builtin);
             }
@@ -310,13 +324,13 @@ pub async fn mcp_pc_start(
 
 #[tauri::command]
 pub fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Option<String> {
-    let current = state.0.lock().ok()?;
+    let current = state.inner.lock().ok()?;
     let endpoint = current.as_ref().filter(|value| value.state.valid())?;
     Some(endpoint.state.web.as_ref()?.url.as_str().to_owned())
 }
 
 fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
-    let current = state.0.lock().ok()?;
+    let current = state.inner.lock().ok()?;
     let endpoint = current.as_ref().filter(|endpoint| endpoint.state.valid())?;
     if let Some(builtin) = &endpoint.builtin_web {
         if Instant::now() < builtin.expires {
@@ -448,7 +462,7 @@ async fn rpc(
         "tools/list" => {
             access.paired.store(true, Ordering::Release);
             let tools = all_tools();
-            let authorized = authorized_tool_count(access.session.permissions());
+            let summary = readiness_summary(access.session.snapshot().as_ref());
             let corr = new_correlation_id();
             let identity = access.session.identity_label();
             access.audit.record(
@@ -456,7 +470,7 @@ async fn rpc(
                 "tools/list",
                 AuditOutcome::Succeeded,
                 &identity,
-                &format!("announced={} authorized={authorized}", tools.len()),
+                &format!("announced={} ready={}", tools.len(), summary["ready"]),
             );
             Ok(json!({ "tools": tools }))
         }
@@ -537,7 +551,7 @@ mod tests {
         assert!(server.pairing().is_none());
         assert!(server.start().is_err());
         let (url, key) = {
-            let current = server.0.lock().unwrap();
+            let current = server.inner.lock().unwrap();
             let endpoint = current.as_ref().unwrap();
             (endpoint.pairing.url.clone(), endpoint.pairing.key.clone())
         };
@@ -648,7 +662,7 @@ mod tests {
         );
         assert_eq!(server.status(), PairingStatus::Waiting);
         let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 38);
         assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
         assert_eq!(server.status(), PairingStatus::Paired);
         let response = read().send().await.unwrap();
