@@ -19,6 +19,7 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [tunnel, setTunnel] = useState<TunnelStatus | null>(null)
+  const [webUrl, setWebUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (!available || busy) return
@@ -26,18 +27,21 @@ export function useMcpPairing(record: UiDiagnostic) {
     let timer: number
     async function poll() {
       try {
-        const [next, transport] = await Promise.all([
+        const [next, transport, url] = await Promise.all([
           invoke<Status>('mcp_local_status'),
           invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
+          invoke<string | null>('mcp_pc_web_url').catch(() => null),
         ])
         if (active) {
           setStatus(next)
           setTunnel(typeof transport?.id === 'string' ? transport : null)
+          setWebUrl(typeof url === 'string' ? url : null)
         }
       } catch {
         if (active) {
           setStatus('off')
           setTunnel(null)
+          setWebUrl(null)
         }
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), 1000)
@@ -56,15 +60,16 @@ export function useMcpPairing(record: UiDiagnostic) {
     setFeedback('')
     try {
       if (enable) {
-        setStatus(await invoke<Status>('mcp_local_start'))
+        setStatus(await invoke<Status>('mcp_pc_start'))
       } else {
         await invoke('mcp_local_stop')
         setStatus('off')
         setTunnel(null)
+        setWebUrl(null)
       }
       record('mcp_pairing', 'succeeded', { state: enable ? 'started' : 'stopped' })
-    } catch {
-      setFeedback(enable ? 'Não foi possível iniciar o servidor MCP.' : 'Não foi possível parar o servidor MCP. Feche a janela para encerrar.')
+    } catch (error) {
+      setFeedback(enable && typeof error === 'string' ? error : enable ? 'Não foi possível iniciar o servidor MCP.' : 'Não foi possível parar o servidor MCP. Feche a janela para encerrar.')
       record('mcp_pairing', 'failed', { state: enable ? 'start' : 'stop' })
     } finally {
       setBusy(false)
@@ -99,6 +104,16 @@ export function useMcpPairing(record: UiDiagnostic) {
       await invoke('open_tunnel_page', { page })
     } catch {
       setFeedback('Não foi possível abrir o navegador padrão.')
+    }
+  }
+
+  async function copyWebUrl() {
+    if (!webUrl) return
+    try {
+      await navigator.clipboard.writeText(webUrl)
+      setFeedback('URL HTTPS copiada. Em Plugins, escolha URL do servidor e OAuth.')
+    } catch {
+      setFeedback('Não foi possível copiar. Selecione a URL HTTPS exibida.')
     }
   }
 
@@ -140,5 +155,5 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
-  return { available, status, busy, feedback, change, copy, exportFile, tunnel, connectTunnel, copyTunnelId, openTunnelPage }
+  return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl, connectTunnel, copyTunnelId, openTunnelPage }
 }

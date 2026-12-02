@@ -23,8 +23,21 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           {pairing.status === 'paired' ? 'Ferramentas consultadas pelo cliente MCP.'
             : running ? 'Aguardando um cliente MCP.' : 'Servidor MCP desligado.'}
         </p>
+        <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
+          <h3 id="mcp-pc-title" className="text-sm font-semibold">No meu PC</h3>
+          <p className="text-xs leading-5 text-domus-muted">Inicie uma instância de diagnóstico neste Windows, sem chave da OpenAI Platform. Para conectar o ChatGPT Web por URL, configure o endereço HTTPS e o provedor OAuth da sua instalação.</p>
+          {!running && <Button type="button" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Iniciar no meu PC</Button>}
+          {pairing.webUrl && <>
+            <code className="block break-all">{pairing.webUrl}</code>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => void pairing.copyWebUrl()}>Copiar URL HTTPS</Button>
+              <Button type="button" onClick={() => void pairing.openTunnelPage('chat_gpt')}>Abrir Plugins para conectar por OAuth</Button>
+            </div>
+          </>}
+          {running && !pairing.webUrl && !pairing.tunnel?.running && <p className="text-xs text-domus-muted">Instância local ativa. O endereço e a configuração ficam em Clientes locais.</p>}
+        </section>
         <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-web-title">
-          <h3 id="mcp-web-title" className="text-sm font-semibold">ChatGPT Web</h3>
+          <h3 id="mcp-web-title" className="text-sm font-semibold">Túnel da OpenAI para ChatGPT Web</h3>
           <p className="text-xs leading-5 text-domus-muted">Use um Secure MCP Tunnel da sua organização. O RemoteDesk inicia o cliente oficial da OpenAI no Windows e encaminha as consultas pelo túnel.</p>
           {pairing.tunnel?.running ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -46,7 +59,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
               <Label htmlFor="mcp-tunnel-key">Chave de execução do túnel</Label>
               <Input ref={keyInput} id="mcp-tunnel-key" type="password" autoComplete="off" maxLength={512} required />
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={pairing.busy}>Iniciar e abrir ChatGPT</Button>
+                <Button type="submit" disabled={pairing.busy || !!pairing.webUrl}>Iniciar e abrir ChatGPT</Button>
                 <Button type="button" variant="outline" onClick={() => void pairing.openTunnelPage('platform')}>Configurar túnel na OpenAI</Button>
               </div>
             </form>
@@ -58,11 +71,9 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         <details className="space-y-3 border-t border-domus-border pt-3">
           <summary className="cursor-pointer text-sm font-semibold">Clientes locais e exportação manual</summary>
           <p className="text-xs leading-5 text-domus-muted">O endereço 127.0.0.1 só funciona neste Windows. Use-o em um cliente local ou como destino do assistente manual do túnel.</p>
-          {running ? <PairingFields pairing={pairing} /> : (
-            <Button type="button" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Gerar servidor local</Button>
-          )}
+          {running && !pairing.webUrl && <PairingFields pairing={pairing} />}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={pairing.busy || !running} onClick={() => void pairing.exportFile('vs_code')}>
+            <Button type="button" variant="outline" size="sm" disabled={pairing.busy || !running || !!pairing.webUrl} onClick={() => void pairing.exportFile('vs_code')}>
               <Download aria-hidden="true" /> VS Code (.json)
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={pairing.busy} onClick={() => void pairing.exportFile('chat_gpt')}>

@@ -50,7 +50,7 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
   let status = 'off'
   vi.mocked(invoke).mockImplementation(async command => {
     if (command === 'mcp_local_status') return status
-    if (command === 'mcp_local_start') return (status = 'waiting')
+    if (command === 'mcp_pc_start') return (status = 'waiting')
     if (command === 'mcp_local_config') return { url: 'http://127.0.0.1:12345/mcp', key: 'masked-fixture' }
     if (command === 'export_mcp_file') return true
     if (command === 'mcp_local_stop') { status = 'off'; return }
@@ -62,7 +62,7 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
     const nav = view.container.querySelector('nav')
     expect(nav?.textContent).not.toContain('Agentes')
     await view.click('Configurações')
-    await view.click('Gerar servidor local')
+    await view.click('Iniciar no meu PC')
     expect(nav?.textContent).not.toContain('Agentes')
     expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
     expect(view.container.textContent).not.toContain('masked-fixture')
@@ -79,6 +79,27 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
     await view.click('Encerrar servidor MCP')
     expect(nav?.textContent).not.toContain('Agentes')
     expect(view.container.querySelector('h1')?.textContent).toBe('Configurações')
+  } finally { await view.cleanup() }
+})
+
+it('shows an OAuth URL separately from the local pairing credentials', async () => {
+  native()
+  let started = false
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_pc_start') { started = true; return 'waiting' }
+    if (command === 'mcp_local_status') return started ? 'waiting' : 'off'
+    if (command === 'mcp_pc_web_url') return started ? 'https://desk.example.invalid/mcp' : null
+    if (command === 'host_consent_status') return []
+    return null
+  })
+  const view = await render()
+  try {
+    await view.click('Configurações')
+    await view.click('Iniciar no meu PC')
+    const local = view.container.querySelector('[aria-labelledby="mcp-pc-title"]')!
+    expect(local.textContent).toContain('https://desk.example.invalid/mcp')
+    expect(local.textContent).not.toContain('127.0.0.1')
+    expect(view.container.textContent).not.toContain('Chave temporária')
   } finally { await view.cleanup() }
 })
 
