@@ -76,13 +76,29 @@ export function useMcpPairing(record: UiDiagnostic) {
     setFeedback('')
     try {
       await invoke('mcp_tunnel_start', { id, apiKey })
-      setFeedback('Cliente iniciado. Cadastre o túnel no ChatGPT e teste a consulta.')
       record('mcp_pairing', 'succeeded', { state: 'tunnel_started' })
+      const [copied, opened] = await Promise.allSettled([
+        Promise.resolve().then(() => navigator.clipboard.writeText(id.trim())),
+        invoke('open_tunnel_page', { page: 'chat_gpt' }),
+      ])
+      setFeedback(opened.status === 'fulfilled'
+        ? copied.status === 'fulfilled'
+          ? 'ID copiado. No ChatGPT, selecione Túnel e cole o ID.'
+          : 'ChatGPT aberto. O ID do túnel está disponível para copiar abaixo.'
+        : 'Cliente iniciado. Abra o ChatGPT pelo botão abaixo para cadastrar o túnel.')
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Não foi possível iniciar o cliente do túnel.')
       record('mcp_pairing', 'failed', { state: 'tunnel_start' })
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function openTunnelPage(page: 'chat_gpt' | 'platform') {
+    try {
+      await invoke('open_tunnel_page', { page })
+    } catch {
+      setFeedback('Não foi possível abrir o navegador padrão.')
     }
   }
 
@@ -124,5 +140,5 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
-  return { available, status, busy, feedback, change, copy, exportFile, tunnel, connectTunnel, copyTunnelId }
+  return { available, status, busy, feedback, change, copy, exportFile, tunnel, connectTunnel, copyTunnelId, openTunnelPage }
 }

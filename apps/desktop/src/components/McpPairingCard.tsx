@@ -30,6 +30,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
             <div className="flex flex-wrap items-center gap-2">
               <code className="break-all">{pairing.tunnel.id}</code>
               <Button type="button" variant="outline" onClick={() => void pairing.copyTunnelId()}>Copiar ID do túnel</Button>
+              <Button type="button" onClick={() => void pairing.openTunnelPage('chat_gpt')}>Abrir Plugins no ChatGPT</Button>
             </div>
           ) : (
             <form className="space-y-3" onSubmit={event => {
@@ -44,7 +45,10 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
               <Input id="mcp-tunnel-id" name="tunnel-id" placeholder="tunnel_…" autoComplete="off" maxLength={44} required />
               <Label htmlFor="mcp-tunnel-key">Chave de execução do túnel</Label>
               <Input ref={keyInput} id="mcp-tunnel-key" type="password" autoComplete="off" maxLength={512} required />
-              <Button type="submit" disabled={pairing.busy}>Iniciar túnel do ChatGPT</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={pairing.busy}>Iniciar e abrir ChatGPT</Button>
+                <Button type="button" variant="outline" onClick={() => void pairing.openTunnelPage('platform')}>Configurar túnel na OpenAI</Button>
+              </div>
             </form>
           )}
           <p className="text-xs leading-5 text-domus-muted">No ChatGPT, escolha <strong>Túnel</strong> em Conexão, cole o ID e selecione <strong>Sem autenticação</strong>. A autorização do túnel e a chave local continuam sendo exigidas.</p>
