@@ -2,6 +2,8 @@
 
 Plataforma proprietária de controle e assistência remota a estações de trabalho e servidores, desenvolvida pela **Domus — Sua Solução Digital**.
 
+[Pareamento MCP de diagnóstico no Windows](docs/MCP-WINDOWS.md)
+
 ---
 
 ## 🛠️ Stack Tecnológica
