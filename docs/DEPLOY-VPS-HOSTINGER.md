@@ -62,19 +62,23 @@ suporte ou aguarde a limpeza nativa antes de atualizar.
 
 Para preparar um release com atualização integrada:
 
-1. Injete no build a chave **pública** em `REMOTEDESK_UPDATER_PUBLIC_KEY`.
-   Use o conteúdo do arquivo público do assinador Tauri. Guarde a chave
-   privada e a senha no cofre de release.
-2. Gere o NSIS da versão e assine o arquivo final com
-   `tauri signer sign --app-version <versão> <instalador>`. Injete a chave
-   privada e a senha no ambiente do assinador. Se usar Authenticode, assine
-   primeiro com Authenticode e depois gere o `.sig` Tauri.
+1. Gere o NSIS x64 com a mesma chave pública incorporada em
+   `apps/desktop/src-tauri/keys/update.pub`. Mantenha a chave privada
+   protegida no cofre local `E:\AI_HUB\cofre\remotedesk-updater`.
+2. Na conta Windows responsável pela assinatura, execute
+   `pwsh -File scripts/windows/sign-updater.ps1 -InstallerPath "<instalador>"`.
+   O script usa a senha protegida por DPAPI na conta Windows que configurou
+   o cofre e vincula a assinatura à versão do instalador. Se usar
+   Authenticode, assine primeiro com Authenticode e depois gere o `.sig`.
 3. Publique o `.exe` e o arquivo `.exe.sig` no caminho de publicação. A
    opção 8 do menu envia ambos quando encontra a assinatura ao lado do
-   instalador. Confirme a presença de `updateSignature` em `/download/info`.
+   instalador. Com a chave oficial configurada, a opção 8 exige o arquivo
+   de assinatura. Confirme a presença de `updateSignature` em `/download/info`.
 
-A instalação inicial com a chave pública incorporada é manual. Builds sem
-assinatura Tauri mantêm **Baixar instalador** como opção.
+A instalação inicial com a chave pública incorporada é manual. O botão
+**Atualizar agora** aparece quando houver uma versão mais recente assinada.
+Preserve a chave de release e planeje uma cópia de recuperação antes de
+trocar a máquina de assinatura. A proteção DPAPI depende da conta e do ambiente Windows.
 
 ---
 

@@ -193,6 +193,10 @@ export function vpsUploadInstaller({ dryRun = false, installerPath } = {}) {
     return false
   }
   const sidecar = `${file}.sig`
+  const signingKey = path.join(projectRoot, 'apps/desktop/src-tauri/keys/update.pub')
+  if (existsSync(signingKey) && !existsSync(sidecar)) {
+    throw new Error('O instalador oficial da versão atual precisa de uma assinatura .sig.')
+  }
   if (existsSync(sidecar)) {
     const stat = statSync(sidecar)
     if (!stat.isFile() || stat.size > 4096 || !/^[A-Za-z0-9+/=]{80,4096}$/.test(readFileSync(sidecar, 'utf8').trim())) {
