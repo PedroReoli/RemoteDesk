@@ -28,6 +28,7 @@ export function defaultDownloadsDir(): string {
 export function findLatestInstaller(dir = defaultDownloadsDir()): {
   filePath: string
   filename: string
+  version: string
   size: number
   mtime: Date
   sha256: string
@@ -36,16 +37,17 @@ export function findLatestInstaller(dir = defaultDownloadsDir()): {
 
   try {
     const entries = readdirSync(dir)
-    const exeFiles = entries.filter(f => f.toLowerCase().endsWith('.exe'))
-    if (!exeFiles.length) return null
+    const filenamePattern = /^Domus(?: |-)(?:RemoteDesk)(?:_|-)(\d+\.\d+\.\d+)(?:_x64)?-setup\.exe$/i
 
     // Ordena pelo mtime mais recente
-    const stats = exeFiles
+    const stats = entries
       .map(filename => {
+        const version = filename.match(filenamePattern)?.[1]
+        if (!version) return null
         const filePath = join(dir, filename)
         try {
           const stat = statSync(filePath)
-          return { filename, filePath, size: stat.size, mtime: stat.mtime }
+          return stat.isFile() ? { filename, version, filePath, size: stat.size, mtime: stat.mtime } : null
         } catch {
           return null
         }
@@ -62,7 +64,7 @@ export function findLatestInstaller(dir = defaultDownloadsDir()): {
     if (existsSync(hashCachePath)) {
       try {
         const cached = readFileSync(hashCachePath, 'utf8').trim()
-        if (cached.length === 64) sha256 = cached
+        if (/^[\da-f]{64}$/i.test(cached)) sha256 = cached
       } catch {}
     }
 
@@ -81,6 +83,7 @@ export function findLatestInstaller(dir = defaultDownloadsDir()): {
     return {
       filePath: latest.filePath,
       filename: latest.filename,
+      version: latest.version,
       size: latest.size,
       mtime: latest.mtime,
       sha256,
@@ -125,7 +128,7 @@ export function getDownloadMetadata(dir = defaultDownloadsDir()): InstallerInfo 
 
   return {
     name: 'Domus RemoteDesk',
-    version: API_VERSION,
+    version: latest.version,
     buildDate: latest.mtime ? latest.mtime.toISOString().slice(0, 10) : buildDate,
     platform: 'windows-x64',
     available: true,

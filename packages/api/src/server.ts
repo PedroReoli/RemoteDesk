@@ -32,7 +32,7 @@ export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
 }
 
-export const API_VERSION = '0.1.8'
+export const API_VERSION = '0.1.9'
 
 export function signalingListenHost(value?: string): string {
   const host = value?.trim() || '127.0.0.1'
@@ -121,30 +121,46 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   server.register(swagger, {
     openapi: {
-      openapi: '3.0.0',
-      info: { title: 'Domus RemoteDesk API', version: API_VERSION, description: 'Controle de acesso, auditoria e coordenação segura de sessões remotas' },
-      servers: [{ url: '/' }],
+      openapi: '3.0.3',
+      info: {
+        title: 'Domus RemoteDesk API',
+        version: API_VERSION,
+        description: [
+          'API de suporte remoto do Domus RemoteDesk. A versão desta publicação acompanha o release. O contrato HTTP de suporte usa o prefixo `/api/v1`.',
+          '## Começar',
+          'Operadores obtêm um JWT em `POST /api/v1/auth/login`. Hosts se identificam por prova de posse da chave e usam a credencial emitida para a máquina. Use **Authorize** para enviar o JWT exigido pela operação.',
+          '## Sessões de suporte',
+          'Gerar um convite, resgatá-lo ou registrar uma decisão faz parte da autorização. Tela e entrada dependem também de consentimento local e de um canal nativo autenticado.',
+          '## Operação',
+          'Consulte `/healthz` para a versão em execução, `/readyz` para a prontidão do banco e `/download/info` para a versão e o SHA-256 do instalador publicado.',
+        ].join('\n\n'),
+      },
+      servers: [{ url: '/', description: 'Origem que serve esta documentação' }],
       tags: [
-        { name: 'devices', description: 'Device catalog and heartbeat' },
-        { name: 'sessions', description: 'Remote sessions and audit events' },
-        { name: 'mcp', description: 'MCP bridge operations' },
-        { name: 'service', description: 'Health and API description' },
-        { name: 'auth', description: 'Account authentication' },
-        { name: 'device access', description: 'Administrative device grants; does not imply consent' },
-        { name: 'agent pairing', description: 'One-use pairing with proof of key possession' },
-        { name: 'agent auth', description: 'One-use challenge authentication for paired agents' },
-        { name: 'session authorization', description: 'Checks prerequisites without opening a session' },
-        { name: 'session requests', description: 'Requests and agent-attested decisions do not authorize media or input; the experimental relay applies separate transport, identity and consent gates' },
+        { name: 'service', description: 'Disponibilidade, prontidão do banco e versão da API.' },
+        { name: 'download', description: 'Metadados, versão, integridade e download do instalador Windows x64.' },
+        { name: 'auth', description: 'Login e gerenciamento da identidade criptográfica do operador.' },
+        { name: 'support', description: 'Cadastro do host sem conta, convites, vínculos e pedidos de suporte.' },
+        { name: 'devices', description: 'Catálogo de dispositivos e registro administrativo de atividade.' },
+        { name: 'device access', description: 'Concessões administrativas por dispositivo. A sessão ainda exige consentimento local.' },
+        { name: 'agent pairing', description: 'Pareamento de uso único com prova de posse de chave.' },
+        { name: 'agent auth', description: 'Autenticação de agentes pareados por desafio de uso único.' },
+        { name: 'session authorization', description: 'Verificação das condições para solicitar uma sessão.' },
+        { name: 'session requests', description: 'Solicitações, decisões do host e eventos de auditoria.' },
+        { name: 'admin diagnostics', description: 'Consulta auditada de diagnósticos, restrita a administradores.' },
+        { name: 'sessions', description: 'Rotas antigas de sessão mantidas para compatibilidade e atualmente indisponíveis.' },
+        { name: 'mcp', description: 'Rotas antigas da API de suporte, atualmente indisponíveis. O servidor MCP de diagnóstico tem endereço próprio.' },
+        { name: 'landing', description: 'Página pública do RemoteDesk.' },
       ],
       components: { securitySchemes: {
-        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-        apiKey: { type: 'apiKey', name: 'x-api-key', in: 'header' },
+        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Use o JWT do operador ou do agente conforme a credencial exigida pela operação.' },
+        apiKey: { type: 'apiKey', name: 'x-api-key', in: 'header', description: 'Cabeçalho das operações legadas.' },
       } },
     },
   })
   server.register(swaggerUi, {
     routePrefix: '/docs',
-    uiConfig: { deepLinking: true, filter: true, displayRequestDuration: true, docExpansion: 'list' },
+    uiConfig: { deepLinking: true, filter: true, displayRequestDuration: true, docExpansion: 'list', persistAuthorization: false },
     // Swagger UI injects the static CSS for its SVG logo. Verify this hash when upgrading it.
     transformStaticCSP: (header) => header.replace(
       /(^|;\s*)style-src\s+/,
