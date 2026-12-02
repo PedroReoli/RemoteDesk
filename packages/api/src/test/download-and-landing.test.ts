@@ -173,6 +173,12 @@ describe('Landing Page and Installer Download', () => {
       expect(info.size).toBe(fakePayload.length)
       expect(info.sha256).toBeTruthy()
       expect(info.sha256.length).toBe(64)
+      expect(info.updateSignature).toBeUndefined()
+      writeFileSync(`${mockExe}.sig`, 's'.repeat(100))
+      const signed = await app.inject({ url: '/download/info' })
+      expect(signed.json().updateSignature).toBe('s'.repeat(100))
+      writeFileSync(`${mockExe}.sig`, 's'.repeat(4097))
+      expect((await app.inject({ url: '/download/info' })).json().updateSignature).toBeUndefined()
 
       // 2. Direct download streams binary with headers
       const dlRes = await app.inject({

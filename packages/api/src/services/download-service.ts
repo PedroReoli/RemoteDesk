@@ -12,6 +12,7 @@ export interface InstallerInfo {
   filename?: string
   size?: number
   sha256?: string
+  updateSignature?: string
   downloadUrl: string
 }
 
@@ -111,6 +112,16 @@ export function getAuthoredBuildDate(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
+function installerSignature(filePath: string): string | undefined {
+  const sidecar = `${filePath}.sig`
+  try {
+    const stat = statSync(sidecar)
+    if (!stat.isFile() || stat.size > 4096) return
+    const contents = readFileSync(sidecar, 'utf8').trim()
+    if (/^[A-Za-z0-9+/=]{80,4096}$/.test(contents)) return contents
+  } catch {}
+}
+
 export function getDownloadMetadata(dir = defaultDownloadsDir()): InstallerInfo {
   const latest = findLatestInstaller(dir)
   const buildDate = getAuthoredBuildDate()
@@ -135,6 +146,7 @@ export function getDownloadMetadata(dir = defaultDownloadsDir()): InstallerInfo 
     filename: latest.filename,
     size: latest.size,
     sha256: latest.sha256,
+    updateSignature: installerSignature(latest.filePath),
     downloadUrl: '/download',
   }
 }
