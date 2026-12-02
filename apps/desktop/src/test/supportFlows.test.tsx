@@ -44,6 +44,34 @@ async function render() {
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
 const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
+it('shows Agents only after MCP discovery and returns to Settings when stopped', async () => {
+  native()
+  vi.useFakeTimers()
+  let status = 'off'
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_local_status') return status
+    if (command === 'mcp_local_start') return (status = 'waiting')
+    if (command === 'mcp_local_stop') { status = 'off'; return }
+    if (command === 'list_host_requests' || command === 'host_consent_status') return []
+    return null
+  })
+  const view = await render()
+  try {
+    const nav = view.container.querySelector('nav')
+    expect(nav?.textContent).not.toContain('Agentes')
+    await view.click('Configurações')
+    await view.click('Gerar servidor local')
+    expect(nav?.textContent).not.toContain('Agentes')
+    status = 'paired'
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    await view.click('Agentes')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
+    await view.click('Encerrar servidor MCP')
+    expect(nav?.textContent).not.toContain('Agentes')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Configurações')
+  } finally { await view.cleanup() }
+})
+
 it('opens an incoming link for review without redeeming it', async () => {
   native()
   vi.mocked(invoke).mockImplementation(async command => {
