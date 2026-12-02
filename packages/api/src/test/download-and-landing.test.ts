@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { buildServer } from '../server.js'
+import { API_VERSION, buildServer } from '../server.js'
 import {
   LANDING_CANONICAL_PATH,
   LANDING_DEMO_CODE,
@@ -130,7 +130,7 @@ describe('Landing Page and Installer Download', () => {
       expect(infoRes.statusCode).toBe(200)
       const info = infoRes.json()
       expect(info.name).toBe('Domus RemoteDesk')
-      expect(info.version).toBe('0.1.2')
+      expect(info.version).toBe(API_VERSION)
       expect(info.available).toBe(false)
       expect(info.downloadUrl).toBe('/download')
 

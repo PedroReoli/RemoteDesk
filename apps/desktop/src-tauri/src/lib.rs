@@ -7,6 +7,8 @@ mod host_consent;
 mod mcp_local;
 #[cfg(windows)]
 mod mcp_export;
+#[cfg(windows)]
+mod mcp_tunnel;
 pub mod input;
 #[cfg(windows)]
 mod invite_link;
@@ -138,6 +140,10 @@ pub fn run() {
                 mcp_local::mcp_local_stop,
                 #[cfg(windows)]
                 mcp_export::export_mcp_file,
+                #[cfg(windows)]
+                mcp_local::mcp_tunnel_start,
+                #[cfg(windows)]
+                mcp_local::mcp_tunnel_status,
                 operator_identity::register_operator_identity,
                 operator_identity::revoke_operator_identity,
                 operator_identity::operator_identity_status,
@@ -163,6 +169,11 @@ pub fn run() {
         })
         .setup(|app| {
             startup::marker("window-created-setup-entered");
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))?;
+                window.set_icon(icon)?;
+            }
             safety_tray::install(app)?;
             #[cfg(windows)]
             invite_link::install(app.handle());
