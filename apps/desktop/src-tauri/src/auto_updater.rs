@@ -33,9 +33,7 @@ pub struct UpdateCheckResult {
 }
 
 fn update_key() -> Option<&'static str> {
-    option_env!("REMOTEDESK_UPDATER_PUBLIC_KEY")
-        .map(str::trim)
-        .filter(|key| cfg!(all(windows, target_arch = "x86_64")) && !key.is_empty())
+    cfg!(all(windows, target_arch = "x86_64")).then(|| include_str!("../keys/update.pub").trim())
 }
 
 fn valid_signature(metadata: &InstallerMetadata) -> Option<&str> {
@@ -181,6 +179,35 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn allows_in_app_installation_only_for_signed_official_release_metadata() {
+        let signed = || InstallerMetadata {
+            size: Some(1_048_576),
+            update_signature: Some("Z".repeat(128)),
+            ..metadata()
+        };
+        let available = checked_metadata(OFFICIAL_ORIGIN, "0.1.1", signed()).unwrap();
+        assert_eq!(
+            available.can_install,
+            cfg!(all(windows, target_arch = "x86_64"))
+        );
+        assert!(
+            !checked_metadata(BASE, "0.1.1", signed())
+                .unwrap()
+                .can_install
+        );
+        assert!(
+            !checked_metadata(OFFICIAL_ORIGIN, "0.1.2", signed())
+                .unwrap()
+                .can_install
+        );
+        assert!(
+            !checked_metadata(OFFICIAL_ORIGIN, "0.1.1", metadata())
+                .unwrap()
+                .can_install
+        );
     }
 
     #[test]
