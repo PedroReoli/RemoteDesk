@@ -1,5 +1,6 @@
 import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { LeftSidebar, type NavPage } from './LeftSidebar'
@@ -27,9 +28,11 @@ export interface AppShellProps {
   busy: boolean
   onExit: () => void
   mcpPaired?: boolean
+  fullWidth?: boolean
+  onToggleFullWidth?: () => void
 }
 
-export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired }: AppShellProps) {
+export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired, fullWidth, onToggleFullWidth }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
@@ -53,9 +56,15 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
         <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} mcpPaired={mcpPaired} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+            <div className={cn("flex flex-wrap items-center justify-between gap-2", fullWidth ? "w-full max-w-none" : "mx-auto max-w-5xl")}>
               <h1 ref={heading} tabIndex={-1} className="rounded text-base font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
               <div className="flex flex-wrap items-center gap-2">
+                {onToggleFullWidth && (
+                  <Button type="button" variant="outline" size="sm" aria-pressed={fullWidth} title={fullWidth ? 'Centralizar conteúdo' : 'Expandir para largura completa'} onClick={onToggleFullWidth}>
+                    {fullWidth ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
+                    {fullWidth ? 'Centralizado' : 'Largura total'}
+                  </Button>
+                )}
                 <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Mostra, passo a passo, como receber e prestar suporte." className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
                 {session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}
                 <Button ref={contextToggle} type="button" variant="outline" size="sm" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" title="Mostra o modo de suporte, o estado da conexão e os eventos locais." onClick={toggleContext}>Contexto</Button>

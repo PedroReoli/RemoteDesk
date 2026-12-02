@@ -299,7 +299,17 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
+  async function clearAgentAudit() {
+    try {
+      await invoke('mcp_agent_clear_audit')
+      setAgentAudit([])
+      setFeedback('Terminal de auditoria limpo.')
+    } catch {
+      setFeedback('Não foi possível limpar o terminal de auditoria.')
+    }
+  }
+
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions }
+    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit }
 }

@@ -221,6 +221,14 @@ impl LocalMcp {
             .map(|endpoint| endpoint.state.audit.list())
             .unwrap_or_default()
     }
+
+    pub(crate) fn clear_audit(&self) {
+        if let Ok(current) = self.0.lock() {
+            if let Some(endpoint) = current.as_ref() {
+                endpoint.state.audit.clear();
+            }
+        }
+    }
 }
 
 #[cfg(windows)]

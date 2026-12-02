@@ -2,8 +2,12 @@ import { useLayoutEffect, useState } from 'react'
 
 export const COLOR_THEMES = [
   ['system', 'Seguir o Windows'],
-  ['dark', 'Azul escuro'],
-  ['light', 'Claro'],
+  ['dark', 'Azul escuro (Domus)'],
+  ['slate', 'Grafite Pro'],
+  ['midnight', 'Meia-noite OLED'],
+  ['emerald', 'Esmeralda'],
+  ['clean-light', 'Branco limpo'],
+  ['light', 'Areia claro'],
   ['contrast', 'Alto contraste'],
 ] as const
 

@@ -1,14 +1,35 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, Monitor, Pause, Play, ShieldAlert, Square, Terminal } from 'lucide-react'
+import { Check, Copy, FolderOpen, Monitor, Pause, Play, Shield, ShieldAlert, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, useMcpPairing } from '../hooks/useMcpPairing'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Checkbox } from './ui/checkbox'
-import { Label } from './ui/label'
 
 type Pairing = ReturnType<typeof useMcpPairing>
+
+const LOW_RISK_PERMS: AgentPermissions = {
+  systemInfo: true,
+  processesRead: true,
+  processesManage: false,
+  filesRead: false,
+  filesWrite: false,
+  screenView: false,
+  inputControl: false,
+  executeCatalog: false,
+}
+
+const FULL_PERMS: AgentPermissions = {
+  systemInfo: true,
+  processesRead: true,
+  processesManage: true,
+  filesRead: true,
+  filesWrite: true,
+  screenView: true,
+  inputControl: true,
+  executeCatalog: true,
+}
 
 function formatRemaining(seconds: number): string {
   const mins = Math.floor(seconds / 60)
@@ -16,25 +37,21 @@ function formatRemaining(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
+function samePerms(a: AgentPermissions, b: AgentPermissions): boolean {
+  return (Object.keys(a) as (keyof AgentPermissions)[]).every(k => a[k] === b[k])
+}
+
 export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
   const session = pairing.agentSession
-  const [draft, setDraft] = useState<AgentPermissions>({
-    systemInfo: false,
-    processesRead: false,
-    processesManage: false,
-    filesRead: false,
-    filesWrite: false,
-    screenView: false,
-    inputControl: false,
-    executeCatalog: false,
-  })
+  const [customOpen, setCustomOpen] = useState(false)
+  const [copiedTerminal, setCopiedTerminal] = useState(false)
+  const [draft, setDraft] = useState<AgentPermissions>(LOW_RISK_PERMS)
 
   const serverPermsKey = session?.permissions ? JSON.stringify(session.permissions) : ''
   useEffect(() => {
     if (session?.permissions) {
       setDraft(session.permissions)
     }
-    // Only sync when server-side granted permissions actually change, not on every 1s poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverPermsKey])
 
@@ -44,7 +61,7 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
     ? [session.client.clientName || 'Cliente MCP', session.client.subject, session.client.clientId]
         .filter(Boolean)
         .join(' · ')
-    : 'Cliente MCP conectado'
+    : 'Aguardando conexão do cliente MCP'
 
   const toggle = (key: keyof AgentPermissions, checked: boolean) => {
     setDraft(prev => {
@@ -57,6 +74,43 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
       if (key === 'processesRead' && !checked) next.processesManage = false
       return next
     })
+  }
+
+  const activePreset = !session?.permissions
+    ? null
+    : samePerms(session.permissions, FULL_PERMS)
+      ? 'full'
+      : samePerms(session.permissions, LOW_RISK_PERMS)
+        ? 'low'
+        : 'custom'
+
+  const copyTerminalAndConfig = async () => {
+    const payload = {
+      session: session
+        ? {
+            active: session.active,
+            revoked: session.revoked,
+            controlPaused: session.controlPaused,
+            remainingSeconds: session.remainingSeconds,
+            client: session.client,
+            permissions: session.permissions,
+            selectedMonitor: session.selectedMonitor,
+            authorizedDir: session.authorizedDir,
+          }
+        : null,
+      terminalLogs: pairing.agentAudit.map(entry => ({
+        time: new Date(entry.timestampMs).toISOString(),
+        outcome: entry.outcome,
+        tool: entry.tool,
+        summary: entry.summary,
+        correlationId: entry.correlationId,
+      })),
+    }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
+      setCopiedTerminal(true)
+      window.setTimeout(() => setCopiedTerminal(false), 2000)
+    } catch { /* ignore clipboard errors in headless tests */ }
   }
 
   return (
@@ -127,52 +181,49 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
 
       <Card as="section" aria-labelledby="agents-perms-title">
         <CardHeader>
-          <CardTitle id="agents-perms-title">Permissões locais no Windows</CardTitle>
+          <CardTitle id="agents-perms-title">Nível de permissão no Windows</CardTitle>
           <CardDescription>
-            O OAuth autentica o cliente. Cada capacidade abaixo exige aprovação explícita neste computador, sem precisar recadastrar o plugin no ChatGPT.
+            Escolha o nível de acesso local para esta sessão sem precisar recadastrar o plugin no ChatGPT.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
-              <span>Informações do sistema (`remotedesk_system_info`)</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
-              <span>Listar processos (`remotedesk_processes`)</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
-              <span>Encerrar/reiniciar apps autorizados</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
-              <span>Ler pasta e arquivos autorizados</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
-              <span>Criar/editar arquivos (sobrescrita confirma)</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
-              <span>Ver tela e listar/trocar monitores</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
-              <span>Controlar mouse e teclado</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox disabled={controlsDisabled} checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
-              <span>Operações do catálogo aprovado (`remotedesk_execute`)</span>
-            </label>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <Button
+              type="button"
+              variant={activePreset === 'low' ? 'default' : 'outline'}
+              disabled={controlsDisabled}
+              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              onClick={() => void pairing.grantAgentPermissions({ ...LOW_RISK_PERMS, filesRead: !!session?.authorizedDir }, false)}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5" aria-hidden="true" /> Baixo risco</span>
+              <span className="text-[11px] font-normal opacity-80">Somente leitura: sistema, processos e pasta autorizada.</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant={activePreset === 'full' ? 'default' : 'outline'}
+              disabled={controlsDisabled}
+              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              onClick={() => void pairing.grantAgentPermissions(FULL_PERMS, false)}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5" aria-hidden="true" /> Completo (liberar tudo)</span>
+              <span className="text-[11px] font-normal opacity-80">Tela, mouse/teclado, processos, catálogo e arquivos.</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant={activePreset === 'custom' ? 'default' : 'outline'}
+              disabled={controlsDisabled}
+              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              onClick={() => setCustomOpen(true)}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5" aria-hidden="true" /> Personalizado…</span>
+              <span className="text-[11px] font-normal opacity-80">Abre as opções granulares em um painel dedicado.</span>
+            </Button>
           </div>
 
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Button type="button" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions(draft, false)}>
-              Aplicar permissões
-            </Button>
-            <Button type="button" variant="outline" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions({ ...draft, filesRead: true }, true)}>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.grantAgentPermissions({ ...draft, filesRead: true }, true)}>
               <FolderOpen aria-hidden="true" /> Escolher pasta autorizada…
             </Button>
           </div>
@@ -184,37 +235,104 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
         </CardContent>
       </Card>
 
-      <Card as="section" aria-labelledby="agents-audit-title">
-        <CardHeader>
-          <CardTitle id="agents-audit-title" className="flex items-center gap-2">
-            <Terminal className="size-4 text-domus-cyan" aria-hidden="true" /> Auditoria recente do agente
-          </CardTitle>
-          <CardDescription>Registra ferramenta, resultado, horário, versão e ID de correlação sem conteúdo sensível.</CardDescription>
-        </CardHeader>
-        <CardContent>
+      {customOpen && (
+        <div role="dialog" aria-modal="true" aria-labelledby="custom-perms-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-domus-border bg-domus-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="custom-perms-modal-title" className="text-sm font-semibold">Permissões personalizadas do agente</h2>
+              <Button type="button" size="icon" variant="ghost" aria-label="Fechar permissões personalizadas" onClick={() => setCustomOpen(false)}>
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.systemInfo} onChange={e => toggle('systemInfo', e.target.checked)} />
+                <span>Informações do sistema</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.processesRead} onChange={e => toggle('processesRead', e.target.checked)} />
+                <span>Listar processos</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.processesManage} onChange={e => toggle('processesManage', e.target.checked)} />
+                <span>Encerrar/reiniciar apps</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.filesRead} onChange={e => toggle('filesRead', e.target.checked)} />
+                <span>Ler pasta autorizada</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.filesWrite} onChange={e => toggle('filesWrite', e.target.checked)} />
+                <span>Criar/editar arquivos</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.screenView} onChange={e => toggle('screenView', e.target.checked)} />
+                <span>Ver tela e monitores</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.inputControl} onChange={e => toggle('inputControl', e.target.checked)} />
+                <span>Controlar mouse e teclado</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox disabled={controlsDisabled} checked={draft.executeCatalog} onChange={e => toggle('executeCatalog', e.target.checked)} />
+                <span>Catálogo administrativo</span>
+              </label>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
+              <Button type="button" disabled={controlsDisabled} onClick={() => {
+                setCustomOpen(false)
+                void pairing.grantAgentPermissions(draft, false)
+              }}>
+                Aplicar permissões
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <section aria-labelledby="agents-audit-title" className="overflow-hidden rounded-xl border border-domus-border bg-[#0b0f14] text-[#d4e0ed] shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#121821] px-3.5 py-2">
+          <div className="flex items-center gap-2">
+            <span className="flex gap-1.5" aria-hidden="true">
+              <span className="size-2.5 rounded-full bg-rose-500/80" />
+              <span className="size-2.5 rounded-full bg-amber-400/80" />
+              <span className="size-2.5 rounded-full bg-emerald-400/80" />
+            </span>
+            <Terminal className="size-3.5 text-cyan-400" aria-hidden="true" />
+            <h2 id="agents-audit-title" className="font-mono text-xs font-semibold text-slate-200">remotedesk-agent-audit</h2>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 font-mono text-[11px] text-slate-200 hover:bg-white/10" onClick={() => void copyTerminalAndConfig()}>
+              {copiedTerminal ? <Check className="size-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              {copiedTerminal ? 'Copiado' : 'Copiar'}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={controlsDisabled || pairing.agentAudit.length === 0} className="h-7 px-2 font-mono text-[11px] text-slate-200 hover:bg-white/10" onClick={() => void pairing.clearAgentAudit()}>
+              <Trash2 className="size-3.5" aria-hidden="true" /> Limpar
+            </Button>
+          </div>
+        </div>
+        <div className="domus-scroll max-h-64 overflow-y-auto p-3 font-mono text-xs leading-6">
           {pairing.agentAudit.length === 0 ? (
-            <p className="text-xs text-domus-muted">Nenhuma chamada de ferramenta registrada nesta sessão.</p>
+            <p className="text-slate-400">$ aguardando chamadas MCP…</p>
           ) : (
-            <ul className="space-y-1.5 text-xs">
-              {[...pairing.agentAudit].reverse().slice(0, 20).map(entry => (
-                <li key={entry.correlationId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-domus-border/70 px-2.5 py-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={entry.outcome === 'succeeded' ? 'success' : entry.outcome === 'denied' ? 'warning' : 'danger'}>
-                      {entry.outcome}
-                    </Badge>
-                    <code>{entry.tool}</code>
-                    <span className="text-domus-muted">{entry.summary}</span>
-                  </div>
-                  <span className="text-[11px] text-domus-muted">
-                    {new Date(entry.timestampMs).toLocaleTimeString()} · {entry.correlationId}
-                  </span>
-                </li>
-              ))}
+            <ul className="space-y-1">
+              {[...pairing.agentAudit].reverse().map(entry => {
+                const badgeColor = entry.outcome === 'succeeded' ? 'text-emerald-400' : entry.outcome === 'denied' ? 'text-amber-300' : 'text-rose-400'
+                return (
+                  <li key={entry.correlationId} className="break-words">
+                    <span className="text-slate-500">[{new Date(entry.timestampMs).toLocaleTimeString()}]</span>{' '}
+                    <span className={badgeColor}>[{entry.outcome.toUpperCase()}]</span>{' '}
+                    <span className="text-cyan-300">{entry.tool}</span>{' '}
+                    <span className="text-slate-300">— {entry.summary}</span>{' '}
+                    <span className="text-slate-500">({entry.correlationId})</span>
+                  </li>
+                )
+              })}
             </ul>
           )}
-        </CardContent>
-      </Card>
-      <Label className="sr-only">Fim do painel de agentes</Label>
+        </div>
+      </section>
     </div>
   )
 }

@@ -48,6 +48,7 @@ function initialOrigin() { try { return apiOrigin(preference('remotedesk.apiOrig
 
 export default function SupportApp() {
   const { theme, setTheme } = useColorTheme()
+  const [fullWidth, setFullWidth] = useState(() => preference('remotedesk.fullWidth') === 'true')
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
   const [page, setPage] = useState<Page>('receive')
   const [apiUrl, setApiUrl] = useState(initialOrigin)
@@ -270,9 +271,15 @@ export default function SupportApp() {
     eventCount={events.length}
     session={session}
     busy={busy}
+    fullWidth={fullWidth}
+    onToggleFullWidth={() => {
+      const next = !fullWidth
+      setFullWidth(next)
+      savePreference('remotedesk.fullWidth', String(next))
+    }}
     onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}
   >
-      <main className={cn('domus-scroll mx-auto min-w-0 space-y-4 p-4 md:p-5', provider ? 'max-w-5xl' : 'max-w-4xl')} aria-busy={busy}>
+      <main className={cn('domus-scroll min-w-0 space-y-4 p-4 md:p-5', fullWidth ? 'w-full max-w-none' : cn('mx-auto', provider ? 'max-w-5xl' : 'max-w-4xl'))} aria-busy={busy}>
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}

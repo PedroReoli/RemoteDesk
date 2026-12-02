@@ -163,6 +163,7 @@ pub fn run() {
                 mcp_local::mcp_local_stop,
                 mcp_agent_ipc::mcp_agent_session_snapshot,
                 mcp_agent_ipc::mcp_agent_audit_log,
+                mcp_agent_ipc::mcp_agent_clear_audit,
                 mcp_agent_ipc::mcp_agent_pause_control,
                 mcp_agent_ipc::mcp_agent_resume_control,
                 mcp_agent_ipc::mcp_agent_revoke_session,

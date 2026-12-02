@@ -472,7 +472,7 @@ pub fn build_agent_lease(
         generation,
         peer_fingerprint: session_fingerprint(session_id, client),
     };
-    let lease = Arc::new(Lease::new(binding.clone(), expires));
+    let lease = Arc::new(Lease::new_agent(binding.clone(), expires));
     lease.confirmed();
     lease.refresh_guard(true);
     lease.fresh_pong();
@@ -543,5 +543,42 @@ mod tests {
         assert!(after.revoked);
         assert!(!after.permissions.system_info);
         assert!(after.authorized_dir.is_none());
+    }
+
+    #[test]
+    fn agent_lease_remains_valid_past_one_second_and_honors_pause_and_stop() {
+        let client = ClientIdentity {
+            mode: "oauth".into(),
+            subject: Some("owner".into()),
+            client_id: Some("cid".into()),
+            ..Default::default()
+        };
+        let stamp = MonitorStamp {
+            id: 1,
+            name: "M1".into(),
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let lease = build_agent_lease(
+            "agt_test",
+            1,
+            &client,
+            Instant::now() + Duration::from_secs(60),
+            stamp,
+            true,
+        )
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(lease.check(false).is_ok());
+        assert!(lease.check(true).is_ok());
+
+        lease.pause_control();
+        assert!(lease.check(false).is_ok());
+        assert!(lease.check(true).is_err());
+
+        lease.stop();
+        assert!(lease.check(false).is_err());
     }
 }

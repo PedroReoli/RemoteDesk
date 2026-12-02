@@ -47,6 +47,7 @@ struct State {
 pub struct Lease {
     pub binding: Binding,
     deadline: Instant,
+    freshness_required: bool,
     stopped: AtomicBool,
     control_paused: AtomicBool,
     state: Mutex<State>,
@@ -77,9 +78,16 @@ impl Permit<'_> {
 }
 impl Lease {
     pub fn new(binding: Binding, deadline: Instant) -> Self {
+        Self::with_freshness(binding, deadline, true)
+    }
+    pub fn new_agent(binding: Binding, deadline: Instant) -> Self {
+        Self::with_freshness(binding, deadline, false)
+    }
+    fn with_freshness(binding: Binding, deadline: Instant, freshness_required: bool) -> Self {
         Self {
             binding,
             deadline,
+            freshness_required,
             stopped: AtomicBool::new(false),
             control_paused: AtomicBool::new(false),
             state: Mutex::new(State {
@@ -114,10 +122,11 @@ impl Lease {
     }
     fn latch_expired(&self, s: &State) {
         if Instant::now() >= self.deadline
-            || [s.guard, s.pong]
-                .iter()
-                .flatten()
-                .any(|at| at.elapsed() >= FRESHNESS)
+            || (self.freshness_required
+                && [s.guard, s.pong]
+                    .iter()
+                    .flatten()
+                    .any(|at| at.elapsed() >= FRESHNESS))
         {
             self.stopped.store(true, Ordering::SeqCst);
         }
@@ -127,9 +136,10 @@ impl Lease {
         !self.stopped.load(Ordering::SeqCst)
             && Instant::now() < self.deadline
             && s.confirmed
-            && [s.guard, s.pong]
-                .iter()
-                .all(|t| t.is_some_and(|t| t.elapsed() < FRESHNESS))
+            && (!self.freshness_required
+                || [s.guard, s.pong]
+                    .iter()
+                    .all(|t| t.is_some_and(|t| t.elapsed() < FRESHNESS)))
     }
     pub fn authorize(&self, grant: HumanGrant) -> Result<(), String> {
         let mut s = self.state.lock().map_err(|_| "Lease indisponível.")?;

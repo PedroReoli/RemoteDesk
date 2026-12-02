@@ -21,6 +21,11 @@ pub fn mcp_agent_audit_log(state: tauri::State<'_, LocalMcp>) -> Vec<AuditEntry>
 }
 
 #[tauri::command]
+pub fn mcp_agent_clear_audit(state: tauri::State<'_, LocalMcp>) {
+    state.clear_audit();
+}
+
+#[tauri::command]
 pub fn mcp_agent_pause_control(
     state: tauri::State<'_, LocalMcp>,
 ) -> Result<AgentSessionSnapshot, String> {
