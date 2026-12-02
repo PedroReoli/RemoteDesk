@@ -1,4 +1,29 @@
-# Parear o RemoteDesk com o ChatGPT no Windows
+# Parear o RemoteDesk no Windows
+
+## No meu PC
+
+Em **Configurações → Pareamento MCP → No meu PC**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
+
+### URL HTTPS e OAuth para o ChatGPT Web
+
+O RemoteDesk também pode servir o diagnóstico a partir do Windows usando um proxy HTTPS e um provedor OAuth da sua instalação. Configure uma vez antes de iniciar o aplicativo:
+
+| Variável do processo | Valor esperado |
+| --- | --- |
+| `REMOTEDESK_MCP_PUBLIC_URL` | URL HTTPS estável do MCP, com caminho `/mcp` |
+| `REMOTEDESK_MCP_PORT` | Porta local do proxy para o app. Padrão `40124` |
+| `REMOTEDESK_MCP_ISSUER` | Identificador exato do emissor OAuth |
+| `REMOTEDESK_MCP_INTROSPECTION_URL` | Endpoint HTTPS RFC 7662 na mesma origem do emissor |
+| `REMOTEDESK_MCP_OAUTH_CLIENT_ID` e `REMOTEDESK_MCP_OAUTH_CLIENT_SECRET` | Credenciais do servidor de recursos para introspecção via Basic |
+| `REMOTEDESK_MCP_OAUTH_SUBJECT` | Identificador `sub` do usuário autorizado a consultar este PC |
+
+O proxy deve encaminhar apenas `/mcp` e `/.well-known/oauth-protected-resource/mcp` para o destino `http://127.0.0.1:40124` ou para a porta escolhida, reescrevendo o cabeçalho `Host` para o endereço e porta locais. Use um certificado público válido. A máquina precisa estar ligada e alcançável pelo proxy, por conexão direta ou por uma conexão de saída para a infraestrutura que você controla.
+
+O provedor deve suportar autorização por código com PKCE e publicar a descoberta OAuth. Configure o escopo `remotedesk:diagnostics` e a audiência igual à URL pública do MCP. A resposta de introspecção deve informar `active`, `iss`, `sub`, `aud` e `scope`. O RemoteDesk exige todos esses valores e encerra o servidor ao parar a sessão ou fechar a janela.
+
+Com essa configuração pronta, clique em **Iniciar no meu PC** e **Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. A ferramenta disponível é `remotedesk_status`. O app exibe a URL configurada, e a consulta pelo ChatGPT confirma a conectividade externa. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
+
+## Túnel da OpenAI
 
 1. Crie ou selecione um **Secure MCP Tunnel** nas [configurações da OpenAI Platform](https://platform.openai.com/settings/organization/tunnels). Associe o túnel ao workspace do ChatGPT e obtenha uma chave de execução com permissão de uso. Consulte o [guia oficial do túnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) se precisar configurar as permissões.
 2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Configurações → Pareamento MCP → ChatGPT Web**, informe o ID e a chave de execução e clique em **Iniciar e abrir ChatGPT**. A chave é passada ao cliente em memória durante a execução.
