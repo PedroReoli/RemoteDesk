@@ -1,9 +1,10 @@
 //! Optional read-only MCP endpoint. It never holds an identity or a native IO lease.
+use crate::mcp_oauth::{WebAccess, METADATA_PATH};
 use axum::{
     extract::{DefaultBodyLimit, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -59,6 +60,7 @@ impl Drop for PairingConfig {
 
 struct Access {
     host: String,
+    web: Option<WebAccess>,
     key: hmac::Key,
     expires: Instant,
     stopped: AtomicBool,
@@ -93,10 +95,17 @@ impl Access {
 
 impl LocalMcp {
     fn start(&self) -> Result<PairingStatus, &'static str> {
+        self.start_on(None)
+    }
+
+    fn start_on(&self, web: Option<WebAccess>) -> Result<PairingStatus, &'static str> {
         let mut current = self.0.lock().map_err(|_| "Pareamento indisponível.")?;
         if let Some(endpoint) = current.as_ref() {
             let status = endpoint.status();
             if status != PairingStatus::Off {
+                if endpoint.state.web.is_some() != web.is_some() {
+                    return Err("Encerre a conexão atual antes de trocar de modo.");
+                }
                 return Ok(status);
             }
         }
@@ -106,7 +115,8 @@ impl LocalMcp {
             .map_err(|_| "Não foi possível gerar um endereço privado.")?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, &token);
         token.zeroize();
-        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        let port = web.as_ref().map_or(0, |config| config.port);
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .and_then(|listener| {
                 listener.set_nonblocking(true)?;
                 Ok(listener)
@@ -123,14 +133,21 @@ impl LocalMcp {
         };
         let state = Arc::new(Access {
             host,
+            web,
             key,
             expires: Instant::now() + LIFETIME,
             stopped: AtomicBool::new(false),
             initialized: AtomicBool::new(false),
             paired: AtomicBool::new(false),
         });
-        let app = Router::new()
-            .route("/mcp", post(rpc))
+        let app = Router::new().route("/mcp", post(rpc));
+        let app = if state.web.is_some() {
+            app.route("/mcp", get(web_probe))
+                .route(METADATA_PATH, get(web_metadata))
+        } else {
+            app
+        };
+        let app = app
             .layer(DefaultBodyLimit::max(8 * 1024))
             .with_state(state.clone());
         let task = tokio::spawn({
@@ -164,7 +181,7 @@ impl LocalMcp {
     pub(crate) fn pairing(&self) -> Option<PairingConfig> {
         let current = self.0.lock().ok()?;
         let endpoint = current.as_ref()?;
-        endpoint.state.valid().then(|| endpoint.pairing.clone())
+        (endpoint.state.valid() && endpoint.state.web.is_none()).then(|| endpoint.pairing.clone())
     }
 
     pub fn stop(&self) {
@@ -233,6 +250,20 @@ pub async fn mcp_local_start(
 }
 
 #[tauri::command]
+pub async fn mcp_pc_start(
+    state: tauri::State<'_, LocalMcp>,
+) -> Result<PairingStatus, &'static str> {
+    state.start_on(WebAccess::configured()?)
+}
+
+#[tauri::command]
+pub fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Option<String> {
+    let current = state.0.lock().ok()?;
+    let endpoint = current.as_ref().filter(|value| value.state.valid())?;
+    Some(endpoint.state.web.as_ref()?.url.as_str().to_owned())
+}
+
+#[tauri::command]
 pub fn mcp_local_status(state: tauri::State<'_, LocalMcp>) -> PairingStatus {
     state.status()
 }
@@ -252,22 +283,24 @@ async fn rpc(
     headers: HeaderMap,
     Json(request): Json<Value>,
 ) -> Response {
-    if !access.valid() {
-        return StatusCode::GONE.into_response();
+    if let Err(status) = validate_request(&access, &headers) {
+        return status.into_response();
     }
-    let origin = headers.contains_key(header::ORIGIN);
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok());
-    if origin || host != Some(access.host.as_str()) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let key = headers
-        .get(PAIRING_HEADER)
-        .filter(|value| value.len() == 43)
-        .and_then(|value| URL_SAFE_NO_PAD.decode(value.as_bytes()).ok());
-    if !key.is_some_and(|key| hmac::verify(&access.key, PAIRING_LABEL, &key).is_ok()) {
-        return StatusCode::UNAUTHORIZED.into_response();
+    if let Some(web) = &access.web {
+        if !web.authorizes(&headers).await {
+            return web.challenge();
+        }
+        if !access.valid() {
+            return StatusCode::GONE.into_response();
+        }
+    } else {
+        let key = headers
+            .get(PAIRING_HEADER)
+            .filter(|value| value.len() == 43)
+            .and_then(|value| URL_SAFE_NO_PAD.decode(value.as_bytes()).ok());
+        if !key.is_some_and(|key| hmac::verify(&access.key, PAIRING_LABEL, &key).is_ok()) {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
     }
     let method = request["method"].as_str().unwrap_or_default();
     let id = request.get("id");
@@ -316,6 +349,41 @@ async fn rpc(
     rpc_result(id, result)
 }
 
+fn validate_request(access: &Access, headers: &HeaderMap) -> Result<(), StatusCode> {
+    if !access.valid() {
+        return Err(StatusCode::GONE);
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    if headers.contains_key(header::ORIGIN) || host != Some(access.host.as_str()) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(())
+}
+
+async fn web_probe(State(access): State<Arc<Access>>, headers: HeaderMap) -> Response {
+    if let Err(status) = validate_request(&access, &headers) {
+        return status.into_response();
+    }
+    if let Some(web) = &access.web {
+        if !web.authorizes(&headers).await {
+            return web.challenge();
+        }
+    }
+    StatusCode::METHOD_NOT_ALLOWED.into_response()
+}
+
+async fn web_metadata(State(access): State<Arc<Access>>, headers: HeaderMap) -> Response {
+    if let Err(status) = validate_request(&access, &headers) {
+        return status.into_response();
+    }
+    access.web.as_ref().map_or_else(
+        || StatusCode::NOT_FOUND.into_response(),
+        WebAccess::metadata,
+    )
+}
+
 fn rpc_result(id: &Value, result: Result<Value, (i32, &str)>) -> Response {
     let body = match result {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
@@ -331,6 +399,52 @@ fn rpc_result(id: &Value, result: Result<Value, (i32, &str)>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn web_mode_advertises_oauth_and_rejects_loopback_key() {
+        let server = LocalMcp::default();
+        assert_eq!(
+            server.start_on(Some(WebAccess::fixture())),
+            Ok(PairingStatus::Waiting)
+        );
+        assert!(server.pairing().is_none());
+        assert!(server.start().is_err());
+        let (url, key) = {
+            let current = server.0.lock().unwrap();
+            let endpoint = current.as_ref().unwrap();
+            (endpoint.pairing.url.clone(), endpoint.pairing.key.clone())
+        };
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let metadata = reqwest::Url::parse(&url)
+            .unwrap()
+            .join(METADATA_PATH)
+            .unwrap();
+        let metadata = client
+            .get(metadata)
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap();
+        assert_eq!(metadata["resource"], "https://desk.example.invalid/mcp");
+        assert_eq!(
+            metadata["authorization_servers"][0],
+            "https://auth.example.invalid"
+        );
+        let response = client
+            .post(url)
+            .header(PAIRING_HEADER, key)
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert!(response.headers()[header::WWW_AUTHENTICATE]
+            .to_str()
+            .unwrap()
+            .contains(METADATA_PATH));
+    }
 
     #[tokio::test]
     async fn endpoint_discovers_only_diagnostics_and_revokes_access() {

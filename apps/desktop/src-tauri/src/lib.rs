@@ -5,6 +5,7 @@ pub mod auto_updater;
 pub mod capture;
 mod host_consent;
 mod mcp_local;
+mod mcp_oauth;
 #[cfg(windows)]
 mod mcp_export;
 #[cfg(windows)]
@@ -137,6 +138,8 @@ pub fn run() {
                 agent_pairing::authenticate_agent,
                 agent_pairing::clear_agent_auth,
                 mcp_local::mcp_local_start,
+                mcp_local::mcp_pc_start,
+                mcp_local::mcp_pc_web_url,
                 mcp_local::mcp_local_status,
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,
