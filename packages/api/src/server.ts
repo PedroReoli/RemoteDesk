@@ -7,6 +7,7 @@ import type { PrismaClient } from '@remotedesk/database'
 import { deviceRoutes } from './routes/devices.js'
 import { sessionRoutes } from './routes/sessions.js'
 import { mcpRoutes } from './routes/mcp.js'
+import { adminDiagnosticsRoutes } from './routes/admin-diagnostics.js'
 import { registerIdempotencyHooks } from './plugins/idempotency.js'
 import jwt from '@fastify/jwt'
 import { loginRoutes } from './routes/login.js'
@@ -200,6 +201,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   server.register(sessionRequestRoutes, { prisma, prefix: '/api/v1/session-requests' })
   server.register(sessionRoutes, { prisma, prefix: '/api/v1/sessions' })
   server.register(mcpRoutes, { prisma, prefix: '/api/v1/mcp' })
+  server.register(adminDiagnosticsRoutes, { prisma, prefix: '/api/v1/admin/diagnostics' })
   server.register(downloadRoutes)
   server.register(landingRoutes)
 

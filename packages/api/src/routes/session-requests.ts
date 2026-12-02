@@ -5,13 +5,12 @@ import { requireRole } from '../plugins/auth.js'
 import { isAgentValid, readAgentClaims } from '../plugins/agent-identity.js'
 import { errorSchema } from '../schemas/common.js'
 import { sessionAccess } from '../services/support-access.js'
+import { nativeActions, transportCloseReasons, readRequestAudit } from '../services/request-audit.js'
 
 const id = { type: 'string', minLength: 1, maxLength: 128 } as const
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 const params = { type: 'object', required: ['id'], properties: { id } } as const
-const transportCloseReasons = ['authorization_lost', 'idle_timeout', 'peer_disconnected', 'protocol_error', 'relay_shutdown'] as const
 const nativeEvents = ['MEDIA_STARTED', 'MEDIA_STOPPED'] as const
-const nativeActions = ['native:media_started', 'native:input_enabled', 'native:input_disabled', 'native:media_stopped', 'native:media_aborted'] as const
 const recordSchema = { type: 'object', properties: { id: { type: 'string' }, deviceId: { type: 'string' }, operatorId: { type: 'string' }, scope: { type: 'string' }, status: { type: 'string', description: 'APPROVED is an agent attestation only and does not authorize remote access.' }, expiresAt: { type: 'string', format: 'date-time' } } } as const
 const errors = { 400: errorSchema, 401: errorSchema, 403: errorSchema, 404: errorSchema, 409: errorSchema, 503: errorSchema } as const
 const userOnly = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -96,13 +95,7 @@ export const sessionRequestRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }>
     const operatorId = (request as unknown as { user: { sub: string } }).user.sub
     const entry = await db.sessionRequest.findFirst({ where: { id: requestId, operatorId } })
     if (!entry) return reply.code(404).send({ error: 'Request not found', code: 'NOT_FOUND' })
-    const events = await db.aiAction.findMany({ where: { target: entry.deviceId, action: { in: ['session_request:create', 'session_request:approved', 'session_request:denied', 'session_request:revoked', 'transport:opened', 'transport:handshake', 'transport:closed', ...nativeActions] }, payload: { path: ['requestId'], equals: requestId } },
-      select: { id: true, actor: true, action: true, payload: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 })
-    const response = events.reverse().map(({ payload, ...event }) => {
-      const reason = event.action === 'transport:closed' && payload && typeof payload === 'object' && !Array.isArray(payload) && 'reason' in payload ? payload.reason : undefined
-      return typeof reason === 'string' && transportCloseReasons.includes(reason as typeof transportCloseReasons[number]) ? { ...event, reason } : event
-    })
-    return reply.header('cache-control', 'no-store').send(response)
+    return reply.header('cache-control', 'no-store').send(await readRequestAudit(db, requestId, entry.deviceId))
   })
 
   app.get('/pending', {

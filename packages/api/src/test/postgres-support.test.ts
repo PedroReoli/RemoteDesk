@@ -78,6 +78,22 @@ it.skipIf(!url)('PostgreSQL: accountless codes, atomic consumption, host consent
     const approved = await decide(entry.id)
     expect(approved.statusCode).toBe(200)
     expect(approved.json()).toMatchObject({ id: entry.id, status: 'APPROVED', expiresAt: entry.expiresAt })
+    const diagnosticUrl = `/api/v1/admin/diagnostics/requests/${entry.id}`
+    expect((await app.inject({ url: diagnosticUrl })).statusCode).toBe(401)
+    expect((await app.inject({ url: diagnosticUrl, headers: agent })).statusCode).toBe(401)
+    expect((await app.inject({ url: diagnosticUrl, headers: operators[winner].headers })).statusCode).toBe(403)
+    const admin = await prisma.user.create({ data: {
+      email: `${randomUUID()}@example.invalid`, name: 'Test administrator', passwordHash: 'unusable-test-fixture', role: 'ADMIN',
+    } })
+    const adminHeaders = { authorization: `Bearer ${app.jwt.sign({ sub: admin.id }, { expiresIn: '15m' })}` }
+    const diagnostic = await app.inject({ url: diagnosticUrl, headers: adminHeaders })
+    expect(diagnostic.statusCode).toBe(200)
+    expect(diagnostic.headers['cache-control']).toBe('no-store')
+    expect(diagnostic.json()).toMatchObject({ requestId: entry.id, status: 'APPROVED', scope: 'VIEW' })
+    const events = diagnostic.json().events as Array<Record<string, unknown>>
+    expect(events.map(event => event.action)).toEqual(['session_request:create', 'session_request:approved'])
+    expect(events.every(event => !('actor' in event) && !('payload' in event))).toBe(true)
+    expect(await prisma.aiAction.count({ where: { actor: admin.id, action: 'diagnostics:read', correlationId: entry.id } })).toBe(1)
     expect(await checkTransportPrerequisites(prisma, binding)).toBe(true)
     expect((await app.inject({ method: 'GET', url: `/api/v1/session-requests/mine/${entry.id}`, headers: operators[loser].headers })).statusCode).toBe(404)
     const revoke = (id: string) => app.inject({ method: 'POST', url: `/api/v1/support/host/codes/${id}/revoke`, headers: agent })
