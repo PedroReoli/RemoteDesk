@@ -67,6 +67,8 @@ it('reloads recurring authorizations after revocation and does not show stale ac
     await view.render(<SupportConnections apiUrl={apiUrl} session={session} onResult={vi.fn()} hasActiveRequest={false} />)
     expect(view.element.querySelector('ul')?.textContent).toContain(computer.hostname)
     await view.click('Revogar vínculo de Computador de teste')
+    await view.click('Continuar')
+    await view.click('Confirmar ação')
     expect(operatorCall).toHaveBeenCalledWith(apiUrl, session.accessToken, 'forget', { id: computer.id })
     expect(view.element.querySelector('[role="status"]')?.textContent).toContain('Vínculo recorrente revogado')
     expect(view.element.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível consultar as autorizações')

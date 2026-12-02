@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Clipboard, ShieldCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
@@ -136,10 +137,10 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
         )}
         {active && <p className="text-xs text-domus-muted">{status === 'PENDING' ? 'Tempo para responder ao pedido' : 'Validade do pedido'}: <strong>{Math.max(0, Math.ceil((Date.parse(result.request.expiresAt) - clock) / 1000))}s</strong></p>}
         {!active && <p className="text-xs text-domus-muted">O pedido foi encerrado. Para tentar novamente, peça um novo código ou utilize uma autorização recorrente.</p>}
-        <div className="flex flex-wrap gap-2.5">{status === 'APPROVED' && <Button disabled={!native || busy || connectionBusy || !fresh} onClick={() => onConnect(result.request.id)}>Conectar atendimento aprovado</Button>}{active && <Button variant="danger" size="sm" disabled={busy} onClick={() => {
+        <div className="flex flex-wrap gap-2.5">{status === 'APPROVED' && <Button disabled={!native || busy || connectionBusy || !fresh} onClick={() => onConnect(result.request.id)}>Conectar atendimento aprovado</Button>}{active && <ConfirmAction variant="danger" size="sm" disabled={busy} heading="Cancelar pedido de suporte?" consequence="O pedido atual será revogado. Uma nova tentativa exige outro pedido e nova aprovação da pessoa atendida." onConfirm={() => {
         setBusy(true); setError('')
         void operatorCall<SupportRequest>(apiUrl, session.accessToken, 'revoke', { id: result.request.id }).then(request => { if (identity.current.apiUrl === apiUrl && identity.current.token === session.accessToken) onResult({ ...result, request }) }).catch(error => setError(errorMessage(error))).finally(() => setBusy(false))
-      }}>Cancelar pedido</Button>}</div><details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Identificador do chamado</summary><code className="break-all text-[11px]">{result.request.id}</code></details></CardContent></Card>}
+      }}>Cancelar pedido</ConfirmAction>}</div><details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">Identificador do chamado</summary><code className="break-all text-[11px]">{result.request.id}</code></details></CardContent></Card>}
     </>}
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
   </div>

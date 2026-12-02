@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useState } from 'react'
 import { ClipboardCheck, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
@@ -106,9 +107,9 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
       <p className="text-xs text-domus-muted">{entry.message}</p>
       <div className="flex flex-wrap gap-2.5">
         <Button size="sm" disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
-        <Button size="sm" variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onClick={() => void revoke(entry.request.id)}>
+        <ConfirmAction heading="Revogar pedido?" consequence="O RemoteDesk bloqueará o pedido localmente e solicitará a revogação na API. Para retomar, a pessoa atendida precisará revisar um novo pedido." size="sm" variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onConfirm={() => void revoke(entry.request.id)}>
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
-        </Button>
+        </ConfirmAction>
       </div>
       <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Identificadores técnicos</summary><dl className="mt-1.5 grid gap-2 sm:grid-cols-2"><div><dt>Dispositivo</dt><dd className="break-all font-mono text-domus-ink">{entry.request.deviceId}</dd></div><div><dt>ID do pedido</dt><dd className="break-all font-mono text-domus-ink">{entry.request.id}</dd></div></dl></details>
     </li>})}</ul>

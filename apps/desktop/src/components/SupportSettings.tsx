@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Download, Server, ShieldCheck } from 'lucide-react'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { ConfirmAction } from './ui/confirm-action'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
@@ -28,7 +29,7 @@ export function SupportSettings({
 
   function submitServer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy && changed) onChangeServer(draft)
+    if (!busy && changed) event.currentTarget.querySelector<HTMLButtonElement>('#confirm-support-server')?.click()
   }
 
   return (
@@ -88,7 +89,7 @@ export function SupportSettings({
               <Input id="support-api" type="url" autoComplete="off" spellCheck={false} value={draft} disabled={busy} required onChange={event => setDraft(event.target.value)} aria-describedby="support-api-help" />
               <p id="support-api-help" className="text-xs leading-5 text-domus-muted">Use somente um endereço fornecido pelo administrador. Aplicar a mudança encerra o acesso atual.</p>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={busy || !changed}>Aplicar servidor e encerrar acesso atual</Button>
+                <ConfirmAction id="confirm-support-server" disabled={busy || !changed} heading="Alterar servidor de suporte?" consequence="A sessão atual será encerrada. Você precisará preparar este computador ou entrar como prestador no novo servidor." onConfirm={() => onChangeServer(draft)}>Aplicar servidor e encerrar acesso atual</ConfirmAction>
                 {changed && <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(apiUrl)}>Descartar alteração</Button>}
               </div>
             </form>

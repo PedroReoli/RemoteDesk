@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createSessionRequest, getSessionRequest, revokeSessionRequest, type CatalogDevice, type SessionRequest } from '../services/apiClient'
 import { Alert } from './ui/alert'
@@ -104,7 +105,7 @@ export function OperatorSessionRequest({ device, onContinue }: {
         {status === 'APPROVED' && <Button onClick={() => onContinue(request.id)}>Continuar para Relay TLS</Button>}
         {(status === 'PENDING' || status === 'APPROVED') && <>
           <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>{busy ? 'Consultando…' : 'Atualizar decisão'}</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void revoke()}>Revogar pedido</Button>
+          <ConfirmAction variant="danger" disabled={busy} heading="Revogar pedido?" consequence="Este pedido deixará de aceitar conexões. Solicite um novo pedido para voltar a conectar." onConfirm={() => void revoke()}>Revogar pedido</ConfirmAction>
         </>}
       </div>
     </div>}

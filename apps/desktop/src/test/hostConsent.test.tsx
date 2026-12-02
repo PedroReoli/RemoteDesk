@@ -34,6 +34,10 @@ it('announces a storage failure without claiming a confirmed revocation', async 
     await act(async () => root.render(<HostConsent entries={[pending]} onUpdate={update} />))
     const stop = Array.from(element.querySelectorAll('button')).find((b) => b.textContent === 'Encerrar e revogar pedido')!
     await act(async () => stop.click())
+    for (const label of ['Continuar', 'Confirmar ação']) {
+      const button = Array.from(element.querySelectorAll('button')).find(item => item.textContent === label)!
+      await act(async () => button.click())
+    }
     expect(element.querySelector('[role="alert"]')?.textContent).toContain('Falha ao gravar bloqueio persistente')
     expect(update).not.toHaveBeenCalled()
     expect(stop.disabled).toBe(false)
@@ -78,6 +82,10 @@ it('shows operator, action, pending sync and the blocked transport indicator', a
     expect(element.textContent).not.toContain('PENDING')
     const stop = Array.from(element.querySelectorAll('button')).find((b) => b.textContent === 'Encerrar e revogar pedido')!
     await act(async () => stop.click())
+    for (const label of ['Continuar', 'Confirmar ação']) {
+      const button = Array.from(element.querySelectorAll('button')).find(item => item.textContent === label)!
+      await act(async () => button.click())
+    }
     expect(update).toHaveBeenCalledWith([revoked])
     await act(async () => root.render(<><HostConsent entries={[revoked]} onUpdate={update} /><HostConsentIndicator entries={[revoked]} unavailable={false} /></>))
     expect(element.textContent).toContain('sem confirmação da API')

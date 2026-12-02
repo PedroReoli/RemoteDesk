@@ -35,7 +35,7 @@ it('restores focus, resumes, restarts and completes all steps even when a target
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const click = async (label: string) => {
-    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === label)
+    const button = Array.from(document.body.querySelectorAll('button')).find(item => item.textContent === label)
     if (!button) throw new Error(`Botão ausente: ${label}`)
     await act(async () => button.click())
   }
@@ -54,7 +54,7 @@ it('restores focus, resumes, restarts and completes all steps even when a target
     expect(container.querySelector('#tutorial-code[data-tutorial-highlight]')).not.toBeNull()
     await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(document.activeElement?.id).toBe('start')
-    expect(container.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
+    expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
     expect(container.querySelector('[data-tutorial-highlight]')).toBeNull()
     await click('Abrir tutorial')
     expect(document.activeElement?.textContent).toBe('Código de uso único')

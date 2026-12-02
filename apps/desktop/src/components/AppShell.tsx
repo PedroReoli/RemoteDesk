@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
@@ -36,6 +37,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
   useEffect(() => { heading.current?.focus() }, [page])
+  useEffect(() => { tutorial.dismissOnNavigation() }, [page, tutorial.dismissOnNavigation])
   useEffect(() => {
     if (!focusContext.current) return
     focusContext.current = false
@@ -55,10 +57,10 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
               <h1 ref={heading} tabIndex={-1} className="rounded text-base font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
               <div className="flex flex-wrap items-center gap-2">
-                <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Abrir tutorial guiado" className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
+                <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Mostra, passo a passo, como receber e prestar suporte." className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
                 {session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}
-                <Button ref={contextToggle} type="button" variant="outline" size="sm" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" onClick={toggleContext}>Contexto</Button>
-                {session && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onExit}>Sair e encerrar acesso</Button>}
+                <Button ref={contextToggle} type="button" variant="outline" size="sm" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" title="Mostra o modo de suporte, o estado da conexão e os eventos locais." onClick={toggleContext}>Contexto</Button>
+                {session && <ConfirmAction variant="outline" size="sm" disabled={busy} heading="Sair do modo prestador?" consequence="Seu acesso nesta janela será removido e qualquer atendimento local ativo será encerrado. Entre novamente para prestar suporte." onConfirm={onExit}>Sair e encerrar acesso</ConfirmAction>}
               </div>
             </div>
           </header>

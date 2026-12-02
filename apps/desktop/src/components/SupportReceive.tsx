@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Link2 } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
@@ -169,7 +170,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
               {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
               {copied ? 'Código copiado!' : 'Copiar código'}
             </Button>
-            <Button variant="danger" size="sm" disabled={busy} onClick={() => void revoke(code.id)}>Cancelar código</Button>
+            <ConfirmAction variant="danger" size="sm" disabled={busy} heading="Cancelar código de suporte?" consequence="O código e o link de convite serão invalidados. Pedidos ativos desse convite também serão bloqueados." onConfirm={() => void revoke(code.id)}>Cancelar código</ConfirmAction>
           </div>
           <div className="domus-motion-enter flex items-center gap-2.5 rounded-lg border border-domus-border bg-domus-surface/60 p-2.5 text-xs text-domus-muted">
             <span className="relative flex size-2">
@@ -194,7 +195,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       {requestsError && <Alert role="status" variant="warning">Pedidos indisponíveis. O aplicativo tenta novamente automaticamente.</Alert>}
       {snapshotError && <Alert role="status" variant="warning">Histórico de convites indisponível.</Alert>}
       <HostConsent entries={entries} onUpdate={onEntries} />
-      {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5"><div><p className="text-sm font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-xs text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><Button variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onClick={() => void revoke(c.id)}>Revogar autorização</Button></li>)}</ul></CardContent></Card>}
+      {!!snapshot?.codes.length && <Card><CardHeader><CardTitle>Convites e prestadores autorizados</CardTitle><CardDescription>Revogar também bloqueia os pedidos ainda ativos desse vínculo.</CardDescription></CardHeader><CardContent><ul className="divide-y divide-domus-border">{snapshot.codes.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5"><div><p className="text-sm font-medium">{c.operatorName || 'Convite ainda sem prestador'}</p><p className="text-xs text-domus-muted">{scopeLabel(c.scope)} · {c.mode === 'RECURRING' ? 'Recorrente' : 'Uso único'} · {c.revokedAt ? 'Revogado' : c.expiresAt && Date.parse(c.expiresAt) <= clock ? 'Expirado' : c.consumedAt ? 'Vinculado' : 'Aguardando uso'}</p></div><ConfirmAction heading="Revogar autorização?" consequence="O convite e o vínculo deixam de permitir novos pedidos. O aplicativo solicitará o bloqueio dos pedidos ativos associados." variant="danger" size="sm" disabled={busy || !!c.revokedAt || !!(c.expiresAt && Date.parse(c.expiresAt) <= clock)} onConfirm={() => void revoke(c.id)}>Revogar autorização</ConfirmAction></li>)}</ul></CardContent></Card>}
     </>}
   </div>
 }

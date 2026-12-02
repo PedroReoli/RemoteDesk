@@ -1,6 +1,5 @@
-import { History, LifeBuoy, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { History, LifeBuoy, MonitorUp, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { Button } from './ui/button'
-import { cn } from '../lib/utils'
 
 export type NavPage = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'agents'
 
@@ -24,7 +23,8 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
         variant="ghost"
         aria-current={page === id ? 'page' : undefined}
         onClick={() => { onNavigate?.(id); navigate(id) }}
-        className={cn('domus-control domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium', page === id && 'bg-domus-paper text-domus-accent')}
+        title={NAV_HELP[id]}
+        className="domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium"
       >
         <Icon aria-hidden="true" />
         {LABELS[id]}
@@ -32,11 +32,11 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
     )
   }
   return (
-    <aside aria-label="Menu do RemoteDesk" className="domus-sidebar domus-scroll flex min-w-0 flex-col justify-between border-b md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
+    <aside aria-label="Menu do RemoteDesk" className="domus-sidebar domus-sidebar--left domus-scroll min-w-0">
       <div>
-        <div className="domus-sidebar__brand px-4 py-3.5">
-          <p className="text-sm font-bold tracking-tight text-domus-ink">Domus RemoteDesk</p>
-          <p className="text-[11px] text-domus-muted">Console de Suporte Técnico</p>
+        <div className="domus-sidebar__brand flex items-center gap-2.5 px-3 py-3.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-domus-paper text-domus-cyan"><MonitorUp className="size-4" aria-hidden="true" /></span>
+          <p className="text-sm font-bold leading-tight tracking-tight text-domus-ink">Domus RemoteDesk</p>
         </div>
         <nav id="primary-navigation" aria-label="Navegação principal" data-visual-nav="true" className="domus-scroll flex flex-col gap-1 p-2.5">
           {provider && <>
@@ -53,7 +53,8 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
             id="tutorial-trigger"
             type="button"
             variant="ghost"
-            className="domus-control domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium"
+            title="Abre o guia e retoma o último passo visitado."
+            className="domus-sidebar__item h-9 justify-start gap-2 px-3 text-xs font-medium"
             onClick={event => onStartTutorial(event.currentTarget)}
           >
             <LifeBuoy aria-hidden="true" />
@@ -62,7 +63,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
           {!provider && <p className="px-2.5 pt-2 text-[10px] text-domus-muted">Ative o modo prestador nas configurações para atender.</p>}
         </nav>
       </div>
-      <div className="border-t border-domus-border px-4 py-3">
+      <div className="border-t border-domus-border/60 px-4 py-2">
         <p className="text-[11px] text-domus-muted">v{version} · Aprovação local obrigatória</p>
       </div>
     </aside>
@@ -76,4 +77,13 @@ const LABELS: Record<NavPage, string> = {
   history: 'Histórico',
   settings: 'Configurações',
   agents: 'Agentes',
+}
+
+const NAV_HELP: Record<NavPage, string> = {
+  receive: 'Gere um convite e revise quem pediu acesso a este computador.',
+  provide: 'Entre como prestador e use um convite para solicitar acesso.',
+  connections: 'Consulte e gerencie seus vínculos de suporte recorrente.',
+  history: 'Consulte os eventos de autorização e conexão.',
+  settings: 'Ajuste o modo de uso, o servidor e o pareamento MCP.',
+  agents: 'Consulte ou encerre o pareamento MCP ativo.',
 }

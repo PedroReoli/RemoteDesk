@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ui/confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { acceptAgentInvitation, authenticateAgent, clearAgentAuth, hasNativeAgent, prepareAgentIdentity, type LocalAgentIdentity } from '../services/agentPairing'
 import { getApiUrl } from '../services/apiClient'
@@ -76,11 +77,11 @@ export function AgentPairing() {
         onChange={(e) => setConsent(e.target.checked)} />Comparei o fingerprint, a API e o dispositivo com o administrador por canal autenticado.</Label>
       <Button disabled={!native || busy || !consent || !localIdentity}>Aceitar convite e verificar identidade</Button>
       <Button type="button" variant="secondary" disabled={!native || busy || !deviceId.trim() || !apiUrl.trim()} onClick={() => void run(false)}>Verificar identidade existente</Button>
-      <Button type="button" variant="outline" disabled={!native || busy} onClick={() => {
+      <ConfirmAction variant="outline" disabled={!native || busy} heading="Limpar autenticação local?" consequence="A sessão autenticada será removida deste computador. A chave protegida será preservada e você poderá autenticar a identidade novamente." onConfirm={() => {
         setBusy(true)
         void clearAgentAuth().then(() => { setResult('Autenticação local limpa. A chave protegida foi preservada.'); setExpiresAt(0); setError('') })
           .catch(() => setError('Não foi possível limpar a autenticação local.')).finally(() => setBusy(false))
-      }}>Limpar autenticação local</Button>
+      }}>Limpar autenticação local</ConfirmAction>
     </form>
     {busy && <p role="status">Verificando identidade…</p>}
     {result && <p role="status">{result}</p>}

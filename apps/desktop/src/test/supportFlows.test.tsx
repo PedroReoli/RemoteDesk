@@ -30,7 +30,7 @@ async function render() {
   const root = createRoot(container)
   await act(async () => root.render(<SupportApp />))
   const click = async (label: string) => {
-    const button = Array.from(container.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent) === label)
+    const button = Array.from(container.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)
     expect(button).toBeDefined(); await act(async () => button!.click())
   }
   const fill = async (id: string, value: string) => {
@@ -51,6 +51,8 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
   vi.mocked(invoke).mockImplementation(async command => {
     if (command === 'mcp_local_status') return status
     if (command === 'mcp_local_start') return (status = 'waiting')
+    if (command === 'mcp_local_config') return { url: 'http://127.0.0.1:12345/mcp', key: 'masked-fixture' }
+    if (command === 'export_mcp_file') return true
     if (command === 'mcp_local_stop') { status = 'off'; return }
     if (command === 'list_host_requests' || command === 'host_consent_status') return []
     return null
@@ -62,6 +64,14 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
     await view.click('Configurações')
     await view.click('Gerar servidor local')
     expect(nav?.textContent).not.toContain('Agentes')
+    expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
+    expect(view.container.textContent).not.toContain('masked-fixture')
+    await view.click('Mostrar chave')
+    expect(view.container.textContent).toContain('masked-fixture')
+    await act(async () => window.dispatchEvent(new Event('blur')))
+    expect(view.container.textContent).not.toContain('masked-fixture')
+    await view.click('VS Code (.json)')
+    expect(invoke).toHaveBeenCalledWith('export_mcp_file', { format: 'vs_code' })
     status = 'paired'
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     await view.click('Agentes')
@@ -69,6 +79,17 @@ it('shows Agents only after MCP discovery and returns to Settings when stopped',
     await view.click('Encerrar servidor MCP')
     expect(nav?.textContent).not.toContain('Agentes')
     expect(view.container.querySelector('h1')?.textContent).toBe('Configurações')
+  } finally { await view.cleanup() }
+})
+
+it('closes the tutorial when leaving a page and keeps it closed on return', async () => {
+  const view = await render()
+  try {
+    await view.click('Abrir tutorial guiado')
+    expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).not.toBeNull()
+    await view.click('Configurações')
+    await view.click('Receber suporte')
+    expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
   } finally { await view.cleanup() }
 })
 
@@ -253,6 +274,8 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
     expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
     expect(JSON.stringify(Object.values(localStorage))).not.toContain('test-only-operator-access')
     await view.click('Sair e encerrar acesso')
+    await view.click('Continuar')
+    await view.click('Confirmar ação')
     expect(view.container.querySelector('#provider-password')).not.toBeNull()
     expect(view.container.textContent).toContain('fixture-close-failure')
   } finally { await view.cleanup() }
@@ -271,14 +294,21 @@ it('changes only a validated, different server after closing the current access'
     expect(view.container.querySelector('#settings-server-title')?.textContent).toBe('Servidor de suporte')
     await view.fill('#support-api', 'https://desk.reolicodeapi.com/')
     await view.submit('#support-api')
+    await view.click('Continuar')
+    await view.click('Confirmar ação')
     expect(invoke).not.toHaveBeenCalledWith('close_relay')
     expect(view.container.textContent).toContain('Este endereço já é o servidor')
     await view.fill('#support-api', 'https://invalid.example/has-path')
     await view.submit('#support-api')
+    await view.click('Continuar')
+    await view.click('Confirmar ação')
     expect(invoke).not.toHaveBeenCalledWith('close_relay')
     expect(localStorage.getItem('remotedesk.apiOrigin')).toBeNull()
     await view.fill('#support-api', 'https://support.example.invalid')
     await view.submit('#support-api')
+    await view.click('Continuar')
+    expect(invoke).not.toHaveBeenCalledWith('close_relay')
+    await view.click('Confirmar ação')
     expect(invoke).toHaveBeenCalledWith('close_relay')
     expect(localStorage.getItem('remotedesk.apiOrigin')).toBe('https://support.example.invalid')
     expect(view.container.textContent).toContain('Servidor alterado')
