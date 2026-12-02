@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Clipboard, ShieldCheck } from 'lucide-react'
+import { Clipboard, ShieldCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { operatorLogin, operatorCall, statusLabels, scopeLabel, errorMessage, type OperatorSession, type SupportResult, type SupportRequest } from '../services/support'
+import { readSupportInvite } from '../services/supportInvite'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -60,22 +61,21 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
-  const cleanCode = inputCode.trim()
-  const isValidFormat = cleanCode.startsWith('RD1.') && cleanCode.length === 86
+  const inviteCode = readSupportInvite(inputCode, apiUrl)
   async function pasteCode() {
     try {
       const text = await navigator.clipboard.readText()
-      if (text) setInputCode(text.trim())
+      if (text.length <= 2048) setInputCode(text.trim())
     } catch {
       setError('Não foi possível ler a área de transferência. Cole o código manualmente com Ctrl+V.')
     }
   }
   async function request(event: FormEvent) {
-    event.preventDefault(); if (busy || !session) return
-    const value = cleanCode; setInputCode('')
+    event.preventDefault(); if (busy || !session || !inviteCode) return
+    setInputCode('')
     setBusy(true); setError(''); const token = session.accessToken
     try {
-      const requested = await operatorCall<SupportResult>(apiUrl, token, 'redeem', { code: value })
+      const requested = await operatorCall<SupportResult>(apiUrl, token, 'redeem', { code: inviteCode })
       if (identity.current.apiUrl === apiUrl && identity.current.token === token) onResult(requested)
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
@@ -85,36 +85,24 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
   return <div className="space-y-5">
     {!native && <Alert variant="warning">Use o aplicativo Windows para prestar suporte. O navegador não conecta nem prepara uma identidade.</Alert>}
     {!session ? <Card><CardHeader><CardTitle>Entrar como prestador</CardTitle><CardDescription>Somente quem presta suporte precisa de uma conta. No primeiro acesso, este Windows prepara uma identidade protegida para sua conta.</CardDescription></CardHeader><CardContent><form onSubmit={login} className="grid gap-4 md:grid-cols-2"><Label htmlFor="provider-email">E-mail<Input id="provider-email" type="email" autoComplete="username" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} /></Label><Label htmlFor="provider-password">Senha<Input ref={password} id="provider-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></Label><Button disabled={!native || busy}>{busy ? 'Conferindo acesso…' : 'Entrar e preparar este Windows'}</Button><p className="text-sm text-domus-muted md:col-span-2">A senha e o acesso não são salvos pelo aplicativo. Uma chave existente em outro Windows não será substituída automaticamente.</p></form></CardContent></Card> : <>
-      <Card><CardHeader><CardTitle>Conectar por código</CardTitle><CardDescription>Peça à pessoa atendida o código de acesso temporário. Ela precisará aprovar o pedido e escolher o monitor na tela dela.</CardDescription></CardHeader><CardContent className="space-y-4">
+      <Card><CardHeader><CardTitle>Abrir convite de suporte</CardTitle><CardDescription>Use o link ou código que a pessoa atendida enviou. Ela aprova o pedido e escolhe a tela no Windows.</CardDescription></CardHeader><CardContent className="space-y-4">
         <form onSubmit={request} className="space-y-3">
-          <Label htmlFor="received-support-code">Código recebido</Label>
+          <Label htmlFor="received-support-code">Link ou código do convite</Label>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input id="received-support-code" required minLength={86} maxLength={86} autoComplete="off" spellCheck={false} disabled={busy || active} value={inputCode} onChange={e => setInputCode(e.target.value)} placeholder="Ex: RD1.MCowBQYDK2VwAyEA... (86 caracteres)" className="font-mono text-xs tracking-wider" />
+            <Input id="received-support-code" required maxLength={2048} autoComplete="off" spellCheck={false} disabled={busy || active} value={inputCode} onChange={e => setInputCode(e.target.value)} aria-describedby={inputCode && !inviteCode ? 'invite-format-help' : undefined} aria-invalid={!!inputCode && !inviteCode} />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={pasteCode} disabled={busy || active} className="gap-1.5 shrink-0">
                 <Clipboard className="size-3.5" />
                 Colar
               </Button>
-              <Button disabled={!native || busy || active || !cleanCode} className="gap-2 shrink-0">
+              <Button disabled={!native || busy || active || !inviteCode} className="gap-2 shrink-0">
                 {busy ? 'Solicitando…' : 'Solicitar atendimento'}
               </Button>
             </div>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            {inputCode.length > 0 ? (
-              isValidFormat ? (
-                <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                  <Check className="size-3.5" /> Formato criptográfico válido (RD1 · 86 caracteres)
-                </span>
-              ) : (
-                <span className="text-amber-600 dark:text-amber-400">
-                  Código digitado: {cleanCode.length} caracteres (formato padrão: RD1... de 86 caracteres)
-                </span>
-              )
-            ) : (
-              <span className="text-domus-muted">Dica: clique em Colar para preencher direto da sua área de transferência.</span>
-            )}
-          </div>
+          {inputCode && !inviteCode && <p id="invite-format-help" className="text-xs text-domus-muted">
+            Cole o código inteiro ou um link de convite do servidor configurado.
+          </p>}
         </form>
         <p className="text-xs text-domus-muted">Sua identificação transmitida para a pessoa atendida: <strong className="text-domus-ink">{session.name}</strong>.</p>
         <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Conferir identidade criptográfica (Fingerprint)</summary><p className="my-2">A janela oficial do Windows na outra ponta exibirá este mesmo valor antes da autorização:</p><code className="block break-all bg-domus-paper/80 p-2 rounded text-[11px] font-mono text-domus-ink">{session.fingerprint}</code></details>

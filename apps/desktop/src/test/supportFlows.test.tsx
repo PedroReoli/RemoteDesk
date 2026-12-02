@@ -42,6 +42,7 @@ async function render() {
   return { container, click, fill, submit, cleanup }
 }
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
+const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
 it('defaults to receiving support without account fields and hides provider tools until explicitly enabled', async () => {
   const view = await render()
@@ -89,7 +90,7 @@ it('generates a code through the native boundary without host email/password and
     if (command === 'restore_support_host') return null
     if (command === 'prepare_support_host') return { deviceId: 'host-test', hostname: 'Test Windows', fingerprint: 'f'.repeat(64) }
     if (command === 'support_host_call') return (args as { action: string }).action === 'create'
-      ? { id: 'code-test', code: 'fixture-code-not-a-real-invitation', scope: 'VIEW', mode: 'ONCE', expiresAt: new Date(Date.now() + 600000).toISOString() }
+      ? { id: 'code-test', code: fixtureCode, scope: 'VIEW', mode: 'ONCE', expiresAt: new Date(Date.now() + 600000).toISOString() }
       : { deviceId: 'host-test', codes: [], events: [] }
     if (command === 'host_consent_status' || command === 'list_host_requests') return []
     return closed
@@ -99,6 +100,7 @@ it('generates a code through the native boundary without host email/password and
     await view.click('Gerar código de acesso')
     expect(invoke).toHaveBeenCalledWith('prepare_support_host', { apiUrl: 'https://desk.reolicodeapi.com' })
     expect(view.container.querySelector('#generated-support-code')).not.toBeNull()
+    expect(view.container.textContent).toContain('Copiar link de convite')
     expect(view.container.querySelector('#generated-support-code')?.closest('[role="status"]')).toBeNull()
     expect(localStorage.length).toBe(0)
     expect(view.container.querySelector('#provider-email')).toBeNull()
@@ -159,7 +161,9 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
     await view.fill('#provider-email', 'operator@example.invalid'); await view.fill('#provider-password', 'test-only-password')
     await view.submit('#provider-email')
     expect(view.container.querySelector('#provider-password')).toBeNull()
-    await view.fill('#received-support-code', 'test-only-code'); await view.submit('#received-support-code')
+    await view.fill('#received-support-code', `https://desk.reolicodeapi.com/convite#${fixtureCode}`)
+    await view.submit('#received-support-code')
+    expect(invoke).toHaveBeenCalledWith('support_operator_call', expect.objectContaining({ action: 'redeem', code: fixtureCode }))
     expect(view.container.textContent).toContain('Atendimento de Windows test')
     await view.click('Histórico'); await view.click('Prestar suporte')
     expect(view.container.textContent).toContain('Atendimento de Windows test')

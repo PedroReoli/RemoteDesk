@@ -14,7 +14,8 @@ sendo um site independente no item [8] do Ops.
 ## Receber suporte
 
 1. Abra o candidato novo e selecione Código de uso único, preferencialmente VIEW.
-2. Gere o código e envie por canal privado. O Windows prepara uma chave DPAPI,
+2. Gere o código e copie o link do convite avulso ou o código. Envie por canal
+   privado. O Windows prepara uma chave DPAPI,
    faz a prova de posse na API e autentica o host sem conta pessoal.
 3. O prestador autenticado usa o código uma vez; o host consulta pedidos a cada
    cinco segundos, sem pedir atualização manual contínua.
@@ -39,14 +40,18 @@ para receber novos pedidos; consentimento, lease e compartilhamento não são re
 3. No primeiro uso, a chave de operador é registrada com prova de posse e confirmação
    da senha. Uma identidade diferente em outro Windows exige revisão explícita na
    área avançada; não há rotação automática para aparentar sucesso.
-4. Cole o código, solicite atendimento e aguarde a decisão, atualizada a cada três
-   segundos. A navegação preserva o pedido. Código de outro atendimento não deve
+4. Cole o link ou o código em **Prestar suporte**, solicite atendimento e aguarde
+   a decisão, atualizada a cada três segundos. A navegação preserva o pedido. Código de outro atendimento não deve
    ser enviado enquanto houver um pedido ativo.
 5. A pessoa atendida aprova. Só então aparece a ação para conectar, com confirmação
    de identidade nativa e verificação da chave incorporada ao código.
 6. Escolha **Abrir tela autorizada pelo host** depois que a pessoa atendida liberar
    o monitor no Windows. O rótulo **Canal cifrado confirmado** indica a conexão
    protegida. O compartilhamento depende da autorização do monitor.
+
+O link usa o servidor configurado no desktop e leva o código no fragmento da URL.
+Se aberto no navegador, mostra como colar o link no aplicativo. O pedido só é
+enviado após a ação **Solicitar atendimento** no desktop.
 
 O tráfego principal passa por comandos nativos com operações HTTP enumeradas e
 destinos fixos relativos à origem configurada. TLS, hostname e redirects são

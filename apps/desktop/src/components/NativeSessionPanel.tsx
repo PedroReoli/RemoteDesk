@@ -133,12 +133,14 @@ export function NativeSessionPanel({ status, onUpdate }: { status: RelayStatus; 
   return <section aria-labelledby="native-session-title" className={expanded && view ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-domus-bg p-3 shadow-2xl' : 'space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4'}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h3 id="native-session-title" className="text-sm font-bold">Tela e entrada experimental</h3>
-        <p className="text-xs text-domus-muted">Canal cifrado ponto a ponto (X25519 + ChaCha20-Poly1305). O monitor só é liberado após consentimento no diálogo do Windows.</p>
+        <h3 id="native-session-title" className="text-sm font-semibold">{status.role === 'agent' ? 'Compartilhar tela' : 'Tela remota'}</h3>
+        <p className="text-xs text-domus-muted">{status.role === 'agent'
+          ? 'Escolha o monitor e confirme no Windows.'
+          : view ? (control ? 'Mouse e teclado ativos' : 'Somente visualização') : 'Aguardando a tela autorizada pela pessoa atendida.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {status.role === 'operator' && view && (
-          <Button size="sm" variant="secondary" onClick={() => setExpanded(v => !v)}>
+          <Button size="sm" variant="secondary" aria-pressed={expanded} onClick={() => setExpanded(v => !v)}>
             {expanded ? 'Recolher visualização' : 'Expandir visualização'}
           </Button>
         )}

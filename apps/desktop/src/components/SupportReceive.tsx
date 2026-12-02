@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Share2 } from 'lucide-react'
+import { Check, Copy, Link2 } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { prepareSupportHost, hostCall, scopeLabel, errorMessage, type HostSnapshot, type SupportCode } from '../services/support'
 import { listHostRequests, type HostEntry } from '../services/hostConsent'
 import { HostConsent } from './HostConsent'
+import { supportInviteLink } from '../services/supportInvite'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -58,6 +59,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   }, [apiUrl, prepared, native, onEntries])
   const seconds = code?.expiresAt ? Math.max(0, Math.ceil((Date.parse(code.expiresAt) - clock) / 1000)) : 0
   const progressPercent = Math.min(100, Math.max(0, (seconds / 600) * 100))
+  const inviteLink = code?.code && code.mode === 'ONCE' ? supportInviteLink(apiUrl, code.code) : null
   async function create() {
     if (busy) return
     const attempt = generation.current; setBusy(true); setError(''); setNotice(''); setCode(null); setCopied(false)
@@ -88,20 +90,24 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       setNotice('Selecione o código abaixo e use Ctrl+C para copiar.')
     })
   }
-  function shareWhatsApp() {
-    if (!code?.code) return
-    const text = `Olá! Para acessar meu computador pelo Domus RemoteDesk, use meu código de conexão temporário: ${code.code} (válido por 10 minutos).`
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+  async function copyInviteLink() {
+    if (!inviteLink) return
+    try {
+      await navigator.clipboard.writeText(inviteLink)
+      setNotice('Link copiado. Envie pelo canal privado que usa com o técnico.')
+    } catch {
+      setNotice('Não foi possível copiar o link. Envie o código abaixo.')
+    }
   }
   return <div className="space-y-4">
     <Card as="section" aria-labelledby="receive-title"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><Badge variant={prepared ? 'success' : 'neutral'}>{prepared ? 'Pronto para receber' : 'Sem conta necessária'}</Badge></div><CardDescription>Gere um convite temporário, envie ao técnico de confiança e aprove o pedido na janela do Windows.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
-        <ol id="tutorial-code" className="domus-scroll grid gap-2 text-xs text-domus-muted sm:grid-cols-3"><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">1. Gerar convite</strong> · Crie e copie o código seguro.</li><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">2. Aprovar técnico</strong> · Confira o nome no diálogo Windows.</li><li className="rounded-lg border border-domus-border bg-domus-paper/60 px-3 py-2"><strong className="text-domus-ink">3. Autorizar tela</strong> · Confirme o monitor e encerre quando quiser.</li></ol>
+        <p className="text-xs leading-5 text-domus-muted">Envie o convite só ao técnico esperado. Você confirma a identidade e escolhe a tela no Windows.</p>
         <div className="grid gap-3 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
           <Label htmlFor="support-scope">O que poderá ser solicitado<Select id="support-scope" disabled={busy} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="VIEW">Somente visualização</option><option value="CONTROL">Tela, mouse e teclado</option></Select></Label></div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
-        <div className="flex flex-wrap items-center gap-3"><Button disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
+        <div id="tutorial-code" className="flex flex-wrap items-center gap-3"><Button disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
         {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,13 +122,12 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
           </div>
           <Label htmlFor="generated-support-code">Código para enviar ao prestador<Input id="generated-support-code" readOnly value={code.code} onFocus={e => e.currentTarget.select()} className="font-mono text-xs tracking-wider" /></Label>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button variant="default" size="sm" onClick={copyCode} className="gap-2">
+            {inviteLink && <Button type="button" size="sm" onClick={() => void copyInviteLink()} className="gap-2">
+              <Link2 aria-hidden="true" className="size-3.5" /> Copiar link de convite
+            </Button>}
+            <Button variant={inviteLink ? 'secondary' : 'default'} size="sm" onClick={copyCode} className="gap-2">
               {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
               {copied ? 'Código copiado!' : 'Copiar código'}
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={shareWhatsApp} className="gap-2 border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400">
-              <Share2 className="size-3.5" />
-              Compartilhar no WhatsApp
             </Button>
             <Button variant="danger" size="sm" disabled={busy} onClick={() => void revoke(code.id)}>Cancelar código</Button>
           </div>
