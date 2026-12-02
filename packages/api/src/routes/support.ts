@@ -44,7 +44,6 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
   }
   // Bounded per-process limit in addition to the server-wide limit; secrets never form keys.
   const attempts = new Map<string, { count: number; until: number }>()
-  const codeVersions = new Map<string, string>()
   const limit = (key: string, max: number) => {
     const now = Date.now()
     for (const [id, value] of attempts) if (value.until <= now) attempts.delete(id)
@@ -113,10 +112,6 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
       await tx.aiAction.create({ data: { actor: `agent:${claims.sub}`, action: 'support:code_created', target: claims.sub, payload: { codeId: code.id, mode: code.mode, scope: code.scope, clientVersion: b.clientVersion } } })
       return code
     })
-    if (entry && b.clientVersion) {
-      if (codeVersions.size >= 10000) codeVersions.clear()
-      codeVersions.set(entry.id, b.clientVersion.slice(0, 32))
-    }
     return entry ? reply.code(201).send(codeView(entry)) : denied(reply)
   })
 
@@ -154,12 +149,11 @@ export const supportRoutes: FastifyPluginAsync<{ prisma?: PrismaClient }> = asyn
     if (!limit(`redeem:${operatorId}`, 10)) return reply.code(429).send({ error: 'Try later', code: 'RATE_LIMITED' })
     if (!parsed) return denied(reply)
     const first = await db.supportCode.findUnique({ where: { tokenHash: parsed.hash } }); if (!first) return denied(reply, 'CODE_NOT_FOUND', 'Support code not found')
-    let hostVersion = codeVersions.get(first.id)
-    if (!hostVersion) {
-      const creation = await db.aiAction.findFirst({ where: { target: first.deviceId, action: 'support:code_created' }, orderBy: { createdAt: 'desc' } })
-      const payload = creation?.payload as { codeId?: string; clientVersion?: string } | null
-      if (payload?.codeId === first.id && payload.clientVersion) hostVersion = payload.clientVersion
-    }
+    const creation = body.clientVersion ? await db.aiAction.findFirst({
+      where: { target: first.deviceId, action: 'support:code_created', payload: { path: ['codeId'], equals: first.id } },
+      select: { payload: true },
+    }) : null
+    const hostVersion = (creation?.payload as { clientVersion?: string } | null)?.clientVersion
     if (hostVersion && body.clientVersion && hostVersion !== body.clientVersion) {
       return reply.code(403).send({
         error: `Incompatibilidade de versão: Host na v${hostVersion} e Operador na v${body.clientVersion}. Atualize ambos para a mesma versão.`,

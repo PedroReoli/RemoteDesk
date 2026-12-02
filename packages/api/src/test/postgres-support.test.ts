@@ -75,7 +75,9 @@ it.skipIf(!url)('PostgreSQL: accountless codes, atomic consumption, host consent
     const binding: TransportBinding = { requestId: entry.id, agent: agentClaims, operator: { sub: operators[winner].id, exp: Math.floor(Date.now() / 1000) + 900 }, scope: 'VIEW' }
     expect(await checkTransportPrerequisites(prisma, binding)).toBe(false)
     const decide = (id: string, decision = 'APPROVE') => app.inject({ method: 'POST', url: `/api/v1/session-requests/${id}/decision`, headers: agent, payload: { decision } })
-    expect((await decide(entry.id)).statusCode).toBe(200)
+    const approved = await decide(entry.id)
+    expect(approved.statusCode).toBe(200)
+    expect(approved.json()).toMatchObject({ id: entry.id, status: 'APPROVED', expiresAt: entry.expiresAt })
     expect(await checkTransportPrerequisites(prisma, binding)).toBe(true)
     expect((await app.inject({ method: 'GET', url: `/api/v1/session-requests/mine/${entry.id}`, headers: operators[loser].headers })).statusCode).toBe(404)
     const revoke = (id: string) => app.inject({ method: 'POST', url: `/api/v1/support/host/codes/${id}/revoke`, headers: agent })
@@ -106,6 +108,7 @@ it.skipIf(!url)('PostgreSQL: accountless codes, atomic consumption, host consent
     const expired = await create(); await prisma.supportCode.update({ where: { id: expired.id }, data: { expiresAt: new Date(0) } })
     expect((await redeem(expired.code, winner)).statusCode).toBe(403)
     const versioned = await create('ONCE', 'VIEW', false, '0.1.1')
+    expect((await create('ONCE', 'VIEW', false, '0.1.2')).response.statusCode).toBe(201)
     const mismatched = await app.inject({ method: 'POST', url: '/api/v1/support/redeem', headers: operators[winner].headers, payload: { code: versioned.code, clientVersion: '0.1.2' } })
     expect(mismatched.statusCode).toBe(403); expect(mismatched.json().code).toBe('VERSION_MISMATCH')
     const snapshot = await app.inject({ method: 'GET', url: '/api/v1/support/host', headers: agent })
