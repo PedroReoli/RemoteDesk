@@ -117,6 +117,7 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
   const view = await render()
   try {
     await view.click('Configurações')
+    await view.click('Túnel da OpenAI')
     const web = view.container.querySelector('[aria-labelledby="mcp-web-title"]')!
     expect(web.textContent).not.toContain('127.0.0.1')
     await view.fill('#mcp-tunnel-id', id)
