@@ -1,4 +1,5 @@
-import { History, LifeBuoy, MonitorUp, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { History, LifeBuoy, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import appIcon from '../../src-tauri/icons/128x128.png'
 import { Button } from './ui/button'
 
 export type NavPage = 'receive' | 'provide' | 'connections' | 'history' | 'settings' | 'agents'
@@ -35,7 +36,7 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
     <aside aria-label="Menu do RemoteDesk" className="domus-sidebar domus-sidebar--left domus-scroll min-w-0">
       <div>
         <div className="domus-sidebar__brand flex items-center gap-2.5 px-3 py-3.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-domus-paper text-domus-cyan"><MonitorUp className="size-4" aria-hidden="true" /></span>
+          <img src={appIcon} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg" />
           <p className="text-sm font-bold leading-tight tracking-tight text-domus-ink">Domus RemoteDesk</p>
         </div>
         <nav id="primary-navigation" aria-label="Navegação principal" data-visual-nav="true" className="domus-scroll flex flex-col gap-1 p-2.5">
