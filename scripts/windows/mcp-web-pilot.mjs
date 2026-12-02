@@ -5,16 +5,24 @@ import { createServer, request as forward } from 'node:http'
 import { get as httpsGet } from 'node:https'
 import { Resolver } from 'node:dns'
 import { once } from 'node:events'
-import { isAbsolute } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { dirname, isAbsolute, join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
-const [cloudflared, desktop] = process.argv.slice(2)
-if (!cloudflared || !desktop || !isAbsolute(cloudflared) || !isAbsolute(desktop)) {
-  throw new Error('Informe os caminhos absolutos do cloudflared e do RemoteDesk instalado.')
+const [transportOrCloudflared, desktop] = process.argv.slice(2)
+const sshTarget = process.env.REMOTEDESK_PILOT_SSH_TARGET
+const sshKey = process.env.REMOTEDESK_PILOT_SSH_KEY
+const useSsh = transportOrCloudflared === '--ssh'
+if (!desktop || !isAbsolute(desktop) || (!useSsh && (!transportOrCloudflared || !isAbsolute(transportOrCloudflared)))) {
+  throw new Error('Informe os caminhos absolutos do cloudflared (ou --ssh) e do RemoteDesk instalado.')
 }
 const namedHost = process.env.REMOTEDESK_PILOT_PUBLIC_HOST
 const tunnelToken = process.env.REMOTEDESK_PILOT_TUNNEL_TOKEN
-if ((namedHost || tunnelToken) &&
+if (useSsh) {
+  if (!namedHost || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(namedHost) ||
+      !sshTarget || !sshKey || !isAbsolute(sshKey)) {
+    throw new Error('Configure REMOTEDESK_PILOT_PUBLIC_HOST, REMOTEDESK_PILOT_SSH_TARGET e REMOTEDESK_PILOT_SSH_KEY (caminho absoluto).')
+  }
+} else if ((namedHost || tunnelToken) &&
     (!namedHost || !tunnelToken || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(namedHost))) {
   throw new Error('Configure o hostname público e o token do túnel nomeado juntos.')
 }
@@ -37,8 +45,34 @@ const clients = new Map()
 const interactions = new Map()
 const codes = new Map()
 const tokens = new Map()
+const clientsFile = process.env.REMOTEDESK_PILOT_CLIENTS_FILE ||
+  join(process.env.LOCALAPPDATA || process.cwd(), 'Domus RemoteDesk', 'mcp-oauth-clients.json')
 let attempts = 0
 let issuer
+
+function loadClients() {
+  if (!issuer) return
+  try {
+    const saved = JSON.parse(readFileSync(clientsFile, 'utf8'))
+    const entries = saved?.[issuer]
+    if (!Array.isArray(entries)) return
+    for (const item of entries) {
+      if (typeof item?.client_id === 'string' && Array.isArray(item?.redirect_uris) && item.redirect_uris.every(callback)) {
+        clients.set(item.client_id, item.redirect_uris)
+      }
+    }
+  } catch { /* ignore missing or invalid cache */ }
+}
+
+function saveClients() {
+  if (!issuer) return
+  let store = {}
+  try { store = JSON.parse(readFileSync(clientsFile, 'utf8')) } catch { store = {} }
+  if (!store || typeof store !== 'object' || Array.isArray(store)) store = {}
+  store[issuer] = [...clients.entries()].map(([client_id, redirect_uris]) => ({ client_id, redirect_uris }))
+  mkdirSync(dirname(clientsFile), { recursive: true })
+  writeFileSync(clientsFile, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 })
+}
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -49,7 +83,7 @@ function page(res, html, status = 200) {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
     'content-security-policy': "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
-    'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
   })
   res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Domus RemoteDesk</title><link rel="stylesheet" href="/appearance.css"></head><body><main><header><img src="/remotedesk.png" width="36" height="36" alt="">Domus RemoteDesk</header>${html}</main></body></html>`)
 }
@@ -156,6 +190,7 @@ async function route(req, res) {
     if (clients.size >= 32) return json(res, 429, { error: 'temporarily_unavailable' })
     const id = random()
     clients.set(id, redirects)
+    saveClients()
     return json(res, 201, {
       client_id: id, redirect_uris: redirects, response_types: ['code'],
       token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], scope,
@@ -182,7 +217,10 @@ async function route(req, res) {
     return consent(res, id)
   }
   if (req.method === 'POST' && path === '/approve') {
-    if (req.headers.origin !== issuer || attempts >= 25) return json(res, 403, { error: 'access_denied' })
+    if (req.headers.origin !== issuer) return json(res, 403, { error: 'access_denied' })
+    if (attempts >= 25) {
+      return page(res, '<h1>Limite de tentativas atingido</h1><p>O código desta sessão foi bloqueado após muitas tentativas incorretas. Encerre e reinicie o servidor MCP no RemoteDesk para gerar um novo código e tente novamente no ChatGPT.</p>', 403)
+    }
     const data = await body(req, 'application/x-www-form-urlencoded')
     if (!(interactions.get(data.interaction)?.expires > Date.now())) {
       return page(res, '<h1>O pedido expirou</h1><p>Volte aos Plugins do ChatGPT e abra uma nova autorização.</p>', 400)
@@ -246,13 +284,24 @@ function loopback(port, handle) {
 const gateway = loopback(namedHost ? 40126 : 0, route)
 const tokenCheck = loopback(0, introspect)
 await Promise.all([once(tokenCheck, 'listening'), once(gateway, 'listening')])
-const { REMOTEDESK_PILOT_TUNNEL_TOKEN: _token, TUNNEL_TOKEN: _existingToken, ...childEnv } = process.env
-const edgeArgs = namedHost
-  ? ['tunnel', '--no-autoupdate', 'run']
-  : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${gateway.address().port}`]
-const edge = spawn(cloudflared, edgeArgs, {
+const childEnv = { ...process.env }
+delete childEnv.REMOTEDESK_PILOT_TUNNEL_TOKEN
+delete childEnv.TUNNEL_TOKEN
+delete childEnv.REMOTEDESK_PILOT_SSH_KEY
+delete childEnv.REMOTEDESK_PILOT_SSH_TARGET
+const edgeCmd = useSsh ? 'ssh' : transportOrCloudflared
+const edgeArgs = useSsh
+  ? [
+      '-i', sshKey, '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
+      '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3',
+      '-R', `127.0.0.1:40126:127.0.0.1:${gateway.address().port}`, sshTarget,
+    ]
+  : namedHost
+    ? ['tunnel', '--no-autoupdate', 'run']
+    : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${gateway.address().port}`]
+const edge = spawn(edgeCmd, edgeArgs, {
   windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
-  env: namedHost ? { ...childEnv, TUNNEL_TOKEN: tunnelToken } : childEnv,
+  env: !useSsh && namedHost ? { ...childEnv, TUNNEL_TOKEN: tunnelToken } : childEnv,
 })
 let desktopChild
 function stop() {
@@ -269,19 +318,26 @@ const timeout = setTimeout(() => {
   stop()
   process.exitCode = 1
 }, 120_000)
-edge.once('error', () => { clearTimeout(timeout); stop(); console.error('Não foi possível executar cloudflared.'); process.exitCode = 1 })
+edge.once('error', () => { clearTimeout(timeout); stop(); console.error(`Não foi possível executar ${edgeCmd}.`); process.exitCode = 1 })
 edge.once('exit', () => { clearTimeout(timeout); edgeReady.abort(); gateway.close(); tokenCheck.close() })
 let output = ''
-edge.stderr.on('data', chunk => {
-  if (issuer) return
-  output = (output + chunk.toString()).slice(-4096)
-  const address = namedHost
-    ? output.includes('Registered tunnel connection') && `https://${namedHost}`
-    : output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/)?.[0]
-  if (!address) return
-  issuer = address
+if (useSsh) {
+  issuer = `https://${namedHost}`
+  loadClients()
   void startDesktop()
-})
+} else {
+  edge.stderr.on('data', chunk => {
+    if (issuer) return
+    output = (output + chunk.toString()).slice(-4096)
+    const address = namedHost
+      ? output.includes('Registered tunnel connection') && `https://${namedHost}`
+      : output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/)?.[0]
+    if (!address) return
+    issuer = address
+    loadClients()
+    void startDesktop()
+  })
+}
 
 async function startDesktop() {
   while (!edgeReady.signal.aborted) {
