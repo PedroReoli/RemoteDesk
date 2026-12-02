@@ -653,6 +653,7 @@ async fn proxy_mcp(
         "accept",
         "content-type",
         "mcp-protocol-version",
+        "mcp-session-id",
     ]
     .into_iter()
     .collect();

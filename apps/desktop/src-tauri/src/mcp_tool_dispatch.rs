@@ -1,6 +1,7 @@
 use crate::{
     mcp_agent_session::AgentSessionManager,
     mcp_audit::{new_correlation_id, AuditLog, AuditOutcome},
+    mcp_tool_schemas::{all_tools, authorized_tool_count},
     mcp_tools_execute::{execute_catalog_operation, ExecuteArgs},
     mcp_tools_files::{list_directory, read_file, write_file, ListDirArgs, ReadFileArgs, WriteFileArgs},
     mcp_tools_input::{
@@ -44,20 +45,35 @@ pub async fn dispatch_tool_call(
 
     if name == "remotedesk_status" {
         let snap = session.snapshot();
+        let registered = all_tools().len();
+        let authorized = snap
+            .as_ref()
+            .filter(|s| s.active)
+            .map(|s| authorized_tool_count(s.permissions))
+            .unwrap_or(1);
         let text = match snap {
             Some(s) if s.active => format!(
-                "RemoteDesk {}. Servidor MCP ativo (modo: {}, restante: {}s, controle pausado: {}).",
+                "RemoteDesk {}. Servidor MCP ativo (modo: {}, restante: {}s, controle pausado: {}, ferramentas registradas: {}, ferramentas autorizadas: {}).",
                 env!("CARGO_PKG_VERSION"),
                 s.client.mode,
                 s.remaining_seconds,
-                s.control_paused
+                s.control_paused,
+                registered,
+                authorized
             ),
             _ => format!(
-                "RemoteDesk {}. Servidor MCP de diagnóstico ativo.",
-                env!("CARGO_PKG_VERSION")
+                "RemoteDesk {}. Servidor MCP de diagnóstico ativo (ferramentas registradas: {}, autorizadas: 1).",
+                env!("CARGO_PKG_VERSION"),
+                registered
             ),
         };
-        audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "status");
+        audit.record(
+            &corr,
+            name,
+            AuditOutcome::Succeeded,
+            &identity,
+            &format!("status authorized={authorized}/{registered}"),
+        );
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
 

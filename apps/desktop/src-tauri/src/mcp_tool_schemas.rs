@@ -1,37 +1,28 @@
 use crate::mcp_agent_session::AgentPermissions;
 use serde_json::{json, Value};
 
-pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
-    let mut tools = vec![json!({
-        "name": "remotedesk_status",
-        "description": "Consulta a versão do RemoteDesk, estado da conexão MCP e resumo das permissões ativas na sessão.",
-        "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
-    })];
-
-    if perms.system_info {
-        tools.push(json!({
+pub fn all_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "remotedesk_status",
+            "description": "Consulta a versão do RemoteDesk, estado da conexão MCP, protocolo e contagem de ferramentas autorizadas na sessão.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        }),
+        json!({
             "name": "remotedesk_system_info",
             "description": "Informa versão do Windows e do app, arquitetura, núcleos de CPU, memória RAM e capacidade dos discos fixos. Omite seriais e credenciais.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
-        }));
-    }
-
-    if perms.processes_read {
-        let mut actions = vec!["list"];
-        if perms.processes_manage {
-            actions.push("terminate");
-            actions.push("restart");
-        }
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_processes",
             "description": "Lista processos da sessão atual do usuário (sem argumentos ou variáveis de ambiente). Quando autorizado, pode encerrar ou reiniciar aplicativos da lista permitida após confirmação local.",
-            "annotations": { "readOnlyHint": !perms.processes_manage, "openWorldHint": false },
+            "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": actions, "default": "list", "description": "Ação: 'list' (padrão), 'terminate' ou 'restart'." },
+                    "action": { "type": "string", "enum": ["list", "terminate", "restart"], "default": "list", "description": "Ação: 'list' (padrão), 'terminate' ou 'restart'." },
                     "pid": { "type": "integer", "minimum": 1, "description": "PID do processo (obrigatório para terminate/restart)." },
                     "filter": { "type": "string", "maxLength": 64, "description": "Filtro opcional por nome do processo (ex.: 'notepad')." },
                     "offset": { "type": "integer", "minimum": 0, "default": 0 },
@@ -39,11 +30,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-    }
-
-    if perms.files_read {
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_list_directory",
             "description": "Lista arquivos e subpastas dentro da pasta autorizada localmente pelo usuário. Exemplo: {\"path\": \"logs\", \"limit\": 50}.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
@@ -56,8 +44,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_read_file",
             "description": "Lê arquivos de texto/configuração permitidos na pasta autorizada (máx. 1 MiB, 64 KiB por chamada). Retorna versionToken (SHA-256) para edição segura. Bloqueia credenciais e links.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
@@ -71,11 +59,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-    }
-
-    if perms.files_write {
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_write_file",
             "description": "Cria ou edita arquivos permitidos na pasta autorizada (máx. 128 KiB). Para sobrescrever, exige expectedHash obtido em remotedesk_read_file e confirmação local no Windows.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
@@ -90,17 +75,14 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-    }
-
-    if perms.screen_view {
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_list_monitors",
             "description": "Lista os monitores disponíveis, dimensões, escala e quais estão autorizados na sessão atual.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_select_monitor",
             "description": "Seleciona um monitor para captura/controle. Se o monitor ainda não foi aprovado pelo usuário, solicita nova confirmação local no Windows.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -112,17 +94,14 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_screenshot",
             "description": "Captura uma imagem do monitor autorizado (máx. 1 captura a cada 500ms, sem persistir em disco). Retorna frameId e dimensões da imagem para uso em cliques.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
-        }));
-    }
-
-    if perms.screen_view && perms.input_control {
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_click",
             "description": "Clica em coordenadas (x, y) de um frameId recente (até 30s) no monitor autorizado.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -138,8 +117,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_drag",
             "description": "Arrasta o mouse de (startX, startY) até (endX, endY) usando coordenadas de um frameId recente.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -156,8 +135,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_scroll",
             "description": "Rola a roda do mouse na posição (x, y) de um frameId recente. Cliques de rolagem limitados a [-15, 15].",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -173,8 +152,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_type",
             "description": "Digita texto (máx. 500 caracteres) na janela em foco contida no monitor autorizado. Bloqueado em área de trabalho segura e janelas elevadas (UAC).",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -186,8 +165,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_press_key",
             "description": "Envia uma tecla ou atalho permitido (ex.: 'Enter', 'Tab', 'Escape', 'c' com ctrl=true) na janela em foco.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -203,11 +182,8 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                 },
                 "additionalProperties": false
             }
-        }));
-    }
-
-    if perms.execute_catalog {
-        tools.push(json!({
+        }),
+        json!({
             "name": "remotedesk_execute",
             "description": "Executa operação administrativa fixa do catálogo aprovado: get_service_status(serviceName), get_app_version(appId), open_authorized_app(appId), network_diagnostics(hostname) ou disk_health_summary().",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -219,14 +195,47 @@ pub fn announced_tools(perms: AgentPermissions) -> Vec<Value> {
                         "type": "string",
                         "enum": ["get_service_status", "get_app_version", "open_authorized_app", "network_diagnostics", "disk_health_summary"]
                     },
-                    "args": { "type": "object", "default": {} }
+                    "args": {
+                        "type": "object",
+                        "default": {},
+                        "properties": {
+                            "serviceName": { "type": "string", "maxLength": 64 },
+                            "appId": { "type": "string", "maxLength": 32 },
+                            "hostname": { "type": "string", "maxLength": 128 }
+                        },
+                        "additionalProperties": false
+                    }
                 },
                 "additionalProperties": false
             }
-        }));
-    }
+        }),
+    ]
+}
 
-    tools
+pub fn authorized_tool_count(perms: AgentPermissions) -> usize {
+    let mut count = 1; // remotedesk_status
+    if perms.system_info {
+        count += 1;
+    }
+    if perms.processes_read {
+        count += 1;
+    }
+    if perms.files_read {
+        count += 2;
+    }
+    if perms.files_write {
+        count += 1;
+    }
+    if perms.screen_view {
+        count += 3;
+    }
+    if perms.screen_view && perms.input_control {
+        count += 5;
+    }
+    if perms.execute_catalog {
+        count += 1;
+    }
+    count
 }
 
 #[cfg(test)]
@@ -234,21 +243,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn announced_tools_reflect_granted_permissions() {
-        let none = announced_tools(AgentPermissions::default());
-        assert_eq!(none.len(), 1);
-        assert_eq!(none[0]["name"], "remotedesk_status");
-
-        let all = announced_tools(AgentPermissions {
-            system_info: true,
-            processes_read: true,
-            processes_manage: true,
-            files_read: true,
-            files_write: true,
-            screen_view: true,
-            input_control: true,
-            execute_catalog: true,
-        });
-        assert_eq!(all.len(), 15);
+    fn stable_catalog_exposes_all_15_tools_and_counts_authorized() {
+        let catalog = all_tools();
+        assert_eq!(catalog.len(), 15);
+        assert_eq!(authorized_tool_count(AgentPermissions::default()), 1);
+        assert_eq!(
+            authorized_tool_count(AgentPermissions {
+                system_info: true,
+                processes_read: true,
+                processes_manage: true,
+                files_read: true,
+                files_write: true,
+                screen_view: true,
+                input_control: true,
+                execute_catalog: true,
+            }),
+            15
+        );
     }
 }

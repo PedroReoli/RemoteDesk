@@ -1,10 +1,10 @@
 //! MCP endpoint with local Windows consent, session lease, and audit log.
 use crate::{
     mcp_agent_session::AgentSessionManager,
-    mcp_audit::{AuditEntry, AuditLog},
+    mcp_audit::{new_correlation_id, AuditEntry, AuditLog, AuditOutcome},
     mcp_oauth::{OAuthPrincipal, WebAccess, METADATA_PATH},
     mcp_tool_dispatch::dispatch_tool_call,
-    mcp_tool_schemas::announced_tools,
+    mcp_tool_schemas::{all_tools, authorized_tool_count},
 };
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -419,17 +419,38 @@ async fn rpc(
                 client_version,
             );
             access.initialized.store(true, Ordering::Release);
+            let corr = new_correlation_id();
+            let identity = access.session.identity_label();
+            access.audit.record(
+                &corr,
+                "initialize",
+                AuditOutcome::Succeeded,
+                &identity,
+                &format!("protocol={version}"),
+            );
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": true } },
-                "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") }
+                "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": "As ferramentas operacionais aparecem no catálogo para clientes autenticados, mas exigem autorização local explícita na aba Agentes do Domus RemoteDesk antes da execução."
             }))
         }
         "ping" => Ok(json!({})),
         _ if !access.initialized.load(Ordering::Acquire) => Err((-32000, "Initialize first")),
         "tools/list" => {
             access.paired.store(true, Ordering::Release);
-            Ok(json!({ "tools": announced_tools(access.session.permissions()) }))
+            let tools = all_tools();
+            let authorized = authorized_tool_count(access.session.permissions());
+            let corr = new_correlation_id();
+            let identity = access.session.identity_label();
+            access.audit.record(
+                &corr,
+                "tools/list",
+                AuditOutcome::Succeeded,
+                &identity,
+                &format!("announced={} authorized={authorized}", tools.len()),
+            );
+            Ok(json!({ "tools": tools }))
         }
         "tools/call" => {
             access.paired.store(true, Ordering::Release);
@@ -619,7 +640,7 @@ mod tests {
         );
         assert_eq!(server.status(), PairingStatus::Waiting);
         let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
         assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
         assert_eq!(server.status(), PairingStatus::Paired);
         let response = read().send().await.unwrap();

@@ -54,6 +54,26 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     .await;
     assert_eq!(init["result"]["protocolVersion"], VERSIONS[0]);
 
+    // notifications/initialized returns 202 Accepted.
+    let notif = client
+        .post(&pairing.url)
+        .header(PAIRING_HEADER, pairing.key.as_str())
+        .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(notif.status(), StatusCode::ACCEPTED);
+
+    // Authenticated tools/list exposes all 15 tools stably before local permissions are granted.
+    let initial_list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
+    let initial_tools = initial_list["result"]["tools"].as_array().unwrap();
+    assert_eq!(initial_tools.len(), 15);
+    for tool in initial_tools {
+        assert!(tool["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
+        assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
+        assert_eq!(tool["inputSchema"]["type"], "object");
+    }
+
     // Before permissions are granted, calling system_info is denied.
     let denied = rpc_call(
         &client,
@@ -96,7 +116,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         )
         .unwrap();
 
-    // Now tools/list announces the granted tools.
+    // tools/list remains stable (15 tools), while tools/call enforces granted permissions.
     let list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let names: Vec<&str> = list["result"]["tools"]
         .as_array()
@@ -104,10 +124,21 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
+    assert_eq!(names.len(), 15);
     assert!(names.contains(&"remotedesk_system_info"));
     assert!(names.contains(&"remotedesk_read_file"));
     assert!(names.contains(&"remotedesk_click"));
-    assert!(!names.contains(&"remotedesk_execute"));
+    assert!(names.contains(&"remotedesk_execute"));
+
+    // Ungranted tool in catalog is still denied at tools/call time.
+    let exec_denied = rpc_call(
+        &client,
+        &pairing,
+        "tools/call",
+        json!({ "name": "remotedesk_execute", "arguments": { "operationId": "disk_health_summary" } }),
+    )
+    .await;
+    assert_eq!(exec_denied["result"]["isError"], true);
 
     // Accepted system_info call.
     let sys = rpc_call(
