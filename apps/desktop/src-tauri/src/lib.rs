@@ -4,6 +4,7 @@ mod agent_pairing;
 pub mod auto_updater;
 pub mod capture;
 mod host_consent;
+mod mcp_local;
 pub mod input;
 #[cfg(windows)]
 mod invite_link;
@@ -66,11 +67,13 @@ pub fn run() {
         .manage(state)
         .manage(startup::StartupState::default())
         .manage(agent_pairing::PairingState::default())
+        .manage(mcp_local::LocalMcp::default())
         .manage(host_consent::ConsentState::default())
         .manage(relay_client::RelayState::default())
         .on_window_event(|window, event| {
             let relay = window.app_handle().state::<relay_client::RelayState>();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                window.state::<mcp_local::LocalMcp>().stop();
                 relay.stop_for_request(None);
                 api.prevent_close();
                 let window = window.clone();
@@ -92,6 +95,7 @@ pub fn run() {
                     );
                 });
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<mcp_local::LocalMcp>().stop();
                 relay.stop_for_request(None);
             }
         })
@@ -126,6 +130,10 @@ pub fn run() {
                 agent_pairing::prepare_agent_identity,
                 agent_pairing::authenticate_agent,
                 agent_pairing::clear_agent_auth,
+                mcp_local::mcp_local_start,
+                mcp_local::mcp_local_status,
+                mcp_local::mcp_local_config,
+                mcp_local::mcp_local_stop,
                 operator_identity::register_operator_identity,
                 operator_identity::revoke_operator_identity,
                 operator_identity::operator_identity_status,

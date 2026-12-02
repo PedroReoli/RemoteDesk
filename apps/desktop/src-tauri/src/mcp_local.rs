@@ -1,0 +1,376 @@
+//! Optional read-only MCP endpoint. It never holds an identity or a native IO lease.
+use axum::{
+    extract::{DefaultBodyLimit, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::post,
+    Json, Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use rand_core::{OsRng, RngCore};
+use ring::hmac;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    net::Ipv4Addr,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+use zeroize::Zeroize;
+
+const LIFETIME: Duration = Duration::from_secs(30 * 60);
+const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
+const PAIRING_HEADER: &str = "x-remotedesk-pairing";
+const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
+
+#[derive(Default)]
+pub struct LocalMcp(Mutex<Option<Endpoint>>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PairingStatus {
+    Off,
+    Waiting,
+    Paired,
+}
+
+struct Endpoint {
+    pairing: PairingConfig,
+    state: Arc<Access>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct PairingConfig {
+    url: String,
+    key: String,
+}
+
+impl Drop for PairingConfig {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
+}
+
+struct Access {
+    host: String,
+    key: hmac::Key,
+    expires: Instant,
+    stopped: AtomicBool,
+    initialized: AtomicBool,
+    paired: AtomicBool,
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        self.state.stopped.store(true, Ordering::Release);
+        self.task.abort();
+    }
+}
+
+impl Endpoint {
+    fn status(&self) -> PairingStatus {
+        if !self.state.valid() {
+            PairingStatus::Off
+        } else if self.state.paired.load(Ordering::Acquire) {
+            PairingStatus::Paired
+        } else {
+            PairingStatus::Waiting
+        }
+    }
+}
+
+impl Access {
+    fn valid(&self) -> bool {
+        !self.stopped.load(Ordering::Acquire) && Instant::now() < self.expires
+    }
+}
+
+impl LocalMcp {
+    fn start(&self) -> Result<PairingStatus, &'static str> {
+        let mut current = self.0.lock().map_err(|_| "Pareamento indisponível.")?;
+        if let Some(endpoint) = current.as_ref() {
+            let status = endpoint.status();
+            if status != PairingStatus::Off {
+                return Ok(status);
+            }
+        }
+        let mut token = [0; 32];
+        OsRng
+            .try_fill_bytes(&mut token)
+            .map_err(|_| "Não foi possível gerar um endereço privado.")?;
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &token);
+        token.zeroize();
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .and_then(|listener| {
+                listener.set_nonblocking(true)?;
+                Ok(listener)
+            })
+            .and_then(tokio::net::TcpListener::from_std)
+            .map_err(|_| "Não foi possível abrir o servidor MCP local.")?;
+        let host = listener
+            .local_addr()
+            .map_err(|_| "Endereço MCP indisponível.")?
+            .to_string();
+        let pairing = PairingConfig {
+            url: format!("http://{host}/mcp"),
+            key: URL_SAFE_NO_PAD.encode(hmac::sign(&key, PAIRING_LABEL).as_ref()),
+        };
+        let state = Arc::new(Access {
+            host,
+            key,
+            expires: Instant::now() + LIFETIME,
+            stopped: AtomicBool::new(false),
+            initialized: AtomicBool::new(false),
+            paired: AtomicBool::new(false),
+        });
+        let app = Router::new()
+            .route("/mcp", post(rpc))
+            .layer(DefaultBodyLimit::max(8 * 1024))
+            .with_state(state.clone());
+        let task = tokio::spawn({
+            let state = state.clone();
+            async move {
+                tokio::select! {
+                    _ = axum::serve(listener, app) => {}
+                    _ = tokio::time::sleep_until(state.expires.into()) => {}
+                }
+                state.stopped.store(true, Ordering::Release);
+            }
+        });
+        *current = Some(Endpoint {
+            pairing,
+            state,
+            task,
+        });
+        Ok(PairingStatus::Waiting)
+    }
+
+    fn status(&self) -> PairingStatus {
+        self.0
+            .lock()
+            .ok()
+            .and_then(|current| current.as_ref().map(Endpoint::status))
+            .unwrap_or(PairingStatus::Off)
+    }
+
+    fn pairing(&self) -> Option<PairingConfig> {
+        let current = self.0.lock().ok()?;
+        let endpoint = current.as_ref()?;
+        endpoint.state.valid().then(|| endpoint.pairing.clone())
+    }
+
+    pub fn stop(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+    }
+}
+
+#[tauri::command]
+pub async fn mcp_local_start(
+    state: tauri::State<'_, LocalMcp>,
+) -> Result<PairingStatus, &'static str> {
+    state.start()
+}
+
+#[tauri::command]
+pub fn mcp_local_status(state: tauri::State<'_, LocalMcp>) -> PairingStatus {
+    state.status()
+}
+
+#[tauri::command]
+pub fn mcp_local_config(state: tauri::State<'_, LocalMcp>) -> Option<PairingConfig> {
+    state.pairing()
+}
+
+#[tauri::command]
+pub fn mcp_local_stop(state: tauri::State<'_, LocalMcp>) {
+    state.stop();
+}
+
+async fn rpc(
+    State(access): State<Arc<Access>>,
+    headers: HeaderMap,
+    Json(request): Json<Value>,
+) -> Response {
+    if !access.valid() {
+        return StatusCode::GONE.into_response();
+    }
+    let origin = headers.contains_key(header::ORIGIN);
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    if origin || host != Some(access.host.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let key = headers
+        .get(PAIRING_HEADER)
+        .filter(|value| value.len() == 43)
+        .and_then(|value| URL_SAFE_NO_PAD.decode(value.as_bytes()).ok());
+    if !key.is_some_and(|key| hmac::verify(&access.key, PAIRING_LABEL, &key).is_ok()) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let method = request["method"].as_str().unwrap_or_default();
+    let id = request.get("id");
+    if request["jsonrpc"] != "2.0"
+        || method.is_empty()
+        || id.is_some_and(|id| !id.is_string() && !id.is_number())
+    {
+        return rpc_result(&Value::Null, Err((-32600, "Invalid request")));
+    }
+    let Some(id) = id else {
+        return StatusCode::ACCEPTED.into_response();
+    };
+    let result = match method {
+        "initialize" => {
+            let version = request["params"]["protocolVersion"]
+                .as_str()
+                .filter(|version| VERSIONS.contains(version))
+                .unwrap_or(VERSIONS[0]);
+            access.initialized.store(true, Ordering::Release);
+            Ok(json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") }
+            }))
+        }
+        "ping" => Ok(json!({})),
+        _ if !access.initialized.load(Ordering::Acquire) => Err((-32000, "Initialize first")),
+        "tools/list" => {
+            access.paired.store(true, Ordering::Release);
+            Ok(json!({ "tools": [{
+                "name": "remotedesk_status",
+                "description": "Consulta a versão e a disponibilidade do servidor MCP do RemoteDesk.",
+                "annotations": { "readOnlyHint": true, "openWorldHint": false },
+                "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+            }]}))
+        }
+        "tools/call" if request["params"]["name"] == "remotedesk_status" => Ok(json!({
+            "content": [{
+                "type": "text",
+                "text": format!("RemoteDesk {}. Servidor MCP de diagnóstico ativo.", env!("CARGO_PKG_VERSION"))
+            }]
+        })),
+        "tools/call" => Err((-32602, "Unknown tool")),
+        _ => Err((-32601, "Method not found")),
+    };
+    rpc_result(id, result)
+}
+
+fn rpc_result(id: &Value, result: Result<Value, (i32, &str)>) -> Response {
+    let body = match result {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err((code, message)) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message }
+        }),
+    };
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn endpoint_discovers_only_diagnostics_and_revokes_access() {
+        let server = LocalMcp::default();
+        assert_eq!(server.start(), Ok(PairingStatus::Waiting));
+        let pairing = server.pairing().unwrap();
+        let url = &pairing.url;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let call = |method, params| {
+            client
+                .post(url)
+                .header(PAIRING_HEADER, pairing.key.as_str())
+                .json(&json!({
+                    "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+                }))
+        };
+        let list = || call("tools/list", json!({}));
+        let read = || call("tools/call", json!({ "name": "remotedesk_status" }));
+        assert_eq!(
+            client
+                .post(url)
+                .json(&json!({}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            list()
+                .header(header::ORIGIN, "https://example.invalid")
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            list()
+                .header(header::HOST, "example.invalid")
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            client
+                .post(format!("{url}x"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            list().send().await.unwrap().json::<Value>().await.unwrap()["error"]["code"],
+            -32000
+        );
+        let initialize = call("initialize", json!({ "protocolVersion": VERSIONS[0] }));
+        assert_eq!(
+            initialize
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()["result"]["protocolVersion"],
+            VERSIONS[0]
+        );
+        assert_eq!(server.status(), PairingStatus::Waiting);
+        let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
+        assert_eq!(server.status(), PairingStatus::Paired);
+        let response = read().send().await.unwrap();
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(
+            response.json::<Value>().await.unwrap()["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(env!("CARGO_PKG_VERSION"))
+        );
+        server.stop();
+        assert_eq!(server.status(), PairingStatus::Off);
+        assert!(server.pairing().is_none());
+        if let Ok(response) = read().send().await {
+            assert_eq!(response.status(), StatusCode::GONE);
+        }
+        assert_eq!(server.start(), Ok(PairingStatus::Waiting));
+        assert!(server.pairing().unwrap().key != pairing.key);
+    }
+}
