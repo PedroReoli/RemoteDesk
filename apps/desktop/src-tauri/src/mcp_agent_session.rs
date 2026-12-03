@@ -388,6 +388,10 @@ impl AgentSessionManager {
         };
         if let Ok(mut ctrl) = self.control.lock() {
             ctrl.state = crate::mcp_control_state::ControlState::Paused;
+            if ctrl.pause_origin == crate::mcp_control_state::PauseOrigin::None {
+                ctrl.pause_origin = crate::mcp_control_state::PauseOrigin::UserPaused;
+                ctrl.pause_reason = Some("Pausado pelo usuário".to_owned());
+            }
             ctrl.current_operation = None;
         }
         self.sync_overlay();
@@ -425,6 +429,8 @@ impl AgentSessionManager {
         };
         if let Ok(mut ctrl) = self.control.lock() {
             ctrl.human_priority_paused = false;
+            ctrl.pause_origin = crate::mcp_control_state::PauseOrigin::None;
+            ctrl.pause_reason = None;
             ctrl.state = crate::mcp_control_state::ControlState::Active;
         }
         self.sync_overlay();

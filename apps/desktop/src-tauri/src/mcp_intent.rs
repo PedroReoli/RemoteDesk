@@ -1,6 +1,7 @@
 use serde_json::Value;
 
-pub const MAX_INTENT_CHARS: usize = 240;
+pub const MIN_INTENT_CHARS: usize = 3;
+pub const MAX_INTENT_CHARS: usize = 60;
 
 pub fn requires_intent(tool_name: &str) -> bool {
     matches!(
@@ -28,6 +29,8 @@ pub fn requires_intent(tool_name: &str) -> bool {
             | "remotedesk_browser_back"
             | "remotedesk_browser_eval"
             | "remotedesk_browser_close_tab"
+            | "remotedesk_pause_control"
+            | "remotedesk_resume_control"
     )
 }
 
@@ -36,22 +39,25 @@ pub fn validate_and_extract_intent(args: &Value) -> Result<String, String> {
         .get("intent")
         .or_else(|| args.get("actionDescription"))
         .ok_or_else(|| {
-            "Campo obrigatório 'intent' (ou 'actionDescription') ausente para operação MCP."
+            "INVALID_INTENT_LENGTH: Campo obrigatório 'intent' ausente (entre 3 e 60 caracteres)."
                 .to_owned()
         })?;
     let text = raw
         .as_str()
         .ok_or_else(|| "O campo 'intent' deve ser uma string válida.".to_owned())?;
     let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Err("O campo 'intent' não pode ser vazio.".to_owned());
+    let count = trimmed.chars().count();
+    if count < MIN_INTENT_CHARS {
+        return Err(format!(
+            "INVALID_INTENT_LENGTH: A intenção deve possuir ao menos {MIN_INTENT_CHARS} caracteres."
+        ));
     }
     if trimmed.chars().any(char::is_control) {
-        return Err("O campo 'intent' contém caracteres de controle inválidos.".to_owned());
+        return Err("O campo 'intent' deve ser uma única linha sem caracteres de controle.".to_owned());
     }
-    if trimmed.chars().count() > MAX_INTENT_CHARS {
+    if count > MAX_INTENT_CHARS {
         return Err(format!(
-            "O campo 'intent' excede o limite de {MAX_INTENT_CHARS} caracteres."
+            "INVALID_INTENT_LENGTH: A intenção deve possuir até {MAX_INTENT_CHARS} caracteres (atual: {count})."
         ));
     }
     Ok(trimmed.to_owned())

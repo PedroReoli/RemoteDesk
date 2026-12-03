@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Pause, Play, ShieldAlert, Square } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { ControlBarSnapshot } from '../hooks/useMcpPairing'
-import { Badge } from './ui/badge'
-import { Button } from './ui/button'
 
 interface Props {
   snapshot: ControlBarSnapshot | null
@@ -12,113 +10,112 @@ interface Props {
   onTerminate: () => void
 }
 
-const STATE_META: Record<string, { label: string; dot: string; ring: string }> = {
-  ACTIVE: { label: 'Computer Use ativo', dot: 'bg-sky-400 shadow-[0_0_8px_#38bdf8]', ring: 'border-sky-400/40' },
-  PAUSED: { label: 'Pausado', dot: 'bg-amber-400 shadow-[0_0_8px_#facc15]', ring: 'border-amber-400/40' },
-  AWAITING_CONFIRMATION: { label: 'Aguardando confirmação', dot: 'bg-purple-400 shadow-[0_0_8px_#a855f7]', ring: 'border-purple-400/45' },
-  STOPPING: { label: 'Encerrando', dot: 'bg-red-500', ring: 'border-red-500/40' },
-  TERMINATED: { label: 'Sessão encerrada', dot: 'bg-red-500', ring: 'border-red-500/35' },
-  ERROR: { label: 'Ação bloqueada', dot: 'bg-red-400', ring: 'border-red-400/40' },
-  CONNECTED: { label: 'Conectado', dot: 'bg-emerald-400', ring: 'border-domus-border/80' },
-  IDLE: { label: 'Inativo', dot: 'bg-slate-400', ring: 'border-domus-border/60' },
-}
-
-const LIFECYCLE_LABEL: Record<string, { text: string; variant: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  EXECUTING: { text: 'Executando', variant: 'neutral' },
-  SUCCEEDED: { text: 'Concluído', variant: 'success' },
-  FAILED: { text: 'Falhou', variant: 'danger' },
-  DENIED: { text: 'Bloqueado', variant: 'warning' },
-  PAUSED: { text: 'Pausado', variant: 'warning' },
-  AWAITING_CONFIRMATION: { text: 'Confirmação', variant: 'warning' },
-}
-
-function formatTimer(seconds: number, infinite: boolean): string {
-  if (infinite) return '∞'
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+const STATE_DOT: Record<string, { label: string; dot: string }> = {
+  ACTIVE: { label: 'Ativo', dot: 'bg-sky-400 shadow-[0_0_6px_#38bdf8]' },
+  PAUSED: { label: 'Pausado', dot: 'bg-amber-400 shadow-[0_0_6px_#facc15]' },
+  AWAITING_CONFIRMATION: { label: 'Confirmar', dot: 'bg-purple-400 shadow-[0_0_6px_#a855f7]' },
+  ERROR: { label: 'Bloqueado', dot: 'bg-rose-400' },
+  CONNECTED: { label: 'Conectado', dot: 'bg-slate-400' },
 }
 
 export function DomusControlBar({ snapshot, busy, onPause, onResume, onTerminate }: Props) {
   const [expanded, setExpanded] = useState(false)
-  if (!snapshot || !snapshot.settings.showControlBar || snapshot.state === 'IDLE') return null
+  if (
+    !snapshot ||
+    !snapshot.settings.showControlBar ||
+    snapshot.state === 'IDLE' ||
+    snapshot.state === 'TERMINATED' ||
+    snapshot.state === 'STOPPING'
+  ) {
+    return null
+  }
 
-  const meta = STATE_META[snapshot.state] ?? STATE_META.IDLE
-  const isPaused = snapshot.state === 'PAUSED'
-  const isEnded = snapshot.state === 'TERMINATED' || snapshot.state === 'STOPPING'
   const op = snapshot.currentOperation ?? snapshot.lastOperation
-  const lifeMeta = op ? LIFECYCLE_LABEL[op.lifecycle] ?? { text: op.lifecycle, variant: 'neutral' as const } : null
+  const isPaused = snapshot.state === 'PAUSED'
+  const isFailed = op && (op.lifecycle === 'FAILED' || op.lifecycle === 'DENIED')
+  const isDone = op && op.lifecycle === 'SUCCEEDED' && snapshot.state !== 'ACTIVE'
+
+  const status = isPaused
+    ? STATE_DOT.PAUSED
+    : snapshot.state === 'AWAITING_CONFIRMATION'
+      ? STATE_DOT.AWAITING_CONFIRMATION
+      : isFailed
+        ? { label: 'Bloqueado', dot: 'bg-rose-400' }
+        : isDone
+          ? { label: 'Concluído', dot: 'bg-emerald-400' }
+          : STATE_DOT[snapshot.state] ?? STATE_DOT.CONNECTED
+
+  const pauseKey = snapshot.settings.simpleHotkeysEnabled ? 'Space' : 'Ctrl+Alt+Espaço'
+  const stopKey = snapshot.settings.simpleHotkeysEnabled ? 'Esc' : 'Ctrl+Alt+Esc'
 
   return (
     <aside
-      aria-label="Central de controle Computer Use"
-      className={`mx-auto w-full max-w-2xl rounded-[24px] border ${meta.ring} bg-[#0a101d]/95 px-4 py-3 text-slate-100 shadow-2xl backdrop-blur-md transition-all duration-200`}
+      aria-label="Popup de intenção Computer Use"
+      className="mx-auto w-full max-w-[356px] rounded-[22px] border border-sky-400/25 bg-[#0a101d]/95 px-3.5 py-2.5 text-slate-100 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md transition-all duration-200"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`size-2.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] text-slate-300">
-              <span className="font-semibold tracking-wide text-white">DOMUS · {snapshot.agentName}</span>
-              <span>·</span>
-              <span>{meta.label}</span>
-              <span className="font-mono text-slate-400">({formatTimer(snapshot.remainingSeconds, snapshot.infinite)})</span>
-            </div>
-            <p className="truncate text-sm font-medium text-white">
-              {op ? op.intent : snapshot.humanPriorityPaused ? 'Pausado automaticamente (Human Priority)' : 'Supervisão pronta'}
-            </p>
-          </div>
+      {/* Região 1: Cabeçalho */}
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="font-semibold tracking-wide text-sky-300">DOMUS</span>
+          <span className="text-slate-500">·</span>
+          <span className="truncate font-medium text-slate-300">{snapshot.agentName}</span>
         </div>
-
         <div className="flex shrink-0 items-center gap-1.5">
-          {lifeMeta && <Badge variant={lifeMeta.variant}>{lifeMeta.text}</Badge>}
-          {snapshot.pendingConfirmation && (
-            <Badge variant="warning" className="gap-1">
-              <ShieldAlert className="size-3" aria-hidden="true" /> Aprovar
-            </Badge>
-          )}
-          {!isEnded && (
-            <>
-              {isPaused ? (
-                <Button type="button" size="sm" variant="default" className="rounded-full px-3" disabled={busy} onClick={onResume}>
-                  <Play aria-hidden="true" /> Retomar
-                </Button>
-              ) : (
-                <Button type="button" size="sm" variant="outline" className="rounded-full px-3" disabled={busy} onClick={onPause}>
-                  <Pause aria-hidden="true" /> Pausar
-                </Button>
-              )}
-              <Button type="button" size="sm" variant="danger" className="rounded-full px-3" disabled={busy} onClick={onTerminate}>
-                <Square aria-hidden="true" /> Encerrar
-              </Button>
-            </>
-          )}
-          <Button
+          <span className={`size-2 rounded-full ${status.dot}`} aria-hidden="true" />
+          <span className="text-[11px] font-medium text-slate-200">{status.label}</span>
+          <button
             type="button"
-            size="icon"
-            variant="ghost"
-            className="size-8 rounded-full text-slate-300 hover:bg-white/10"
-            aria-label={expanded ? 'Recolher detalhes' : 'Expandir detalhes'}
             onClick={() => setExpanded(v => !v)}
+            className="ml-0.5 rounded-full p-0.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400"
+            aria-expanded={expanded}
           >
-            {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-          </Button>
+            {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          </button>
         </div>
       </div>
 
-      {expanded && (
-        <div className="mt-2.5 space-y-1 border-t border-white/10 pt-2 text-xs text-slate-300">
-          {op ? (
-            <>
-              <p><strong className="text-slate-100">Operação real:</strong> <span className="font-mono">{op.factual}</span></p>
-              {op.outcomeMessage && <p className="text-rose-300">{op.outcomeMessage}</p>}
-            </>
-          ) : (
-            <p className="text-slate-400">Nenhuma operação executada nesta sessão.</p>
-          )}
-          <p className="text-[11px] text-slate-400">Atalhos globais: Ctrl+Alt+Espaço (Pausar) · Ctrl+Alt+Esc (Encerrar)</p>
+      {/* Região 2: Intenção principal */}
+      <p
+        title={op?.intent ?? undefined}
+        className="mt-1.5 truncate text-[13px] font-medium leading-snug text-white"
+      >
+        {op ? op.intent : snapshot.humanPriorityPaused ? 'Aguardando usuário' : 'Supervisão pronta'}
+      </p>
+
+      {/* Modo expandido sob demanda */}
+      {expanded && op && (
+        <div className="mt-2 space-y-0.5 border-t border-white/10 pt-1.5 text-[11px] text-slate-300">
+          <p className="truncate font-mono text-slate-400">{op.factual}</p>
+          {op.outcomeMessage && <p className="text-rose-300">{op.outcomeMessage}</p>}
         </div>
       )}
+
+      {/* Região 3: Rodapé com teclas físicas compactas */}
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-300">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={isPaused ? onResume : onPause}
+          className="inline-flex items-center gap-1.5 rounded-md transition-colors hover:text-white disabled:opacity-50"
+        >
+          <kbd className="rounded-[5px] border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+            {pauseKey}
+          </kbd>
+          <span>{isPaused ? 'Retomar' : 'Pausar'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onTerminate}
+          className="inline-flex items-center gap-1.5 rounded-md transition-colors hover:text-rose-300 disabled:opacity-50"
+        >
+          <kbd className="rounded-[5px] border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+            {stopKey}
+          </kbd>
+          <span>Encerrar</span>
+        </button>
+      </div>
     </aside>
   )
 }

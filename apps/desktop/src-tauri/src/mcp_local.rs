@@ -720,7 +720,7 @@ mod tests {
         );
         assert_eq!(server.status(), PairingStatus::Waiting);
         let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 38);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 41);
         assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
         assert_eq!(server.status(), PairingStatus::Paired);
         let response = read().send().await.unwrap();

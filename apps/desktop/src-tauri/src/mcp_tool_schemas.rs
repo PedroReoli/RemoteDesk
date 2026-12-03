@@ -454,6 +454,36 @@ pub fn all_tools() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "remotedesk_pause_control",
+            "description": "Pausa voluntariamente o controle operacional do agente (não afeta sessão OAuth) para aguardar o usuário.",
+            "annotations": { "readOnlyHint": false, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "remotedesk_resume_control",
+            "description": "Retoma uma pausa iniciada pelo próprio agente. Pausas humanas, de segurança ou revogações exigem aprovação local.",
+            "annotations": { "readOnlyHint": false, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "remotedesk_control_state",
+            "description": "Consulta o estado operacional atual, origem de eventual pausa (AGENT_PAUSED, USER_PAUSED, HUMAN_PRIORITY_PAUSED, etc.) e se a retomada pelo agente é permitida.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        }),
     ];
     for tool in &mut tools {
         let name = tool["name"].as_str().unwrap_or_default().to_owned();
@@ -463,7 +493,9 @@ pub fn all_tools() -> Vec<Value> {
                     "intent".to_owned(),
                     json!({
                         "type": "string",
-                        "description": "Descrição curta e clara da intenção desta operação para exibição ao usuário (obrigatório)."
+                        "minLength": 3,
+                        "maxLength": 60,
+                        "description": "Descreva a ação de forma objetiva, entre 15 e 45 caracteres (máx. 60), em uma única frase curta."
                     }),
                 );
             }
@@ -539,13 +571,13 @@ mod tests {
     #[test]
     fn stable_catalog_exposes_all_tools_with_valid_schemas() {
         let catalog = all_tools();
-        assert_eq!(catalog.len(), 38);
+        assert_eq!(catalog.len(), 41);
         for t in &catalog {
             assert!(t["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
             assert_eq!(t["inputSchema"]["type"], "object");
         }
         let summary = readiness_summary(None);
-        assert_eq!(summary["registered"], 38);
+        assert_eq!(summary["registered"], 41);
         assert_eq!(summary["ready"], 1);
     }
 }

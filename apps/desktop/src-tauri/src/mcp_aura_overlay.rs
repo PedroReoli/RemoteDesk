@@ -187,20 +187,20 @@ mod win32 {
             }
         }
 
-        // Dynamic-Island-style floating HUD popup (configurable position, rounded corners)
-        let hud_w = 540.min(w - 40);
-        let hud_h = 62;
-        let margin = (thick + 14).max(18);
+        // Dynamic-Island-style compact floating HUD popup (340x84, rounded 22px)
+        let hud_w = 340.min(w - 32);
+        let hud_h = 84;
+        let margin = (thick + 14).max(16);
         let hud_x = match settings.bar_position.as_str() {
-            "top-right" | "bottom-right" => (w - hud_w - margin).max(20),
+            "top-right" | "bottom-right" => (w - hud_w - margin).max(16),
             _ => (w - hud_w) / 2,
         };
         let hud_y = match settings.bar_position.as_str() {
-            "bottom-center" | "bottom-right" => (h - hud_h - margin - 48).max(20),
+            "bottom-center" | "bottom-right" => (h - hud_h - margin - 48).max(16),
             _ => margin,
         };
         if hud_w > 220 && h > hud_y + hud_h + 20 {
-            let rad = 18i32;
+            let rad = 22i32;
             for py in hud_y..(hud_y + hud_h) {
                 for px in hud_x..(hud_x + hud_w) {
                     let lx = px - hud_x;
@@ -214,13 +214,13 @@ mod win32 {
                         || (cx > 0 && cy > 0 && (cx * cx + cy * cy) >= (rad - 1) * (rad - 1));
                     let idx = (py * w + px) as usize;
                     if is_border {
-                        let a = 185u32;
+                        let a = 155u32;
                         let pr = (u32::from(rgb.0) * a) / 255;
                         let pg = (u32::from(rgb.1) * a) / 255;
                         let pb = (u32::from(rgb.2) * a) / 255;
                         pixels[idx] = (a << 24) | (pr << 16) | (pg << 8) | pb;
                     } else {
-                        let a = 232u32;
+                        let a = 236u32;
                         let pr = (10 * a) / 255;
                         let pg = (16 * a) / 255;
                         let pb = (29 * a) / 255;
@@ -285,38 +285,48 @@ mod win32 {
                 if hud_w > 220 && h > hud_y + hud_h + 20 {
                     SetBkMode(hdc, TRANSPARENT as i32);
                     let font_face: Vec<u16> = "Segoe UI\0".encode_utf16().collect();
-                    let font_bold = CreateFontW(-15, 0, 0, 0, FW_BOLD as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
-                    let font_sub = CreateFontW(-13, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
+                    let font_hdr = CreateFontW(-12, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
+                    let font_intent = CreateFontW(-14, 0, 0, 0, FW_BOLD as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
+                    let font_keys = CreateFontW(-11, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
 
-                    let title = match operation {
-                        Some((intent, _)) => format!("DOMUS · {state_label} — {intent}"),
-                        None => format!("DOMUS · {state_label} — Supervisão pronta"),
+                    let hdr = format!("DOMUS · {state_label}");
+                    let intent_line = match operation {
+                        Some((intent, _)) => intent.clone(),
+                        None => "Supervisão pronta".to_owned(),
                     };
-                    let sub = match operation {
-                        Some((_, factual)) => format!("{factual}  |  Ctrl+Alt+Espaço: Pausar  ·  Ctrl+Alt+Esc: Parar"),
-                        None => "Ctrl+Alt+Espaço: Pausar/Retomar  ·  Ctrl+Alt+Esc: Parar imediatamente".to_owned(),
+                    let keys_line = if settings.simple_hotkeys_enabled {
+                        "[Space] Pausar     [Esc] Encerrar"
+                    } else {
+                        "[Ctrl+Alt+Espaço] Pausar     [Ctrl+Alt+Esc] Encerrar"
                     };
 
-                    let mut r1 = RECT { left: hud_x + 14, top: hud_y + 9, right: hud_x + hud_w - 12, bottom: hud_y + 32 };
-                    let mut r2 = RECT { left: hud_x + 14, top: hud_y + 34, right: hud_x + hud_w - 12, bottom: hud_y + 56 };
-                    let w1: Vec<u16> = title.encode_utf16().collect();
-                    let w2: Vec<u16> = sub.encode_utf16().collect();
+                    let mut r1 = RECT { left: hud_x + 16, top: hud_y + 10, right: hud_x + hud_w - 16, bottom: hud_y + 26 };
+                    let mut r2 = RECT { left: hud_x + 16, top: hud_y + 30, right: hud_x + hud_w - 16, bottom: hud_y + 52 };
+                    let mut r3 = RECT { left: hud_x + 16, top: hud_y + 56, right: hud_x + hud_w - 16, bottom: hud_y + 74 };
+                    let w1: Vec<u16> = hdr.encode_utf16().collect();
+                    let w2: Vec<u16> = intent_line.encode_utf16().collect();
+                    let w3: Vec<u16> = keys_line.encode_utf16().collect();
 
-                    let old_font = SelectObject(hdc, font_bold);
-                    SetTextColor(hdc, 0x00F8_FAFC);
+                    let old_font = SelectObject(hdc, font_hdr);
+                    SetTextColor(hdc, 0x0094_A3B8);
                     DrawTextW(hdc, w1.as_ptr(), w1.len() as i32, &mut r1, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
-                    SelectObject(hdc, font_sub);
-                    SetTextColor(hdc, 0x00C8_D6E5);
+                    SelectObject(hdc, font_intent);
+                    SetTextColor(hdc, 0x00F8_FAFC);
                     DrawTextW(hdc, w2.as_ptr(), w2.len() as i32, &mut r2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-                    SelectObject(hdc, old_font);
-                    DeleteObject(font_bold);
-                    DeleteObject(font_sub);
 
-                    // GDI DrawTextW zeroes alpha on touched pixels inside the HUD; restore opaque alpha there.
+                    SelectObject(hdc, font_keys);
+                    SetTextColor(hdc, 0x00CB_D5E1);
+                    DrawTextW(hdc, w3.as_ptr(), w3.len() as i32, &mut r3, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                    SelectObject(hdc, old_font);
+                    DeleteObject(font_hdr);
+                    DeleteObject(font_intent);
+                    DeleteObject(font_keys);
+
                     let ptr = bits.cast::<u32>();
                     for py in (hud_y + 2)..(hud_y + hud_h - 2) {
-                        for px in (hud_x + 6)..(hud_x + hud_w - 2) {
+                        for px in (hud_x + 6)..(hud_x + hud_w - 6) {
                             let idx = (py * w + px) as usize;
                             let px_val = *ptr.add(idx);
                             if (px_val >> 24) == 0 {

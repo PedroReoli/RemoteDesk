@@ -39,7 +39,9 @@ fn text_result(val: Value) -> Value {
 }
 
 fn classify_error(denied: bool, msg: &str) -> (&'static str, &'static str, bool) {
-    if msg.contains("pausado") {
+    if msg.starts_with("INVALID_INTENT_LENGTH:") {
+        ("INVALID_INTENT_LENGTH", "shorten_intent_to_60_chars", true)
+    } else if msg.contains("pausado") {
         ("CONTROL_PAUSED", "resume_control", true)
     } else if msg.contains("expirad") {
         ("IO_CONSENT_EXPIRED", "renew_local_consent", true)
@@ -142,7 +144,9 @@ pub async fn dispatch_tool_call(
     let monitor_id = session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id));
     let op_started = std::time::Instant::now();
     if needs_intent {
-        if session.is_control_paused() {
+        if session.is_control_paused()
+            && !matches!(name, "remotedesk_resume_control" | "remotedesk_pause_control")
+        {
             let msg = "Controle pausado pelo usuário no RemoteDesk. Aguarde a retomada e capture uma nova tela.".to_owned();
             audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
             return Ok(error_result(&corr, true, &msg));
@@ -456,12 +460,21 @@ pub async fn dispatch_tool_call(
         "remotedesk_browser_close_tab" => {
             if !perms.execute_catalog { Err((true, "Permissão 'executeCatalog' necessária.".into())) }
             else {
-                match serde_json::from_value::<BrowserTabArgs>(args) {
+                match serde_json::from_value::<BrowserTabArgs>(args.clone()) {
                     Ok(p) => run_browser_op(session, "close", None, p.tab_id.as_deref(), None, None, None).await.map(text_result).map_err(|e| (false, e)),
                     Err(_) => Err((false, "Argumentos inválidos.".into())),
                 }
             }
         }
+        "remotedesk_control_state" => Ok(text_result(session.agent_control_state_json())),
+        "remotedesk_pause_control" => session
+            .agent_pause_control(intent_text.as_deref().unwrap_or("Pausando controle"))
+            .map(text_result)
+            .map_err(|e| (false, e)),
+        "remotedesk_resume_control" => session
+            .agent_resume_control()
+            .map(text_result)
+            .map_err(|e| (true, e)),
         _ => return Err((-32602, "Unknown tool")),
     };
 

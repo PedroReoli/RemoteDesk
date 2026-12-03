@@ -3,7 +3,7 @@ use crate::{
     mcp_aura_overlay::AuraOverlayHandle,
     mcp_control_state::{
         epoch_ms, AuraSettings, ControlBarSnapshot, ControlState, OperationDisplay,
-        OperationLifecycle,
+        OperationLifecycle, PauseOrigin,
     },
     native_lease::MonitorStamp,
     native_monitor::exact_monitor,
@@ -176,19 +176,76 @@ impl AgentSessionManager {
     pub fn pause_by_human_priority(&self) {
         if let Ok(mut ctrl) = self.control.lock() {
             ctrl.human_priority_paused = true;
+            ctrl.pause_origin = PauseOrigin::HumanPriorityPaused;
+            ctrl.pause_reason = Some("Interação física detectada (Human Priority Mode)".to_owned());
             ctrl.state = ControlState::Paused;
         }
         let _ = self.pause_control();
     }
 
-    pub fn emergency_terminate(&self, _reason: &str) {
+    pub fn emergency_terminate(&self, reason: &str) {
         if let Ok(mut ctrl) = self.control.lock() {
             ctrl.state = ControlState::Terminated;
+            ctrl.pause_origin = PauseOrigin::SessionTerminated;
+            ctrl.pause_reason = Some(reason.to_owned());
             ctrl.current_operation = None;
             ctrl.pending_confirmation = false;
         }
         self.revoke();
         self.sync_overlay();
+    }
+
+    pub fn agent_pause_control(&self, intent: &str) -> Result<serde_json::Value, String> {
+        if let Ok(mut ctrl) = self.control.lock() {
+            ctrl.pause_origin = PauseOrigin::AgentPaused;
+            ctrl.pause_reason = Some(intent.to_owned());
+        }
+        self.pause_control()?;
+        Ok(self.agent_control_state_json())
+    }
+
+    pub fn agent_resume_control(&self) -> Result<serde_json::Value, String> {
+        let snap = self.snapshot().ok_or_else(|| "Nenhuma sessão de agente ativa.".to_owned())?;
+        if snap.revoked || !snap.active {
+            return Err("Sessão encerrada ou revogada; nova autorização local necessária.".to_owned());
+        }
+        let origin = self.control.lock().map(|c| c.pause_origin).unwrap_or(PauseOrigin::None);
+        if snap.control_paused && origin != PauseOrigin::AgentPaused {
+            return Err(format!(
+                "Retomada recusada: pausa originada por {origin:?} exige aprovação local no DOMUS."
+            ));
+        }
+        if snap.control_paused {
+            self.resume_control()?;
+        }
+        Ok(self.agent_control_state_json())
+    }
+
+    pub fn agent_control_state_json(&self) -> serde_json::Value {
+        let snap = self.snapshot();
+        let ctrl = self.control.lock();
+        let (origin, reason, has_pending) = match &ctrl {
+            Ok(c) => (c.pause_origin, c.pause_reason.clone(), c.current_operation.as_ref().is_some_and(|o| o.finished_at_ms.is_none())),
+            Err(_) => (PauseOrigin::None, None, false),
+        };
+        let session_valid = snap.as_ref().is_some_and(|s| s.active && !s.revoked);
+        let paused = snap.as_ref().is_some_and(|s| s.control_paused);
+        let effective_origin = if snap.as_ref().is_some_and(|s| s.revoked) {
+            PauseOrigin::SessionRevoked
+        } else {
+            origin
+        };
+        let can_resume_by_agent = session_valid && (!paused || effective_origin == PauseOrigin::AgentPaused);
+        serde_json::json!({
+            "state": if !session_valid { "TERMINATED" } else if paused { "PAUSED" } else if self.is_visual_active() { "ACTIVE" } else { "CONNECTED" },
+            "pausedBy": effective_origin,
+            "reason": reason,
+            "canResumeByAgent": can_resume_by_agent,
+            "requiresLocalApproval": paused && !can_resume_by_agent,
+            "sessionValid": session_valid,
+            "controlPaused": paused,
+            "hasPendingOperation": has_pending
+        })
     }
 
     pub fn control_bar_snapshot(&self) -> ControlBarSnapshot {

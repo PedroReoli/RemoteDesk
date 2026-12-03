@@ -126,6 +126,7 @@ pub fn resolve_app_executable(app_id: &str) -> Option<(String, String, String)> 
         }
     }
     crate::mcp_app_catalog::resolve_custom_app(app_id)
+        .or_else(|| crate::mcp_app_catalog::resolve_discovered_app(app_id))
 }
 
 pub fn list_authorized_apps_catalog() -> Vec<Value> {
@@ -144,6 +145,7 @@ pub fn list_authorized_apps_catalog() -> Vec<Value> {
         })
         .collect();
     items.extend(crate::mcp_app_catalog::list_custom_apps_json());
+    items.extend(crate::mcp_app_catalog::discover_installed_apps_json());
     items
 }
 

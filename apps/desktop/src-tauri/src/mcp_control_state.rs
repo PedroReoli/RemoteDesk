@@ -57,6 +57,19 @@ impl ControlState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PauseOrigin {
+    #[default]
+    None,
+    AgentPaused,
+    UserPaused,
+    HumanPriorityPaused,
+    SecurityPaused,
+    SessionRevoked,
+    SessionTerminated,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum OperationLifecycle {
@@ -211,6 +224,8 @@ pub async fn wait_for_deadline(mut rx: tokio::sync::watch::Receiver<Option<Insta
 #[derive(Default)]
 pub struct ControlRuntime {
     pub state: ControlState,
+    pub pause_origin: PauseOrigin,
+    pub pause_reason: Option<String>,
     pub current_operation: Option<OperationDisplay>,
     pub last_operation: Option<OperationDisplay>,
     pub pending_confirmation: bool,
