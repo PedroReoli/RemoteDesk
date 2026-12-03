@@ -14,6 +14,8 @@ No app, abra **Agentes** e clique em **Ligar MCP**, depois **Opções → Copiar
 
 Você pode preparar o perfil com o MCP desligado. Depois que o cliente autenticar e inicializar, selecione o perfil na aba **Agentes** para autorizar o cliente indicado na tela. Esse clique é a aprovação local. **Completo** inclui todos os monitores atuais e as capacidades do catálogo para essa sessão. Use **Monitores** para mudar o foco ou revogar acesso. Para liberar leitura ou escrita de arquivos, autorize a pasta em **Pastas adicionais e catálogo de aplicativos → Adicionar pasta**.
 
+Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar Completo nesta sessão** fica disponível na própria aba **Monitores**. A ferramenta MCP de seleção só alterna entre monitores já autorizados.
+
 O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
 
 O catálogo continua com 41 ferramentas durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo os argumentos de um release anterior.
@@ -26,7 +28,11 @@ Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor 
 
 `remotedesk_press_key` usa as teclas de operação do teclado numérico para `+`, `-`, `*` e `/` sem modificadores. Os demais caracteres usam o layout da janela de destino ou retornam `UNSUPPORTED_KEY` quando não têm tecla correspondente. Use `remotedesk_type` para texto Unicode. `eventSent` confirma o envio ao Windows, e o efeito no aplicativo pode ser verificado por captura.
 
+Para reduzir as chamadas, informe a primeira tecla em `key` e até sete teclas adicionais em `then`. Exemplo de argumentos para uma Calculadora já em foco: `{"key":"Escape","then":["8","+","2","Enter"],"intent":"Calcular oito mais dois"}`. O MCP usa o mesmo HWND e processo para toda a sequência, verifica foco e autorização antes de cada tecla e interrompe a sequência ao detectar entrada física. Confirme o resultado com uma captura. O detector conta eventos locais sem ler os códigos das teclas ou as posições do cursor.
+
 A ativação exige controle ativo no monitor selecionado. O app espera a restauração de uma janela minimizada e confirma o foco pelo HWND e pelo PID após tentativas limitadas. Se o Windows mantiver outra janela em primeiro plano, a ferramenta retorna `FOCUS_NOT_CONFIRMED` e o teclado só pode ser enviado após verificar novamente o destino.
+
+Use o HWND da janela principal exibida no catálogo, inclusive quando `windowKind` for `applicationFrame`. Se a ativação for recusada, verifique o alvo com uma captura nova antes de usar um clique autorizado e confirme a janela ativa antes de digitar. `HUMAN_INPUT_DETECTED` indica que é preciso aguardar a pessoa no computador.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 

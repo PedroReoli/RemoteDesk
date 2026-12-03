@@ -42,7 +42,11 @@ fn classify_error(denied: bool, msg: &str) -> (&'static str, &'static str, bool)
     if msg.starts_with("INVALID_INTENT_LENGTH:") {
         ("INVALID_INTENT_LENGTH", "shorten_intent_to_60_chars", true)
     } else if msg.starts_with("FOCUS_NOT_CONFIRMED:") {
-        ("FOCUS_NOT_CONFIRMED", "activate_target_window", true)
+        ("FOCUS_NOT_CONFIRMED", "verify_window_with_fresh_capture", true)
+    } else if msg.starts_with("HUMAN_INPUT_DETECTED:") {
+        ("HUMAN_INPUT_DETECTED", "wait_for_local_user", false)
+    } else if msg.starts_with("MONITOR_NOT_AUTHORIZED:") {
+        ("MONITOR_NOT_AUTHORIZED", "authorize_monitor_in_agentes", true)
     } else if msg.starts_with("KEYBOARD_TARGET_REQUIRED:") {
         ("KEYBOARD_TARGET_REQUIRED", "call_remotedesk_get_active_window", true)
     } else if msg.starts_with("UNSUPPORTED_KEY:") {
@@ -293,7 +297,7 @@ pub async fn dispatch_tool_call(
             if !perms.screen_view { Err((true, "Permissão 'screenView' não concedida.".into())) }
             else {
                 match serde_json::from_value::<SelectMonitorArgs>(args) {
-                    Ok(p) => select_monitor(session, p).await.map(text_result).map_err(|e| (false, e)),
+                    Ok(p) => select_monitor(session, p).map(text_result).map_err(|e| (false, e)),
                     Err(_) => Err((false, "Informe monitorId válido.".into())),
                 }
             }
@@ -329,7 +333,12 @@ pub async fn dispatch_tool_call(
         }
         "remotedesk_press_key" => {
             if !perms.input_control { Err((true, "Permissão 'inputControl' não concedida.".into())) }
-            else { serde_json::from_value::<PressKeyArgs>(args).map_err(|_| (false, "Informe a tecla e, quando disponível, o hwnd da janela de destino.".into())).and_then(|p| execute_press_key(session, p).map(text_result).map_err(|e| (false, e))) }
+            else {
+                match serde_json::from_value::<PressKeyArgs>(args) {
+                    Ok(p) => execute_press_key(session, p).await.map(text_result).map_err(|e| (false, e)),
+                    Err(_) => Err((false, "Informe a tecla e, quando disponível, o hwnd da janela de destino.".into())),
+                }
+            }
         }
         "remotedesk_list_apps" => {
             if !perms.execute_catalog { Err((true, "Permissão 'executeCatalog' não concedida.".into())) }

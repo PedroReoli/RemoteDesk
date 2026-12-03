@@ -1,6 +1,6 @@
 use crate::{
     mcp_agent_session::{
-        build_agent_lease, confirm_windows_dialog, AgentSessionManager, SCREENSHOT_MIN_INTERVAL,
+        build_agent_lease, AgentSessionManager, SCREENSHOT_MIN_INTERVAL,
     },
     native_device::{Device, NativeDevice},
     native_monitor::exact_monitor,
@@ -58,62 +58,30 @@ pub fn list_monitors(manager: &AgentSessionManager) -> Result<Value, String> {
     Ok(json!({ "monitors": items }))
 }
 
-pub async fn select_monitor(
+pub fn select_monitor(
     manager: &AgentSessionManager,
     args: SelectMonitorArgs,
 ) -> Result<Value, String> {
-    let (already_approved, client_label, generation, input_allowed) = manager.with_session(|s| {
-        if !s.permissions.screen_view {
-            return Err("Permissão de visualização de tela não concedida.".to_owned());
-        }
-        Ok((
-            s.approved_monitors.contains(&args.monitor_id),
-            s.client.display_label(),
-            s.generation,
-            s.permissions.input_control,
-        ))
-    })?;
-
-    let (_, stamp) = exact_monitor(args.monitor_id)?;
-
-    if !already_approved {
-        let title = "RemoteDesk: autorizar outro monitor para o agente";
-        let access = if input_allowed { "visualização e controle" } else { "visualização" };
-        let body = format!(
-            "O cliente MCP ({client_label}) solicitou {access} em outro monitor:\n\nMonitor: {} (ID {})\nDimensões: {}×{} (origem {},{})\n\nAutorizar este monitor na sessão atual?",
-            stamp.name, stamp.id, stamp.width, stamp.height, stamp.x, stamp.y
-        );
-        let confirmed = tokio::task::spawn_blocking(move || confirm_windows_dialog(title, &body))
-            .await
-            .map_err(|_| "Falha ao exibir confirmação no Windows.".to_owned())?;
-        if !confirmed {
-            return Err("Troca para outro monitor recusada pelo usuário no Windows.".to_owned());
-        }
-        if exact_monitor(args.monitor_id)?.1 != stamp {
-            return Err("Geometria do monitor mudou durante a confirmação.".to_owned());
-        }
-    }
-
     manager.with_session(|s| {
-        if s.generation != generation || !s.permissions.screen_view || s.permissions.input_control != input_allowed
-            || (already_approved && !s.approved_monitors.contains(&stamp.id))
-        {
-            return Err("A autorização mudou durante a troca. Tente novamente.".into());
+        if !s.permissions.screen_view || !s.approved_monitors.contains(&args.monitor_id) {
+            return Err("MONITOR_NOT_AUTHORIZED: Autorize o monitor em Agentes ou selecione Completo nesta sessão.".to_owned());
         }
-        if !s.approved_monitors.contains(&stamp.id) {
-            s.approved_monitors.push(stamp.id);
+        let (_, stamp) = exact_monitor(args.monitor_id)?;
+        if s.lease.is_some() && s.selected_monitor.as_ref() == Some(&stamp) {
+            return Ok(json!({ "selectedMonitor": stamp, "authorized": true }));
         }
-        s.selected_monitor = Some(stamp.clone());
-        s.generation += 1;
-        s.release_device();
+        let generation = s.generation + 1;
         let lease = build_agent_lease(
             &s.session_id,
-            s.generation,
+            generation,
             &s.client,
             s.expires,
             stamp.clone(),
             s.permissions.input_control && !s.control_paused,
         )?;
+        s.release_device();
+        s.generation = generation;
+        s.selected_monitor = Some(stamp.clone());
         s.lease = Some(lease);
         Ok(json!({
             "selectedMonitor": stamp,

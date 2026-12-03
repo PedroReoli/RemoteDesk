@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 
 const MAX_TYPE_CHARS: usize = 500;
 const MAX_SCROLL_DELTA: f64 = 15.0;
+const MAX_KEY_SEQUENCE: usize = 8;
+static MCP_KEYBOARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +66,8 @@ pub struct TypeArgs {
 pub struct PressKeyArgs {
     pub hwnd: Option<isize>,
     pub key: String,
+    #[serde(default)]
+    pub then: Vec<String>,
     #[serde(default)]
     pub ctrl: bool,
     #[serde(default)]
@@ -426,6 +430,7 @@ pub fn execute_scroll(manager: &AgentSessionManager, args: ScrollArgs) -> Result
 }
 
 pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Value, String> {
+    let _keyboard = MCP_KEYBOARD.try_lock().map_err(|_| "Já há um comando de teclado em andamento.")?;
     if args.text.is_empty() || args.text.contains('\0') {
         return Err("Texto vazio ou inválido.".to_owned());
     }
@@ -482,11 +487,75 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
     })
 }
 
-pub fn execute_press_key(
+pub async fn execute_press_key(
     manager: &AgentSessionManager,
     args: PressKeyArgs,
 ) -> Result<Value, String> {
-    let key = if args.key == " " { " " } else { args.key.trim() };
+    let _keyboard = MCP_KEYBOARD.try_lock().map_err(|_| "Já há um comando de teclado em andamento.")?;
+    let keys = key_sequence(&args)?;
+    let epoch = if keys.len() > 1 {
+        Some(crate::mcp_hotkeys::physical_input_epoch().ok_or("Detecção de entrada local indisponível. Envie uma tecla por chamada.")?)
+    } else {
+        None
+    };
+    let (session_id, generation, target, strokes) = manager.with_session(|s| {
+        if !s.permissions.input_control || s.control_paused {
+            return Err("Controle pausado ou permissão de teclado indisponível.".to_owned());
+        }
+        let target = verify_keyboard_target(args.hwnd, s.keyboard_target)?;
+        let strokes = keys.iter().map(|key| keyboard_stroke(key, &args, target)).collect::<Result<Vec<_>, _>>()?;
+        Ok((s.session_id.clone(), s.generation, target, strokes))
+    })?;
+    for (sent, (key, modifiers)) in strokes.into_iter().enumerate() {
+        if sent > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+        if let Err(error) = manager.with_session(|s| {
+            if s.session_id != session_id || s.generation != generation || !s.permissions.input_control {
+                return Err("A autorização ou o monitor mudou durante a entrada.".into());
+            }
+            if s.control_paused {
+                return Err("Controle pausado pelo usuário no RemoteDesk.".into());
+            }
+            if verify_keyboard_target(Some(target.0), None)? != target {
+                return Err("FOCUS_NOT_CONFIRMED: O processo da janela de destino mudou.".into());
+            }
+            s.check_input_rate()?;
+            let stamp = s.selected_monitor.clone().ok_or("Nenhum monitor autorizado selecionado.")?;
+            let lease = s.lease.clone().ok_or("Lease nativa de controle indisponível.")?;
+            if s.device.is_none() {
+                s.device = Some(NativeDevice::open(stamp, true)?);
+            }
+            lease.refresh_guard(true);
+            lease.fresh_pong();
+            let dev = s.device.as_mut().unwrap();
+            let result = lease.with_io(true, |permit| {
+                if epoch.is_some() && crate::mcp_hotkeys::physical_input_epoch() != epoch {
+                    return Err("HUMAN_INPUT_DETECTED: Houve entrada física local durante a sequência.".into());
+                }
+                dev.press_key_for_window(permit, target, key, &modifiers)
+            });
+            if result.is_err() {
+                let _ = dev.release();
+            }
+            result
+        }) {
+            return Err(if keys.len() == 1 { error } else { format!("{error} Sequência interrompida após {sent} de {} teclas. Confira a tela antes de repetir.", keys.len()) });
+        }
+    }
+    Ok(json!({ "ok": true, "key": keys[0], "keysSent": keys.len(), "eventSent": true, "effectVerified": false }))
+}
+
+fn key_sequence(args: &PressKeyArgs) -> Result<Vec<&str>, String> {
+    if args.then.len() >= MAX_KEY_SEQUENCE {
+        return Err(format!("Envie até {MAX_KEY_SEQUENCE} teclas em uma chamada."));
+    }
+    std::iter::once(args.key.as_str()).chain(args.then.iter().map(String::as_str))
+        .map(|key| validate_key(key, args)).collect()
+}
+
+fn validate_key<'a>(key: &'a str, args: &PressKeyArgs) -> Result<&'a str, String> {
+    let key = if key == " " { " " } else { key.trim() };
     if key.is_empty() || key.len() > 32 {
         return Err("Nome de tecla inválido.".to_owned());
     }
@@ -496,37 +565,7 @@ pub fn execute_press_key(
     {
         return Err("Combinação de teclas de sistema bloqueada por segurança.".to_owned());
     }
-    manager.with_session(|s| {
-        if !s.permissions.input_control {
-            return Err("Permissão de controle de teclado não concedida.".to_owned());
-        }
-        if s.control_paused {
-            return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
-        }
-        let target = verify_keyboard_target(args.hwnd, s.keyboard_target)?;
-        let (virtual_key, modifiers) = keyboard_stroke(key, &args, target)?;
-        s.check_input_rate()?;
-        let stamp = s
-            .selected_monitor
-            .clone()
-            .ok_or_else(|| "Nenhum monitor autorizado selecionado.".to_owned())?;
-        let lease = s
-            .lease
-            .clone()
-            .ok_or_else(|| "Lease nativa de controle indisponível.".to_owned())?;
-        if s.device.is_none() {
-            s.device = Some(NativeDevice::open(stamp, true)?);
-        }
-        lease.refresh_guard(true);
-        lease.fresh_pong();
-        let dev = s.device.as_mut().unwrap();
-        let res = lease.with_io(true, |permit| dev.press_key_for_window(permit, target, virtual_key, &modifiers));
-        if res.is_err() {
-            let _ = dev.release();
-        }
-        res?;
-        Ok(json!({ "ok": true, "key": key, "eventSent": true, "effectVerified": false }))
-    })
+    Ok(key)
 }
 
 fn keyboard_stroke(key: &str, args: &PressKeyArgs, target: (isize, u32)) -> Result<(Key, Vec<Key>), String> {
@@ -597,8 +636,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn one_call_can_plan_calculator_sequences_and_reject_unsafe_suffixes() {
+        for (lhs, op, rhs) in [("8", "+", "2"), ("9", "-", "4"), ("6", "*", "7"), ("8", "/", "2")] {
+            let args: PressKeyArgs = serde_json::from_value(json!({
+                "key": "Escape", "then": [lhs, op, rhs, "Enter"], "hwnd": 123
+            })).unwrap();
+            assert_eq!(key_sequence(&args).unwrap(), vec!["Escape", lhs, op, rhs, "Enter"]);
+        }
+        let mut too_many: PressKeyArgs = serde_json::from_value(json!({
+            "key": "A", "then": vec!["A"; MAX_KEY_SEQUENCE]
+        })).unwrap();
+        assert!(key_sequence(&too_many).is_err());
+        too_many.then = vec!["Delete".into()];
+        too_many.ctrl = true;
+        too_many.alt = true;
+        assert!(key_sequence(&too_many).is_err());
+    }
+
+    #[test]
     fn mcp_operator_keys_and_shortcuts_resolve_to_virtual_keys() {
-        let mut args = PressKeyArgs { hwnd: None, key: String::new(), ctrl: false, alt: false, shift: false, meta: false };
+        let mut args = PressKeyArgs { hwnd: None, key: String::new(), then: vec![], ctrl: false, alt: false, shift: false, meta: false };
         for (input, expected) in [("+", Key::Add), ("-", Key::Subtract), ("*", Key::Multiply), ("/", Key::Divide), ("Enter", Key::Return)] {
             assert_eq!(keyboard_stroke(input, &args, (0, 0)).unwrap(), (expected, vec![]));
         }

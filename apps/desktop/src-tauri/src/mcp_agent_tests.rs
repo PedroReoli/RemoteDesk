@@ -312,6 +312,12 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     assert_eq!(details["readiness"]["pendingConfig"], 8);
     assert_eq!(details["authorizationState"], "authorized");
     assert_eq!(rpc_call(&client, &pairing, "tools/list", json!({})).await, catalog);
+    let unauthorized_monitor = rpc_call(&client, &pairing, "tools/call", json!({
+        "name": "remotedesk_select_monitor",
+        "arguments": { "monitorId": 20 }
+    })).await;
+    assert!(unauthorized_monitor["result"]["content"][0]["text"].as_str().unwrap().contains("MONITOR_NOT_AUTHORIZED"));
+    assert_eq!(session.snapshot().unwrap().approved_monitors, vec![17, 19]);
 
     for name in ["remotedesk_system_info", "remotedesk_processes", "remotedesk_list_apps"] {
         let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": name, "arguments": { "action": "list" } })).await;

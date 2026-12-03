@@ -226,7 +226,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_press_key",
-            "description": "Envia tecla ou atalho à janela em foco no monitor autorizado. Informe hwnd ou consulte remotedesk_get_active_window. Usa teclado numérico para +, -, * e / sem modificadores. Para texto Unicode use remotedesk_type. O sucesso indica o envio do evento; confirme o efeito no aplicativo.",
+            "description": "Envia tecla ou atalho à janela em foco no monitor autorizado. Use then para enviar até oito teclas no total em uma chamada. A execução para se houver entrada física local, mudança de foco ou de autorização. Para texto Unicode use remotedesk_type. Confirme o efeito no aplicativo.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
@@ -234,6 +234,7 @@ pub fn all_tools() -> Vec<Value> {
                 "properties": {
                     "hwnd": { "type": "integer", "description": "Identificador da janela de destino. Se omitido, usa a última janela confirmada por remotedesk_get_active_window nesta sessão." },
                     "key": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "then": { "type": "array", "maxItems": 7, "items": { "type": "string", "minLength": 1, "maxLength": 32 }, "description": "Teclas adicionais para a mesma janela, em ordem. Os modificadores se aplicam a cada tecla." },
                     "ctrl": { "type": "boolean", "default": false },
                     "alt": { "type": "boolean", "default": false },
                     "shift": { "type": "boolean", "default": false },

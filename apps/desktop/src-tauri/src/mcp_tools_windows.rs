@@ -10,6 +10,7 @@ pub struct WindowInfo {
     pub hwnd: isize,
     pub pid: u32,
     pub title: String,
+    pub window_kind: &'static str,
     pub x: i32,
     pub y: i32,
     pub width: i32,
@@ -75,11 +76,24 @@ fn read_window_info(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<Window
         hwnd: hwnd as isize,
         pid,
         title,
+        window_kind: window_kind(hwnd),
         x: rect.left,
         y: rect.top,
         width,
         height,
     })
+}
+
+#[cfg(windows)]
+fn window_kind(hwnd: windows_sys::Win32::Foundation::HWND) -> &'static str {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut class = [0u16; 64];
+    let length = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+    if length > 0 && String::from_utf16_lossy(&class[..length as usize]) == "ApplicationFrameWindow" {
+        "applicationFrame"
+    } else {
+        "desktopWindow"
+    }
 }
 
 #[cfg(windows)]
@@ -164,7 +178,7 @@ fn activate_window(
     use windows_sys::Win32::{
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL},
         UI::WindowsAndMessaging::{
-            GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
+            GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
             SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
         },
     };
@@ -174,7 +188,11 @@ fn activate_window(
         return Err("FOCUS_NOT_CONFIRMED: O monitor mudou desde a autorização.".into());
     }
     let original = unsafe { GetForegroundWindow() };
+    let physical_epoch = crate::mcp_hotkeys::physical_input_epoch();
     let check_target = || {
+        if physical_epoch.is_some() && crate::mcp_hotkeys::physical_input_epoch() != physical_epoch {
+            return Err("HUMAN_INPUT_DETECTED: A tentativa de foco foi interrompida por entrada física local.".into());
+        }
         crate::mcp_tools_input::verify_safe_input_environment(None)?;
         let mut pid = 0;
         if unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } == 0 || pid != before.pid {
@@ -251,10 +269,7 @@ fn activate_window(
     if let Some(result) = confirmed()? {
         return Ok(result);
     }
-    let mut class = [0u16; 64];
-    let length = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
-    let app_frame = length > 0 && String::from_utf16_lossy(&class[..length as usize]) == "ApplicationFrameWindow";
-    let target = if app_frame { "a janela principal do aplicativo (ApplicationFrameHost)" } else { "a janela solicitada" };
+    let target = if before.window_kind == "applicationFrame" { "a janela principal do aplicativo (ApplicationFrameHost)" } else { "a janela solicitada" };
     Err(format!("FOCUS_NOT_CONFIRMED: O Windows manteve outra janela em primeiro plano ao tentar ativar {target}."))
 }
 
