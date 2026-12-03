@@ -5,6 +5,7 @@ use crate::{
     native_monitor::exact_monitor,
     session_input::NativeInput,
 };
+use enigo::Key;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -485,7 +486,7 @@ pub fn execute_press_key(
     manager: &AgentSessionManager,
     args: PressKeyArgs,
 ) -> Result<Value, String> {
-    let key = args.key.trim().to_owned();
+    let key = if args.key == " " { " " } else { args.key.trim() };
     if key.is_empty() || key.len() > 32 {
         return Err("Nome de tecla inválido.".to_owned());
     }
@@ -503,6 +504,7 @@ pub fn execute_press_key(
             return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
         }
         let target = verify_keyboard_target(args.hwnd, s.keyboard_target)?;
+        let (virtual_key, modifiers) = keyboard_stroke(key, &args, target)?;
         s.check_input_rate()?;
         let stamp = s
             .selected_monitor
@@ -518,41 +520,104 @@ pub fn execute_press_key(
         lease.refresh_guard(true);
         lease.fresh_pong();
         let dev = s.device.as_mut().unwrap();
-        let down = NativeInput::Keyboard(KeyboardInputPayload {
-            kind: "down".to_owned(),
-            key: Some(key.clone()),
-            code: None,
-            text: None,
-            alt: args.alt,
-            ctrl: args.ctrl,
-            shift: args.shift,
-            meta: args.meta,
-        });
-        let up = NativeInput::Keyboard(KeyboardInputPayload {
-            kind: "up".to_owned(),
-            key: Some(key.clone()),
-            code: None,
-            text: None,
-            alt: args.alt,
-            ctrl: args.ctrl,
-            shift: args.shift,
-            meta: args.meta,
-        });
-        let res = lease.with_io(true, |permit| {
-            dev.input_for_window(permit, target, down)?;
-            dev.input_for_window(permit, target, up)
-        });
+        let res = lease.with_io(true, |permit| dev.press_key_for_window(permit, target, virtual_key, &modifiers));
         if res.is_err() {
             let _ = dev.release();
         }
         res?;
-        Ok(json!({ "ok": true, "key": key }))
+        Ok(json!({ "ok": true, "key": key, "eventSent": true, "effectVerified": false }))
     })
+}
+
+fn keyboard_stroke(key: &str, args: &PressKeyArgs, target: (isize, u32)) -> Result<(Key, Vec<Key>), String> {
+    let lower = key.to_ascii_lowercase();
+    let keypad = match lower.as_str() {
+        "+" | "numpadadd" => Some(Key::Add),
+        "-" | "numpadsubtract" => Some(Key::Subtract),
+        "*" | "numpadmultiply" => Some(Key::Multiply),
+        "/" | "numpaddivide" => Some(Key::Divide),
+        _ => None,
+    };
+    let named_keypad = lower.starts_with("numpad");
+    let shortcut = args.ctrl || args.alt || args.shift || args.meta;
+    let (mapped, layout_mask) = match keypad.filter(|_| named_keypad || !shortcut) {
+        Some(key) => (key, 0),
+        None => match crate::input::keyboard::map_key_to_enigo(key, None) {
+            Some(Key::Unicode(c)) if c.is_ascii_alphabetic() && (args.ctrl || args.alt || args.meta) =>
+                (Key::Other(u32::from(c.to_ascii_uppercase())), 0),
+            Some(Key::Unicode(c)) => map_layout_key(c, target)?,
+            Some(key) => (key, 0),
+            None => return Err("UNSUPPORTED_KEY: Use uma tecla nomeada ou remotedesk_type para texto Unicode.".into()),
+        },
+    };
+    let alt_gr = layout_mask & 6 == 6;
+    let keys = [
+        (Key::Control, args.ctrl || (!alt_gr && layout_mask & 2 != 0)),
+        (Key::Alt, args.alt || (!alt_gr && layout_mask & 4 != 0)),
+        (Key::RMenu, alt_gr),
+        (Key::Shift, args.shift || layout_mask & 1 != 0),
+        (Key::Meta, args.meta),
+    ];
+    Ok((mapped, keys.into_iter().filter_map(|(key, pressed)| pressed.then_some(key)).collect()))
+}
+
+#[cfg(windows)]
+fn map_layout_key(character: char, target: (isize, u32)) -> Result<(Key, u8), String> {
+    use windows_sys::Win32::UI::{
+        Input::KeyboardAndMouse::{GetKeyboardLayout, VkKeyScanExW},
+        WindowsAndMessaging::GetWindowThreadProcessId,
+    };
+    let mut pid = 0;
+    let thread = unsafe { GetWindowThreadProcessId(target.0 as _, &mut pid) };
+    if thread == 0 || pid != target.1 {
+        return Err("FOCUS_NOT_CONFIRMED: O processo da janela de destino mudou.".into());
+    }
+    let layout = unsafe { GetKeyboardLayout(thread) };
+    if character.len_utf16() == 1 && !character.is_control() && !layout.is_null() {
+        if let Some(stroke) = decode_layout_key(unsafe { VkKeyScanExW(character as u16, layout) }) {
+            return Ok(stroke);
+        }
+    }
+    Err("UNSUPPORTED_KEY: O layout da janela não tem uma tecla para esse caractere. Use remotedesk_type para texto.".into())
+}
+
+#[cfg(windows)]
+fn decode_layout_key(mapping: i16) -> Option<(Key, u8)> {
+    let [vk, mask] = mapping.to_le_bytes();
+    (mapping != -1 && vk != 0 && mask & !7 == 0).then_some((Key::Other(u32::from(vk)), mask))
+}
+
+#[cfg(not(windows))]
+fn map_layout_key(_: char, _: (isize, u32)) -> Result<(Key, u8), String> {
+    Err("Entrada nativa exige Windows.".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_operator_keys_and_shortcuts_resolve_to_virtual_keys() {
+        let mut args = PressKeyArgs { hwnd: None, key: String::new(), ctrl: false, alt: false, shift: false, meta: false };
+        for (input, expected) in [("+", Key::Add), ("-", Key::Subtract), ("*", Key::Multiply), ("/", Key::Divide), ("Enter", Key::Return)] {
+            assert_eq!(keyboard_stroke(input, &args, (0, 0)).unwrap(), (expected, vec![]));
+        }
+        args.ctrl = true;
+        args.alt = true;
+        args.shift = true;
+        assert_eq!(keyboard_stroke("A", &args, (0, 0)).unwrap(),
+            (Key::Other(u32::from(b'A')), vec![Key::Control, Key::Alt, Key::Shift]));
+        assert!(keyboard_stroke("unsupported-key", &args, (0, 0)).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_layout_masks_keep_virtual_key_and_required_modifiers() {
+        assert_eq!(decode_layout_key(0x01bb), Some((Key::Other(0xbb), 1)));
+        assert_eq!(decode_layout_key(0x0645), Some((Key::Other(0x45), 6)));
+        assert_eq!(decode_layout_key(-1), None);
+        assert_eq!(decode_layout_key(0x0845), None);
+    }
 
     #[test]
     fn image_to_norm_rejects_out_of_bounds_and_maps_edges() {

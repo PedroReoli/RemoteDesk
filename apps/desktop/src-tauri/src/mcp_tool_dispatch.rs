@@ -45,6 +45,8 @@ fn classify_error(denied: bool, msg: &str) -> (&'static str, &'static str, bool)
         ("FOCUS_NOT_CONFIRMED", "activate_target_window", true)
     } else if msg.starts_with("KEYBOARD_TARGET_REQUIRED:") {
         ("KEYBOARD_TARGET_REQUIRED", "call_remotedesk_get_active_window", true)
+    } else if msg.starts_with("UNSUPPORTED_KEY:") {
+        ("UNSUPPORTED_KEY", "use_named_key_or_remotedesk_type", false)
     } else if msg.contains("pausado") {
         ("CONTROL_PAUSED", "resume_control", true)
     } else if msg.contains("expirad") {
@@ -118,6 +120,9 @@ pub async fn dispatch_tool_call(
             Some(s) => json!({
                 "oauthActive": s.client.mode == "oauth" && s.active,
                 "sessionActive": s.active,
+                "authorizationState": if !s.active { "session_inactive" }
+                    else if s.permissions == Default::default() { "awaiting_local_consent" }
+                    else { "authorized" },
                 "revoked": s.revoked,
                 "controlPaused": s.control_paused,
                 "remainingSeconds": s.remaining_seconds,
@@ -129,7 +134,7 @@ pub async fn dispatch_tool_call(
                 "readiness": summary,
                 "authorizedAppsCount": list_authorized_apps_catalog().len()
             }),
-            None => json!({ "oauthActive": false, "sessionActive": false, "readiness": summary }),
+            None => json!({ "oauthActive": false, "sessionActive": false, "authorizationState": "session_inactive", "readiness": summary }),
         };
         audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "permissions");
         return Ok(text_result(payload));

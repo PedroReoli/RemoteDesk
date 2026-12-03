@@ -51,6 +51,11 @@ impl NativeDevice {
         target: (isize, u32),
         input: NativeInput,
     ) -> Result<(), String> {
+        self.bind_keyboard_target(permit, target)?;
+        self.input(permit, input)
+    }
+
+    fn bind_keyboard_target(&mut self, permit: &Permit<'_>, target: (isize, u32)) -> Result<(), String> {
         if crate::native_pointer::focus_identity(permit)? != target {
             return Err("FOCUS_NOT_CONFIRMED: A janela de destino perdeu o foco.".to_owned());
         }
@@ -58,7 +63,29 @@ impl NativeDevice {
             return Err("FOCUS_NOT_CONFIRMED: Há entrada pendente em outra janela.".to_owned());
         }
         self.focus = Some(target);
-        self.input(permit, input)
+        Ok(())
+    }
+
+    pub(crate) fn press_key_for_window(
+        &mut self,
+        permit: &Permit<'_>,
+        target: (isize, u32),
+        key: Key,
+        modifiers: &[Key],
+    ) -> Result<(), String> {
+        self.bind_keyboard_target(permit, target)?;
+        for &modifier in modifiers {
+            self.key(permit, modifier, true)?;
+        }
+        self.key(permit, key, true)?;
+        self.key(permit, key, false)?;
+        for &modifier in modifiers.iter().rev() {
+            self.key(permit, modifier, false)?;
+        }
+        if self.keys.is_empty() && self.buttons.is_empty() {
+            self.focus = None;
+        }
+        Ok(())
     }
 
     fn guard(&self, target: Option<(i32, i32)>) -> Result<InputGuard, String> {

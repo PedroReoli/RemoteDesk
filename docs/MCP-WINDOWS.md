@@ -12,15 +12,19 @@ node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALA
 
 No app, abra **Agentes** e clique em **Ligar MCP**, depois **Opções → Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
 
-Você pode escolher o perfil com o MCP desligado. A solicitação fica pendente e, quando o cliente autenticar e consultar as ferramentas, o RemoteDesk abre uma confirmação no Windows. Se o cliente já estiver conectado, escolher o perfil abre a confirmação na hora. **Completo** inclui todos os monitores atuais enumerados no aviso e habilita as capacidades do catálogo para essa sessão. Use **Monitores** para mudar o foco ou revogar acesso. Para liberar leitura ou escrita de arquivos, autorize a pasta em **Pastas adicionais e catálogo de aplicativos → Adicionar pasta**.
+Você pode preparar o perfil com o MCP desligado. Depois que o cliente autenticar e inicializar, selecione o perfil na aba **Agentes** para autorizar o cliente indicado na tela. Esse clique é a aprovação local. **Completo** inclui todos os monitores atuais e as capacidades do catálogo para essa sessão. Use **Monitores** para mudar o foco ou revogar acesso. Para liberar leitura ou escrita de arquivos, autorize a pasta em **Pastas adicionais e catálogo de aplicativos → Adicionar pasta**.
 
-O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. As opções salvas ficam disponíveis ao reabrir ou atualizar o app. Uma nova sessão precisa de autorização local. Selecionar novamente um perfil que já tem as mesmas permissões e monitores na sessão ativa mantém a concessão vigente.
+O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
+
+O catálogo continua com 41 ferramentas durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo os argumentos de um release anterior.
 
 Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
 A confirmação local do perfil **Completo** também autoriza abrir páginas, navegar, clicar, preencher campos e rolar no navegador isolado enquanto a sessão estiver ativa. O navegador usa um perfil temporário sem os cookies do perfil pessoal. A pausa do controle bloqueia a interação do agente.
 
 Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor autorizado. Se o cliente ainda usar um catálogo sem esse campo, chame `remotedesk_get_active_window` antes do teclado. O RemoteDesk usa a janela confirmada nessa sessão e confere novamente o foco e o processo antes de enviar as teclas. Depois de solicitar uma troca de foco, consulte a janela ativa de novo para enviar teclado sem `hwnd`.
+
+`remotedesk_press_key` usa as teclas de operação do teclado numérico para `+`, `-`, `*` e `/` sem modificadores. Os demais caracteres usam o layout da janela de destino ou retornam `UNSUPPORTED_KEY` quando não têm tecla correspondente. Use `remotedesk_type` para texto Unicode. `eventSent` confirma o envio ao Windows, e o efeito no aplicativo pode ser verificado por captura.
 
 A ativação exige controle ativo no monitor selecionado. O app espera a restauração de uma janela minimizada e confirma o foco pelo HWND e pelo PID após tentativas limitadas. Se o Windows mantiver outra janela em primeiro plano, a ferramenta retorna `FOCUS_NOT_CONFIRMED` e o teclado só pode ser enviado após verificar novamente o destino.
 

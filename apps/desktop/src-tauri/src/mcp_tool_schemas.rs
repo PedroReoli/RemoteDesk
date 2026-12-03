@@ -226,7 +226,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_press_key",
-            "description": "Envia tecla ou atalho permitido à janela de destino em foco no monitor autorizado. Informe hwnd ou chame remotedesk_get_active_window antes de enviar a tecla.",
+            "description": "Envia tecla ou atalho à janela em foco no monitor autorizado. Informe hwnd ou consulte remotedesk_get_active_window. Usa teclado numérico para +, -, * e / sem modificadores. Para texto Unicode use remotedesk_type. O sucesso indica o envio do evento; confirme o efeito no aplicativo.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
