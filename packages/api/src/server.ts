@@ -191,7 +191,14 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   })
 
   server.register(async (service) => {
-    service.get('/', async (_request, reply) => reply.redirect('/site'))
+    service.get('/', {
+      schema: {
+        operationId: 'redirectToLanding',
+        summary: 'Redireciona para a página do RemoteDesk',
+        tags: ['landing'],
+        response: { 302: { description: 'Redirecionamento para /site', type: 'null' } },
+      },
+    }, async (_request, reply) => reply.redirect('/site'))
     const healthResponse = { type: 'object', properties: { status: { type: 'string' }, service: { type: 'string' }, timestamp: { type: 'string' }, version: { type: 'string' } } }
   service.get('/healthz', { schema: { operationId: 'healthz', summary: 'Liveness check', tags: ['service'], response: { 200: healthResponse } } }, async () => ({ status: 'ok', service: 'domus-remotedesk-api', timestamp: new Date().toISOString(), version: API_VERSION }))
   service.get('/readyz', { schema: { operationId: 'readyz', summary: 'Readiness check', description: 'Checks connectivity to the configured database.', tags: ['service'], response: { 200: { type: 'object', properties: { status: { type: 'string' } } }, 503: { type: 'object', properties: { status: { type: 'string' } } } } } }, async (request, reply) => {

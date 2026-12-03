@@ -633,7 +633,14 @@ function buildLandingHtml(nonce: { script: string; style: string }): string {
 }
 
 export const landingRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/assets/support-invite.js', async (_request, reply) => reply
+  app.get('/assets/support-invite.js', {
+    schema: {
+      operationId: 'getSupportInviteScript',
+      summary: 'JavaScript da página pública de convite',
+      tags: ['support'],
+      response: { 200: { description: 'Script de abertura do aplicativo', content: { 'application/javascript': { schema: { type: 'string' } } } } },
+    },
+  }, async (_request, reply) => reply
     .type('application/javascript; charset=utf-8')
     .header('cache-control', 'no-store')
     .send(`const open = document.getElementById('open-invite');
@@ -642,7 +649,14 @@ if (location.protocol === 'https:' && code.length === 86 && /^RD1\\.[A-Za-z0-9_-
   open.href = 'domus-remotedesk://invite/?link=' + encodeURIComponent(location.origin + '/convite#' + code);
   open.hidden = false;
 }`))
-  app.get('/convite', async (_request, reply) => reply
+  app.get('/convite', {
+    schema: {
+      operationId: 'getSupportInvitePage',
+      summary: 'Página pública que encaminha o convite ao aplicativo',
+      tags: ['support'],
+      response: { 200: { description: 'Página de abertura do convite', content: { 'text/html': { schema: { type: 'string' } } } } },
+    },
+  }, async (_request, reply) => reply
     .type('text/html; charset=utf-8')
     .header('cache-control', 'no-store')
     .header('referrer-policy', 'no-referrer')
