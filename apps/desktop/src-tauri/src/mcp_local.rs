@@ -348,14 +348,14 @@ pub async fn mcp_tunnel_start(
 
 #[cfg(windows)]
 #[tauri::command]
-pub fn mcp_tunnel_status(state: tauri::State<'_, LocalMcp>) -> Option<TunnelStatus> {
-    let current = state.inner.lock().ok()?;
-    let endpoint = current.as_ref().filter(|value| value.state.valid())?;
-    let tunnel = endpoint.tunnel.as_ref()?;
-    Some(TunnelStatus {
+pub async fn mcp_tunnel_status(state: tauri::State<'_, LocalMcp>) -> Result<Option<TunnelStatus>, ()> {
+    let Ok(current) = state.inner.lock() else { return Ok(None); };
+    let Some(endpoint) = current.as_ref().filter(|value| value.state.valid()) else { return Ok(None); };
+    let Some(tunnel) = endpoint.tunnel.as_ref() else { return Ok(None); };
+    Ok(Some(TunnelStatus {
         id: tunnel.id.clone(),
         running: tunnel.running(),
-    })
+    }))
 }
 
 #[tauri::command]
@@ -387,10 +387,10 @@ pub async fn mcp_pc_start(
 }
 
 #[tauri::command]
-pub fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Option<String> {
-    let current = state.inner.lock().ok()?;
-    let endpoint = current.as_ref().filter(|value| value.state.valid())?;
-    Some(endpoint.state.web.as_ref()?.url.as_str().to_owned())
+pub async fn mcp_pc_web_url(state: tauri::State<'_, LocalMcp>) -> Result<Option<String>, ()> {
+    let Ok(current) = state.inner.lock() else { return Ok(None); };
+    let Some(endpoint) = current.as_ref().filter(|value| value.state.valid()) else { return Ok(None); };
+    Ok(endpoint.state.web.as_ref().map(|w| w.url.as_str().to_owned()))
 }
 
 fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
@@ -422,8 +422,8 @@ fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn mcp_pc_approval_available(state: tauri::State<'_, LocalMcp>) -> bool {
-    pilot_approval_code(&state).is_some()
+pub async fn mcp_pc_approval_available(state: tauri::State<'_, LocalMcp>) -> Result<bool, ()> {
+    Ok(pilot_approval_code(&state).is_some())
 }
 
 #[tauri::command]
@@ -432,8 +432,8 @@ pub fn mcp_pc_approval_code(state: tauri::State<'_, LocalMcp>) -> Option<String>
 }
 
 #[tauri::command]
-pub fn mcp_local_status(state: tauri::State<'_, LocalMcp>) -> PairingStatus {
-    state.status()
+pub async fn mcp_local_status(state: tauri::State<'_, LocalMcp>) -> Result<PairingStatus, ()> {
+    Ok(state.status())
 }
 
 #[tauri::command]

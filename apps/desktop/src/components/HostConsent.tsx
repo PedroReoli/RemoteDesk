@@ -15,13 +15,23 @@ export function useHostConsentStatus() {
     if (!hasNativeAgent()) return
     let mounted = true
     let pending = false
+    let lastJson = '[]'
     const refresh = async () => {
       if (pending) return
       pending = true
       try {
         const rows = await hostConsentStatus()
-        if (mounted) { setEntries(rows); setUnavailable(false) }
-      } catch { if (mounted) { setUnavailable(true); setEntries([]) } }
+        if (mounted) {
+          const nextJson = JSON.stringify(rows)
+          if (nextJson !== lastJson) { lastJson = nextJson; setEntries(rows) }
+          setUnavailable(false)
+        }
+      } catch {
+        if (mounted) {
+          setUnavailable(true)
+          if (lastJson !== '[]') { lastJson = '[]'; setEntries([]) }
+        }
+      }
       finally { pending = false }
     }
     void refresh()

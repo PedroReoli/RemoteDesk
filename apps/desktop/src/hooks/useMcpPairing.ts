@@ -145,35 +145,66 @@ export function useMcpPairing(record: UiDiagnostic) {
     if (!available || busy) return
     let active = true
     let timer: number
+    let lastTunnelJson = ''
+    let lastSessionJson = ''
+    let lastAuditJson = ''
     async function poll() {
+      let nextDelay = 1500
       try {
-        const [next, transport, url, canApprove, sessionSnap, auditItems] = await Promise.all([
-          invoke<Status>('mcp_local_status'),
-          invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
-          invoke<string | null>('mcp_pc_web_url').catch(() => null),
-          invoke<boolean>('mcp_pc_approval_available').catch(() => false),
-          invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null),
-          invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []),
-        ])
-        if (active) {
-          setStatus(next)
-          setTunnel(typeof transport?.id === 'string' ? transport : null)
-          setWebUrl(typeof url === 'string' ? url : null)
-          setApprovalAvailable(canApprove === true)
-          setAgentSession(sessionSnap && typeof sessionSnap === 'object' ? sessionSnap : null)
-          setAgentAudit(Array.isArray(auditItems) ? auditItems : [])
+        const next = await invoke<Status>('mcp_local_status')
+        if (!active) return
+        setStatus(prev => (prev === next ? prev : next))
+        if (next === 'off') {
+          nextDelay = 2000
+          if (lastTunnelJson !== '') { lastTunnelJson = ''; setTunnel(null) }
+          setWebUrl(prev => (prev === null ? prev : null))
+          setApprovalAvailable(prev => (prev ? false : prev))
+          if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
+          if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
+        } else {
+          const [transport, url, canApprove, sessionSnap, auditItems] = await Promise.all([
+            invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
+            invoke<string | null>('mcp_pc_web_url').catch(() => null),
+            invoke<boolean>('mcp_pc_approval_available').catch(() => false),
+            invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null),
+            invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []),
+          ])
+          if (!active) return
+          const nextTunnel = typeof transport?.id === 'string' ? transport : null
+          const nextTunnelJson = nextTunnel ? JSON.stringify(nextTunnel) : ''
+          if (nextTunnelJson !== lastTunnelJson) {
+            lastTunnelJson = nextTunnelJson
+            setTunnel(nextTunnel)
+          }
+          const nextUrl = typeof url === 'string' ? url : null
+          setWebUrl(prev => (prev === nextUrl ? prev : nextUrl))
+          const nextCanApprove = canApprove === true
+          setApprovalAvailable(prev => (prev === nextCanApprove ? prev : nextCanApprove))
+          const nextSession = sessionSnap && typeof sessionSnap === 'object' ? sessionSnap : null
+          const nextSessionJson = nextSession ? JSON.stringify(nextSession) : ''
+          if (nextSessionJson !== lastSessionJson) {
+            lastSessionJson = nextSessionJson
+            setAgentSession(nextSession)
+          }
+          const nextAudit = Array.isArray(auditItems) ? auditItems : []
+          const nextAuditJson = nextAudit.length > 0 ? JSON.stringify(nextAudit) : ''
+          if (nextAuditJson !== lastAuditJson) {
+            lastAuditJson = nextAuditJson
+            setAgentAudit(nextAudit)
+          }
         }
       } catch {
         if (active) {
-          setStatus('off')
-          setTunnel(null)
-          setWebUrl(null)
-          setApprovalAvailable(false)
-          setAgentSession(null)
-          setAgentAudit([])
+          nextDelay = 2000
+          setStatus(prev => (prev === 'off' ? prev : 'off'))
+          if (lastTunnelJson !== '') { lastTunnelJson = ''; setTunnel(null) }
+          setWebUrl(prev => (prev === null ? prev : null))
+          setApprovalAvailable(prev => (prev ? false : prev))
+          if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
+          if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
         }
       } finally {
-        if (active) timer = window.setTimeout(() => void poll(), 1000)
+        if (active) timer = window.setTimeout(() => void poll(), nextDelay)
       }
     }
     void poll()

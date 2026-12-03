@@ -9,15 +9,15 @@ use crate::{
 use std::sync::Arc;
 
 #[tauri::command]
-pub fn mcp_agent_session_snapshot(
+pub async fn mcp_agent_session_snapshot(
     state: tauri::State<'_, LocalMcp>,
-) -> Option<AgentSessionSnapshot> {
-    state.active_session()?.0.snapshot()
+) -> Result<Option<AgentSessionSnapshot>, String> {
+    Ok(state.active_session().and_then(|(s, _)| s.snapshot()))
 }
 
 #[tauri::command]
-pub fn mcp_agent_audit_log(state: tauri::State<'_, LocalMcp>) -> Vec<AuditEntry> {
-    state.audit_entries()
+pub async fn mcp_agent_audit_log(state: tauri::State<'_, LocalMcp>) -> Result<Vec<AuditEntry>, String> {
+    Ok(state.audit_entries())
 }
 
 #[tauri::command]

@@ -37,8 +37,8 @@ impl StartupState {
 }
 
 #[tauri::command]
-pub fn get_startup_status(state: tauri::State<'_, StartupState>) -> Status {
-    state.status()
+pub async fn get_startup_status(state: tauri::State<'_, StartupState>) -> Result<Status, ()> {
+    Ok(state.status())
 }
 
 pub fn marker(stage: &'static str) {
