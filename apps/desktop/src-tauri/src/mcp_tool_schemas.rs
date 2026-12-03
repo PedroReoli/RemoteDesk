@@ -212,23 +212,27 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_type",
-            "description": "Digita texto (máx. 500 chars) na janela em foco no monitor autorizado.",
+            "description": "Digita texto (até 500 caracteres) se a janela indicada estiver em foco no monitor autorizado. Obtenha o hwnd com remotedesk_get_active_window ou remotedesk_list_windows.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
-                "required": ["text"],
-                "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 500 } },
+                "required": ["hwnd", "text"],
+                "properties": {
+                    "hwnd": { "type": "integer" },
+                    "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+                },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "remotedesk_press_key",
-            "description": "Envia tecla ou atalho permitido na janela em foco.",
+            "description": "Envia tecla ou atalho permitido se a janela indicada por hwnd estiver em foco no monitor autorizado.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
-                "required": ["key"],
+                "required": ["hwnd", "key"],
                 "properties": {
+                    "hwnd": { "type": "integer" },
                     "key": { "type": "string", "minLength": 1, "maxLength": 32 },
                     "ctrl": { "type": "boolean", "default": false },
                     "alt": { "type": "boolean", "default": false },
@@ -284,7 +288,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_focus_window",
-            "description": "Restaura e foca uma janela externa pelo hwnd.",
+            "description": "Solicita o foco de uma janela externa pelo hwnd e confirma se o Windows a colocou em primeiro plano.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
@@ -372,8 +376,8 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_browser_open",
-            "description": "Abre uma URL http/https em nova aba do navegador isolado (perfil temporário, sem cookies do usuário) após confirmação.",
-            "annotations": { "readOnlyHint": false, "openWorldHint": true },
+            "description": "Abre uma URL http/https em nova aba do navegador isolado, no perfil temporário autorizado na sessão.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": true },
             "inputSchema": {
                 "type": "object",
                 "required": ["url"],
@@ -383,7 +387,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_browser_navigate",
-            "description": "Navega para uma URL http/https na aba atual do navegador isolado após confirmação.",
+            "description": "Navega para uma URL http/https na aba atual do navegador isolado autorizado na sessão.",
             "annotations": { "readOnlyHint": false, "openWorldHint": true },
             "inputSchema": {
                 "type": "object",
@@ -426,8 +430,8 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_browser_scroll",
-            "description": "Rola a página no navegador isolado.",
-            "annotations": { "readOnlyHint": false, "openWorldHint": false },
+            "description": "Move a posição de leitura na aba do navegador isolado, sem clicar ou preencher campos.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
                 "properties": { "x": { "type": "integer", "default": 0 }, "y": { "type": "integer", "default": 400 }, "tabId": { "type": "string" } },

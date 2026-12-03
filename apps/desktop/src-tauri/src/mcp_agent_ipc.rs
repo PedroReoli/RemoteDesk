@@ -150,6 +150,7 @@ pub async fn mcp_agent_grant_permissions(
         }
         if permissions.execute_catalog {
             caps.push("• Executar catálogo administrativo aprovado");
+            caps.push("• Abrir páginas e interagir no navegador isolado durante a sessão");
         }
         let summary = caps.join("\n");
         let monitors = stamps.iter()

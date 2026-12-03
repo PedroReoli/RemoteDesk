@@ -97,6 +97,9 @@ pub fn validate_http_url(raw: &str) -> Result<String, String> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Apenas URLs http:// ou https:// são permitidas.".to_owned());
     }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("URLs com credenciais não são permitidas.".to_owned());
+    }
     Ok(url.into())
 }
 
@@ -233,23 +236,11 @@ pub async fn run_browser_op(
     value: Option<&str>,
     scroll_xy: Option<(i32, i32)>,
 ) -> Result<Value, String> {
-    if let Some(u) = url {
-        let validated = validate_http_url(u)?;
-        if matches!(op, "open" | "navigate") {
-            let confirmed = session
-                .confirm(
-                    "RemoteDesk: confirmar navegação no navegador isolado",
-                    &format!("O agente MCP solicitou abrir/navegar para:\n{validated}"),
-                    "O navegador executa em perfil temporário isolado, sem acesso aos seus cookies ou senhas salvos.",
-                )
-                .await;
-            if !confirmed {
-                return Err("Navegação recusada pelo usuário no Windows.".to_owned());
-            }
-        }
-    }
-
-    let port = browser_manager().ensure_running()?;
+    let url = url.map(validate_http_url).transpose()?;
+    let port = session.with_session(|state| {
+        verify_browser_permission(state.permissions.execute_catalog, state.control_paused, op)?;
+        browser_manager().ensure_running()
+    })?;
     let payload = json!({
         "port": port,
         "op": op,
@@ -286,6 +277,16 @@ pub async fn run_browser_op(
     serde_json::from_str(out.trim()).map_err(|_| "Resposta inválida do navegador isolado.".to_owned())
 }
 
+fn verify_browser_permission(authorized: bool, paused: bool, op: &str) -> Result<(), String> {
+    if !authorized {
+        return Err("Permissão para usar o navegador isolado não concedida.".to_owned());
+    }
+    if paused && !matches!(op, "snapshot" | "text") {
+        return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,5 +297,16 @@ mod tests {
         assert!(validate_http_url("http://127.0.0.1:3000").is_ok());
         assert!(validate_http_url("file:///C:/Windows/win.ini").is_err());
         assert!(validate_http_url("javascript:alert(1)").is_err());
+        assert!(validate_http_url("https://usuario:senha@example.com").is_err());
+    }
+
+    #[test]
+    fn session_grant_covers_browser_actions_and_human_pause_blocks_mutations() {
+        for op in ["open", "navigate", "click", "fill", "scroll", "close"] {
+            assert!(verify_browser_permission(true, false, op).is_ok());
+            assert!(verify_browser_permission(true, true, op).is_err());
+            assert!(verify_browser_permission(false, false, op).is_err());
+        }
+        assert!(verify_browser_permission(true, true, "text").is_ok());
     }
 }

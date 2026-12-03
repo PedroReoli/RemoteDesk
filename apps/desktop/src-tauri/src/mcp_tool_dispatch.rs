@@ -41,6 +41,8 @@ fn text_result(val: Value) -> Value {
 fn classify_error(denied: bool, msg: &str) -> (&'static str, &'static str, bool) {
     if msg.starts_with("INVALID_INTENT_LENGTH:") {
         ("INVALID_INTENT_LENGTH", "shorten_intent_to_60_chars", true)
+    } else if msg.starts_with("FOCUS_NOT_CONFIRMED:") {
+        ("FOCUS_NOT_CONFIRMED", "activate_target_window", true)
     } else if msg.contains("pausado") {
         ("CONTROL_PAUSED", "resume_control", true)
     } else if msg.contains("expirad") {
@@ -316,11 +318,11 @@ pub async fn dispatch_tool_call(
         }
         "remotedesk_type" => {
             if !perms.input_control { Err((true, "Permissão 'inputControl' não concedida.".into())) }
-            else { serde_json::from_value::<TypeArgs>(args).map_err(|_| (false, "Argumentos inválidos.".into())).and_then(|p| execute_type(session, p).map(text_result).map_err(|e| (false, e))) }
+            else { serde_json::from_value::<TypeArgs>(args).map_err(|_| (false, "Informe o hwnd da janela de destino e o texto.".into())).and_then(|p| execute_type(session, p).map(text_result).map_err(|e| (false, e))) }
         }
         "remotedesk_press_key" => {
             if !perms.input_control { Err((true, "Permissão 'inputControl' não concedida.".into())) }
-            else { serde_json::from_value::<PressKeyArgs>(args).map_err(|_| (false, "Argumentos inválidos.".into())).and_then(|p| execute_press_key(session, p).map(text_result).map_err(|e| (false, e))) }
+            else { serde_json::from_value::<PressKeyArgs>(args).map_err(|_| (false, "Informe o hwnd da janela de destino e a tecla.".into())).and_then(|p| execute_press_key(session, p).map(text_result).map_err(|e| (false, e))) }
         }
         "remotedesk_list_apps" => {
             if !perms.execute_catalog { Err((true, "Permissão 'executeCatalog' não concedida.".into())) }
@@ -345,7 +347,15 @@ pub async fn dispatch_tool_call(
         }
         "remotedesk_focus_window" => {
             if !perms.execute_catalog && !perms.input_control { Err((true, "Permissão 'executeCatalog' ou 'inputControl' necessária.".into())) }
-            else { serde_json::from_value::<HwndArgs>(args).map_err(|_| (false, "Informe hwnd válido.".into())).and_then(|p| focus_window(p).map(text_result).map_err(|e| (false, e))) }
+            else {
+                match serde_json::from_value::<HwndArgs>(args) {
+                    Ok(p) => tokio::task::spawn_blocking(move || focus_window(p))
+                        .await
+                        .map_err(|_| (false, "Não foi possível verificar o foco.".to_owned()))
+                        .and_then(|result| result.map(text_result).map_err(|error| (false, error))),
+                    Err(_) => Err((false, "Informe hwnd válido.".into())),
+                }
+            }
         }
         "remotedesk_minimize_window" => {
             if !perms.execute_catalog && !perms.input_control { Err((true, "Permissão 'executeCatalog' ou 'inputControl' necessária.".into())) }

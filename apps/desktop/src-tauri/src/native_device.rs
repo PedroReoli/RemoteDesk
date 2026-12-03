@@ -45,6 +45,22 @@ impl InputGuard {
     }
 }
 impl NativeDevice {
+    pub(crate) fn input_for_window(
+        &mut self,
+        permit: &Permit<'_>,
+        target: (isize, u32),
+        input: NativeInput,
+    ) -> Result<(), String> {
+        if crate::native_pointer::focus_identity(permit)? != target {
+            return Err("FOCUS_NOT_CONFIRMED: A janela de destino perdeu o foco.".to_owned());
+        }
+        if self.focus.is_some_and(|held| held != target) {
+            return Err("FOCUS_NOT_CONFIRMED: Há entrada pendente em outra janela.".to_owned());
+        }
+        self.focus = Some(target);
+        self.input(permit, input)
+    }
+
     fn guard(&self, target: Option<(i32, i32)>) -> Result<InputGuard, String> {
         Ok(InputGuard {
             monitor: self.monitor.clone(),

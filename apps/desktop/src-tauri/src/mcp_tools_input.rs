@@ -54,12 +54,14 @@ pub struct ScrollArgs {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeArgs {
+    pub hwnd: isize,
     pub text: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PressKeyArgs {
+    pub hwnd: isize,
     pub key: String,
     #[serde(default)]
     pub ctrl: bool,
@@ -86,7 +88,7 @@ pub fn image_to_norm(x: f64, y: f64, width: u32, height: u32) -> Result<(f64, f6
 }
 
 #[cfg(windows)]
-pub fn verify_safe_input_environment(require_external_foreground: bool) -> Result<(), String> {
+fn verify_safe_input_environment(expected_window: Option<isize>) -> Result<Option<(isize, u32)>, String> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
@@ -130,11 +132,12 @@ pub fn verify_safe_input_environment(require_external_foreground: bool) -> Resul
             "Entrada bloqueada no desktop '{desk_name}' (área de trabalho segura)."
         ));
     }
-    if !require_external_foreground {
-        return Ok(());
-    }
+    let Some(expected_window) = expected_window else { return Ok(None) };
 
     let hwnd = unsafe { GetForegroundWindow() };
+    if expected_window == 0 || hwnd as isize != expected_window {
+        return Err("FOCUS_NOT_CONFIRMED: Ative a janela de destino antes de enviar teclas.".to_owned());
+    }
     let mut pid = 0u32;
     if hwnd.is_null()
         || unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } == 0
@@ -174,11 +177,11 @@ pub fn verify_safe_input_environment(require_external_foreground: bool) -> Resul
     if !info_ok || elevation.TokenIsElevated != 0 {
         return Err("Entrada bloqueada: janela em foco está elevada (UAC/Administrador).".to_owned());
     }
-    Ok(())
+    Ok(Some((expected_window, pid)))
 }
 
 #[cfg(not(windows))]
-pub fn verify_safe_input_environment() -> Result<(), String> {
+fn verify_safe_input_environment(_: Option<isize>) -> Result<Option<(isize, u32)>, String> {
     Err("Entrada nativa exige Windows.".to_owned())
 }
 
@@ -193,7 +196,7 @@ fn validate_button(button: &str) -> Result<String, String> {
 
 pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<Value, String> {
     let button = validate_button(&args.button)?;
-    verify_safe_input_environment(false)?;
+    verify_safe_input_environment(None)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para clicar.".to_owned());
@@ -267,7 +270,7 @@ pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<V
 
 pub fn execute_drag(manager: &AgentSessionManager, args: DragArgs) -> Result<Value, String> {
     let button = validate_button(&args.button)?;
-    verify_safe_input_environment(false)?;
+    verify_safe_input_environment(None)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para arrastar.".to_owned());
@@ -337,7 +340,7 @@ pub fn execute_scroll(manager: &AgentSessionManager, args: ScrollArgs) -> Result
     if !args.delta_x.is_finite() || !args.delta_y.is_finite() {
         return Err("Deltas de rolagem inválidos.".to_owned());
     }
-    verify_safe_input_environment(false)?;
+    verify_safe_input_environment(None)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para rolar.".to_owned());
@@ -415,7 +418,8 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
             "Texto excede o limite de {MAX_TYPE_CHARS} caracteres por chamada."
         ));
     }
-    verify_safe_input_environment(true)?;
+    let target = verify_safe_input_environment(Some(args.hwnd))?
+        .ok_or("FOCUS_NOT_CONFIRMED: Janela de destino não verificável.")?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());
@@ -440,8 +444,9 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
         let dev = s.device.as_mut().unwrap();
         let char_count = args.text.chars().count();
         let res = lease.with_io(true, |permit| {
-            dev.input(
+            dev.input_for_window(
                 permit,
+                target,
                 NativeInput::Keyboard(KeyboardInputPayload {
                     kind: "type".to_owned(),
                     key: None,
@@ -476,7 +481,8 @@ pub fn execute_press_key(
     {
         return Err("Combinação de teclas de sistema bloqueada por segurança.".to_owned());
     }
-    verify_safe_input_environment(true)?;
+    let target = verify_safe_input_environment(Some(args.hwnd))?
+        .ok_or("FOCUS_NOT_CONFIRMED: Janela de destino não verificável.")?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());
@@ -520,8 +526,8 @@ pub fn execute_press_key(
             meta: args.meta,
         });
         let res = lease.with_io(true, |permit| {
-            dev.input(permit, down)?;
-            dev.input(permit, up)
+            dev.input_for_window(permit, target, down)?;
+            dev.input_for_window(permit, target, up)
         });
         if res.is_err() {
             let _ = dev.release();

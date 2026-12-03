@@ -133,15 +133,27 @@ fn validate_external_hwnd(raw: isize) -> Result<(windows_sys::Win32::Foundation:
 
 #[cfg(windows)]
 pub fn focus_window(args: HwndArgs) -> Result<Value, String> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SetForegroundWindow, ShowWindow, SW_RESTORE};
-    let (hwnd, info) = validate_external_hwnd(args.hwnd)?;
-    unsafe {
-        ShowWindow(hwnd, SW_RESTORE);
-        if SetForegroundWindow(hwnd) == 0 {
-            return Err("Windows recusou focar a janela (pode exigir interação local ou elevação).".to_owned());
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
+    };
+    let (hwnd, before) = validate_external_hwnd(args.hwnd)?;
+    if unsafe { GetForegroundWindow() } != hwnd {
+        if unsafe { IsIconic(hwnd) } != 0 {
+            unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
         }
+        unsafe { SetForegroundWindow(hwnd) };
     }
-    Ok(json!({ "ok": true, "window": info }))
+    for _ in 0..6 {
+        if unsafe { GetForegroundWindow() } == hwnd {
+            let (_, current) = validate_external_hwnd(args.hwnd)?;
+            if current.pid == before.pid {
+                return Ok(json!({ "ok": true, "focused": true, "window": current }));
+            }
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    Err("FOCUS_NOT_CONFIRMED: O Windows não colocou a janela solicitada em primeiro plano. Peça ao usuário para ativá-la antes de enviar teclas.".to_owned())
 }
 
 #[cfg(windows)]

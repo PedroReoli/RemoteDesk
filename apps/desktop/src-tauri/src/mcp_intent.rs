@@ -22,9 +22,10 @@ pub fn requires_intent(tool_name: &str) -> bool {
             | "remotedesk_move_window"
             | "remotedesk_dev_test"
             | "remotedesk_dev_build"
+            | "remotedesk_browser_open"
             | "remotedesk_browser_navigate"
             | "remotedesk_browser_click"
-            | "remotedesk_browser_type"
+            | "remotedesk_browser_fill"
             | "remotedesk_browser_scroll"
             | "remotedesk_browser_back"
             | "remotedesk_browser_eval"
@@ -105,6 +106,12 @@ pub fn build_factual_operation(tool_name: &str, args: &Value) -> String {
         }
         "remotedesk_write_file" => "Escrita em arquivo no workspace autorizado".to_owned(),
         "remotedesk_apply_patch" => "Aplicação de patch em arquivo autorizado".to_owned(),
+        "remotedesk_browser_open" => "Abrir aba no navegador isolado".to_owned(),
+        "remotedesk_browser_navigate" => "Navegar na aba isolada".to_owned(),
+        "remotedesk_browser_click" => "Clicar em elemento da aba isolada".to_owned(),
+        "remotedesk_browser_fill" => "Preencher campo na aba isolada".to_owned(),
+        "remotedesk_browser_scroll" => "Rolar a aba isolada".to_owned(),
+        "remotedesk_browser_close_tab" => "Fechar a aba isolada".to_owned(),
         "remotedesk_manage_app" => {
             let action = args["action"].as_str().unwrap_or("?");
             format!("Gerenciamento de aplicativo ({action})")

@@ -202,7 +202,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </Button>
             <Button type="button" aria-pressed={(chosenPreset ?? activePreset) === 'full'} variant={(chosenPreset ?? activePreset) === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('full', FULL_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
-              <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos e catálogo. Arquivos nas pastas autorizadas.</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos, catálogo e navegador isolado. Arquivos nas pastas autorizadas.</span>
             </Button>
             <Button type="button" aria-pressed={(chosenPreset ?? activePreset) === 'custom'} variant={(chosenPreset ?? activePreset) === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(choice?.profile === 'custom' ? choice.permissions : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
@@ -357,7 +357,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                 ['filesWrite', 'Criar/editar arquivos'],
                 ['screenView', 'Ver tela e monitores'],
                 ['inputControl', 'Controlar mouse e teclado'],
-                ['executeCatalog', 'Catálogo administrativo'],
+                ['executeCatalog', 'Catálogo administrativo e navegador isolado'],
               ] as const).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-2 text-xs">
                   <Checkbox disabled={pairing.busy} checked={customDraft[key]} onChange={e => toggle(key, e.target.checked)} />
