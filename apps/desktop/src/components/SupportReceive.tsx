@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
-import { Select } from './ui/select'
+import { ChoiceGroup } from './ui/choice-group'
 
 import type { ReceivePage } from './LeftSidebar'
 
@@ -29,8 +29,14 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   const [scope, setScope] = useState<'VIEW' | 'CONTROL'>('VIEW')
   const [acknowledged, setAcknowledged] = useState(false)
   const [code, setCode] = useState<SupportCode | null>(null)
+  const [codeVisible, setCodeVisible] = useState(false)
   const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const hide = () => setCodeVisible(false)
+    window.addEventListener('blur', hide)
+    return () => window.removeEventListener('blur', hide)
+  }, [])
   const [error, setError] = useState('')
   const [requestsError, setRequestsError] = useState(false)
   const [snapshotError, setSnapshotError] = useState(false)
@@ -148,10 +154,18 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
         <p className="text-xs leading-5 text-domus-muted">Envie o convite só ao técnico esperado. Você confirma a identidade e escolhe a tela no Windows.</p>
-        <div className="grid gap-3 md:grid-cols-2"><Label htmlFor="support-kind">Tipo de convite<Select id="support-kind" disabled={busy} value={mode} onChange={e => { setMode(e.target.value as typeof mode); setAcknowledged(false) }}><option value="ONCE">Código de uso único</option><option value="RECURRING">Autorizar um prestador recorrente</option></Select></Label>
-          <Label htmlFor="support-scope">O que poderá ser solicitado<Select id="support-scope" disabled={busy} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="VIEW">Somente visualização</option><option value="CONTROL">Tela, mouse e teclado</option></Select></Label></div>
+        <div className="grid gap-5">
+          <ChoiceGroup id="support-kind" label="Tipo de convite" disabled={busy} value={mode} onChange={next => { setMode(next); setAcknowledged(false) }} options={[
+            { value: 'ONCE', label: 'Código de uso único', description: 'Para este atendimento.' },
+            { value: 'RECURRING', label: 'Prestador recorrente', description: 'Para voltar a pedir suporte.' },
+          ]} />
+          <ChoiceGroup id="support-scope" label="O que o prestador pode pedir" disabled={busy} value={scope} onChange={setScope} options={[
+            { value: 'VIEW', label: 'Somente visualização', description: 'O prestador pode pedir para ver a tela.' },
+            { value: 'CONTROL', label: 'Tela, mouse e teclado', description: 'O prestador pode pedir para controlar o computador.' },
+          ]} />
+        </div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
-        <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => void create()}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
+        <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" size="lg" className="min-h-12 w-full text-base sm:w-auto" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => { setCodeVisible(false); void create() }}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
         {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -164,7 +178,14 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
               <div className={`h-full transition-all duration-1000 ease-linear ${seconds < 60 ? 'bg-domus-danger' : 'bg-domus-accent'}`} style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
-          <Label htmlFor="generated-support-code">Código para enviar ao prestador<Input id="generated-support-code" readOnly value={code.code} onFocus={e => e.currentTarget.select()} className="font-mono text-xs tracking-wider" /></Label>
+          <div className="flex flex-wrap items-end gap-2">
+            <Label className="min-w-0 flex-1" htmlFor="generated-support-code">Código para enviar ao prestador
+              <Input id="generated-support-code" readOnly value={codeVisible ? code.code : '•••• •••• ••••'} onFocus={e => { if (codeVisible) e.currentTarget.select() }} className="font-mono text-sm tracking-wider" />
+            </Label>
+            <Button type="button" variant="outline" aria-controls="generated-support-code" aria-pressed={codeVisible} onClick={() => setCodeVisible(value => !value)}>
+              {codeVisible ? 'Ocultar código' : 'Mostrar código'}
+            </Button>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
             {inviteLink && <Button type="button" size="sm" onClick={() => void copyInviteLink()} className="gap-2">
               <Link2 aria-hidden="true" className="size-3.5" /> Copiar link de convite

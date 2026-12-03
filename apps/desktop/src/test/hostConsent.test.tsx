@@ -90,7 +90,6 @@ it('shows operator, action, pending sync and the blocked transport indicator', a
     await act(async () => root.render(<><HostConsent entries={[revoked]} onUpdate={update} /><HostConsentIndicator entries={[revoked]} unavailable={false} /></>))
     expect(element.textContent).toContain('sem confirmação da API')
     expect(element.textContent).toContain('Aprovar um pedido não inicia compartilhamento')
-    const review = Array.from(element.querySelectorAll('button')).find((b) => b.textContent === 'Revisar na janela nativa')!
-    expect(review.disabled).toBe(true)
+    expect(element.querySelector('#tutorial-review-request')).toBeNull()
   } finally { await act(async () => root.unmount()) }
 })

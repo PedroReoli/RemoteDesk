@@ -2,7 +2,7 @@
   --domus-motion-fast: 120ms;
   --domus-motion-normal: 200ms;
   --domus-motion-max: 240ms;
-  --domus-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --domus-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .domus-motion {

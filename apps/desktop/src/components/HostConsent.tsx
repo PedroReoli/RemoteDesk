@@ -79,6 +79,8 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
   const [error, setError] = useState('')
   const [revoking, setRevoking] = useState<string[]>([])
   const native = hasNativeAgent()
+  const firstPending = entries.find(entry => entry.localStatus === 'PENDING')
+  const ordered = [...entries.filter(entry => entry.localStatus === 'PENDING'), ...entries.filter(entry => entry.localStatus !== 'PENDING')]
   async function run(task: () => Promise<HostEntry[]>) {
     if (busy) return
     setBusy(true); setError('')
@@ -94,29 +96,40 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     finally { setRevoking((ids) => ids.filter((value) => value !== id)) }
   }
   return <Card as="section" aria-labelledby="host-consent-title">
-    <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="host-consent-title">Pedidos de suporte neste computador</CardTitle><div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!native || busy} onClick={() => void run(listHostRequests)}><RefreshCw aria-hidden="true" />Consultar pedidos na API</Button><Button size="sm" variant="ghost" disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</Button></div></div><CardDescription>Confira operador, ação e validade antes de decidir no diálogo protegido do Windows. Aprovar não inicia transporte.</CardDescription></CardHeader>
+    <CardHeader>
+      <CardTitle id="host-consent-title">{firstPending ? 'Precisa da sua decisão' : 'Pedidos de suporte neste computador'}</CardTitle>
+      <CardDescription>Confira quem pediu, a permissão e o prazo. A decisão é confirmada na janela do Windows.</CardDescription>
+      <details className="text-sm text-domus-muted">
+        <summary className="w-fit cursor-pointer">Opções de recuperação</summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={!native || busy} onClick={() => void run(listHostRequests)}><RefreshCw aria-hidden="true" />Consultar pedidos na API</Button>
+          <Button size="sm" variant="ghost" disabled={!native || busy} onClick={() => void run(reconcileHostRevocations)}>Reconciliar bloqueios persistentes</Button>
+        </div>
+      </details>
+    </CardHeader>
     <CardContent className="space-y-3">
     {!native && <Alert role="status" variant="warning">Este fluxo exige o aplicativo Windows instalado.</Alert>}
     {busy && <p role="status" className="text-xs">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
     {entries.length === 0 && <p className="text-xs text-domus-muted">Nenhum pedido pendente neste momento. Ao receber um pedido, ele aparecerá aqui automaticamente.</p>}
-    <ul className="space-y-3">{entries.map((entry) => {
+    <ul className="space-y-3">{ordered.map((entry) => {
       const presentation = statusPresentation[entry.localStatus] ?? { label: 'Estado desconhecido; bloqueado', variant: 'danger' as const }
       return <li key={entry.request.id} className="space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4 transition-colors hover:border-domus-accent/40 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <UserCheck className="size-4 text-domus-accent" />
-          <h3 className="text-sm font-semibold">Pedido de {entry.request.operatorId}</h3>
+          <h3 className="text-base font-semibold">Pedido de suporte</h3>
         </div>
         <Badge role="status" variant={presentation.variant}>{presentation.label}</Badge>
       </div>
-      <dl className="grid gap-2 text-xs sm:grid-cols-2">
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt className="text-domus-muted">Prestador</dt><dd className="break-all font-semibold">{entry.request.operatorId}</dd></div>
         <div><dt className="text-domus-muted">Permissão solicitada</dt><dd className="font-semibold text-domus-ink">{entry.request.scope === 'CONTROL' ? 'Controle de mouse e teclado' : 'Visualização de tela'}</dd></div>
         <div><dt className="text-domus-muted">Válido até</dt><dd className="font-medium tabular-nums text-domus-ink"><time dateTime={entry.request.expiresAt} title={entry.request.expiresAt}>{formatExpiration(entry.request.expiresAt)}</time></dd></div>
       </dl>
       <p className="text-xs text-domus-muted">{entry.message}</p>
       <div className="flex flex-wrap gap-2.5">
-        <Button size="sm" disabled={busy || !native || entry.localStatus !== 'PENDING'} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar na janela nativa</Button>
+        {entry.localStatus === 'PENDING' && <Button id={entry === firstPending ? 'tutorial-review-request' : undefined} disabled={busy || !native} onClick={() => void run(() => reviewHostRequest(entry.request.id))}>Revisar pedido</Button>}
         <ConfirmAction heading="Revogar pedido?" consequence="O RemoteDesk bloqueará o pedido localmente e solicitará a revogação na API. Para retomar, a pessoa atendida precisará revisar um novo pedido." size="sm" variant="danger" disabled={!native || revoking.includes(entry.request.id) || ['DENIED', 'REVOKED', 'EXPIRED_BLOCKED'].includes(entry.localStatus)} onConfirm={() => void revoke(entry.request.id)}>
           {revoking.includes(entry.request.id) ? 'Sincronizando revogação…' : ['LOCAL_REVOKED_SYNC_PENDING', 'LOCAL_DENIED_SYNC_PENDING'].includes(entry.localStatus) ? 'Tentar sincronizar revogação' : 'Encerrar e revogar pedido'}
         </ConfirmAction>

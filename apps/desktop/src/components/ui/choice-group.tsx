@@ -1,0 +1,21 @@
+export function ChoiceGroup<T extends string>({ id, label, value, onChange, options, disabled }: {
+  id: string
+  label: string
+  value: T
+  onChange: (value: T) => void
+  options: readonly { value: T; label: string; description: string }[]
+  disabled?: boolean
+}) {
+  return <fieldset id={id} disabled={disabled} className="min-w-0">
+    <legend className="mb-2 text-sm font-semibold">{label}</legend>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {options.map(option => <label key={option.value} className="group flex items-start gap-3 rounded-xl border bg-domus-paper/50 p-3 transition-colors has-[:checked]:border-domus-accent has-[:checked]:bg-domus-accent-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-domus-accent">
+        <input type="radio" name={id} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="mt-1 shrink-0" />
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{option.label}</span>
+          <span className="mt-0.5 block text-xs text-domus-muted">{option.description}</span>
+        </span>
+      </label>)}
+    </div>
+  </fieldset>
+}

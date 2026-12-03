@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './ui/button'
 import { TUTORIAL_STEPS, type TutorialStepId } from '../types/tutorial'
+import type { NavPage } from './LeftSidebar'
 
 export interface TutorialCoachmarkProps {
   active: boolean
@@ -14,34 +15,42 @@ export interface TutorialCoachmarkProps {
   onTargetUnavailable: (step: TutorialStepId) => void
   onSkip: () => void
   onFinish: () => void
+  page?: NavPage | 'advanced'
+  provider?: boolean
+  navigate?: (page: NavPage) => void
 }
 
-export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, onGoTo, onRestart, onTargetUnavailable, onSkip, onFinish }: TutorialCoachmarkProps) {
+export function TutorialCoachmark({ active, index, scope, page, provider, navigate, onNext, onPrevious, onGoTo, onRestart, onTargetUnavailable, onSkip, onFinish }: TutorialCoachmarkProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null)
+  const [hasTarget, setHasTarget] = useState(false)
   const unavailableStep = useRef<TutorialStepId | null>(null)
   const step = TUTORIAL_STEPS[index]
+  const target = step?.id === 'code' && page === 'provide' ? '#received-support-code, #provider-email' : step?.target
   useEffect(() => { if (active) heading.current?.focus({ preventScroll: true }) }, [active, index])
   useEffect(() => {
     const root = scope.current
     if (!active || !step || !root) return
     let highlighted: HTMLElement | null = null
     const syncHighlight = () => {
-      const target = Array.from(root.querySelectorAll<HTMLElement>(step.target))
-        .find(candidate => !candidate.closest('[hidden]')) ?? null
-      if (highlighted !== target) {
+      const visibleTarget = target?.split(',').flatMap(selector =>
+        Array.from(root.querySelectorAll<HTMLElement>(selector.trim()))
+      ).find(candidate => !candidate.closest('[hidden]')) ?? null
+      const targetElement = visibleTarget
+      setHasTarget(!!targetElement)
+      if (highlighted !== targetElement) {
         highlighted?.removeAttribute('data-tutorial-highlight')
-        target?.setAttribute('data-tutorial-highlight', '')
-        highlighted = target
+        targetElement?.setAttribute('data-tutorial-highlight', '')
+        highlighted = targetElement
       }
-      const rect = target?.getBoundingClientRect()
+      const rect = targetElement?.getBoundingClientRect()
       const hasRoom = rect && window.innerWidth >= 840 && rect.right + 410 < window.innerWidth && rect.top < window.innerHeight - 60 && rect.bottom > 0
       const left = rect ? Math.round(rect.right + 16) : 0
       const top = rect ? Math.round(Math.max(16, Math.min(rect.top, window.innerHeight - 300))) : 0
       setAnchor(previous => hasRoom
         ? previous?.left === left && previous?.top === top ? previous : { left, top }
         : null)
-      if (target) unavailableStep.current = null
+      if (targetElement) unavailableStep.current = null
       else if (unavailableStep.current !== step.id) {
         unavailableStep.current = step.id
         onTargetUnavailable(step.id)
@@ -58,7 +67,7 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
       window.removeEventListener('scroll', syncHighlight, true)
       highlighted?.removeAttribute('data-tutorial-highlight')
     }
-  }, [active, step, scope, onTargetUnavailable])
+  }, [active, step, target, page, scope, onTargetUnavailable])
   if (!active || !step) return null
   const last = index === TUTORIAL_STEPS.length - 1
   return createPortal(
@@ -81,7 +90,15 @@ export function TutorialCoachmark({ active, index, scope, onNext, onPrevious, on
         </div>
         <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Pular</button>
       </div>
-      <p className="mt-2 text-sm leading-6 text-domus-muted">{step.instruction}</p>
+      <p className="mt-2 text-sm leading-6 text-domus-muted">{step.id === 'code' && page === 'provide'
+        ? 'Entre como prestador. Depois, cole o link ou código enviado pela pessoa atendida.'
+        : step.instruction}</p>
+      {step.id === 'navigation' && navigate && <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="button" size="sm" onClick={() => { navigate('receive'); onNext() }}>Receber suporte</Button>
+        {provider && <Button type="button" size="sm" variant="outline" onClick={() => { navigate('provide'); onNext() }}>Prestar suporte</Button>}
+      </div>}
+      {step.id === 'decision' && navigate && page !== 'requests' && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => navigate('requests')}>Abrir Pedidos recebidos</Button>}
+      {step.id === 'decision' && page === 'requests' && !hasTarget && <p className="mt-2 text-sm">Quando chegar um pedido, a ação Revisar pedido aparecerá ao lado do prestador.</p>}
       <details className="mt-3 text-xs leading-5 text-domus-muted">
         <summary className="w-fit cursor-pointer rounded font-semibold focus-visible:outline focus-visible:outline-domus-cyan">Todos os passos</summary>
         <ol className="mt-1 space-y-1">

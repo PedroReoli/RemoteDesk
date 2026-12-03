@@ -39,7 +39,6 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
   useEffect(() => { heading.current?.focus() }, [page])
-  useEffect(() => { tutorial.dismissOnNavigation() }, [page, tutorial.dismissOnNavigation])
   useEffect(() => {
     if (!focusContext.current) return
     focusContext.current = false
@@ -57,7 +56,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
             <div className={cn("flex flex-wrap items-center justify-between gap-2", fullWidth ? "w-full max-w-none" : "mx-auto max-w-5xl")}>
-              <h1 ref={heading} tabIndex={-1} className="rounded text-base font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
+              <h1 ref={heading} tabIndex={-1} className="rounded text-xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
               <div className="flex flex-wrap items-center gap-2">
                 {onToggleFullWidth && (
                   <Button type="button" variant="outline" size="sm" aria-pressed={fullWidth} title={fullWidth ? 'Centralizar conteúdo' : 'Expandir para largura completa'} onClick={onToggleFullWidth}>
@@ -78,6 +77,9 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
               active={tutorial.state.active}
               index={tutorial.state.index}
               scope={shell}
+              page={page}
+              provider={provider}
+              navigate={navigate}
               onNext={tutorial.next}
               onPrevious={tutorial.previous}
               onGoTo={tutorial.goTo}

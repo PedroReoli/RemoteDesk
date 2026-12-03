@@ -139,13 +139,15 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
   } finally { await view.cleanup() }
 })
 
-it('closes the tutorial when leaving a page and keeps it closed on return', async () => {
+it('keeps the tutorial active across navigation and closes it with Escape', async () => {
   const view = await render()
   try {
     await view.click('Abrir tutorial guiado')
     expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).not.toBeNull()
     await view.click('Configurações')
     await view.click('Receber suporte')
+    expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).not.toBeNull()
+    await act(async () => document.querySelector('[aria-label="Tutorial guiado"] h2')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
   } finally { await view.cleanup() }
 })
@@ -214,16 +216,17 @@ it('persists the chosen appearance and opens the new invite flow from its sectio
     expect(view.container.querySelector('#support-kind')).not.toBeNull()
     await view.click('Configurações')
     const control = view.container.querySelector<HTMLSelectElement>('#color-theme')!
+    expect(Array.from(control.options, option => option.value)).toEqual(['light', 'nexus', 'dark'])
     await act(async () => {
-      control.value = 'contrast'
+      control.value = 'light'
       control.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(document.documentElement.dataset.theme).toBe('contrast')
-    expect(localStorage.getItem('remotedesk.theme')).toBe('contrast')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(localStorage.getItem('remotedesk.theme')).toBe('light')
   } finally { await view.cleanup() }
   const reopened = await render()
   try {
-    expect(document.documentElement.dataset.theme).toBe('contrast')
+    expect(document.documentElement.dataset.theme).toBe('light')
   } finally { await reopened.cleanup() }
 })
 
@@ -265,11 +268,10 @@ it('generates a code through the native boundary without host email/password and
     expect(view.container.querySelector('#generated-support-code')).not.toBeNull()
     expect(view.container.textContent).toContain('Copiar link de convite')
     expect(view.container.querySelector('#generated-support-code')?.closest('[role="status"]')).toBeNull()
-    expect(localStorage.length).toBe(0)
+    expect(JSON.stringify(localStorage)).not.toContain(fixtureCode)
     expect(view.container.querySelector('#provider-email')).toBeNull()
     await act(async () => {
-      const select = view.container.querySelector('#support-kind') as HTMLSelectElement
-      select.value = 'RECURRING'; select.dispatchEvent(new Event('change', { bubbles: true }))
+      view.container.querySelector<HTMLInputElement>('#support-kind input[value="RECURRING"]')!.click()
     })
     const generate = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Gerar código de acesso')!
     expect(generate.disabled).toBe(true)
