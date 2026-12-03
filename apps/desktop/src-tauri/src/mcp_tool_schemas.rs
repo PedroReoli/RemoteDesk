@@ -212,13 +212,13 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_type",
-            "description": "Digita texto (até 500 caracteres) se a janela indicada estiver em foco no monitor autorizado. Obtenha o hwnd com remotedesk_get_active_window ou remotedesk_list_windows.",
+            "description": "Digita texto (até 500 caracteres) na janela de destino em foco no monitor autorizado. Informe hwnd ou chame remotedesk_get_active_window antes da digitação.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
-                "required": ["hwnd", "text"],
+                "required": ["text"],
                 "properties": {
-                    "hwnd": { "type": "integer" },
+                    "hwnd": { "type": "integer", "description": "Identificador da janela de destino. Se omitido, usa a última janela confirmada por remotedesk_get_active_window nesta sessão." },
                     "text": { "type": "string", "minLength": 1, "maxLength": 500 }
                 },
                 "additionalProperties": false
@@ -226,13 +226,13 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_press_key",
-            "description": "Envia tecla ou atalho permitido se a janela indicada por hwnd estiver em foco no monitor autorizado.",
+            "description": "Envia tecla ou atalho permitido à janela de destino em foco no monitor autorizado. Informe hwnd ou chame remotedesk_get_active_window antes de enviar a tecla.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
-                "required": ["hwnd", "key"],
+                "required": ["key"],
                 "properties": {
-                    "hwnd": { "type": "integer" },
+                    "hwnd": { "type": "integer", "description": "Identificador da janela de destino. Se omitido, usa a última janela confirmada por remotedesk_get_active_window nesta sessão." },
                     "key": { "type": "string", "minLength": 1, "maxLength": 32 },
                     "ctrl": { "type": "boolean", "default": false },
                     "alt": { "type": "boolean", "default": false },
@@ -282,7 +282,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_get_active_window",
-            "description": "Retorna a janela externa atualmente em foco.",
+            "description": "Retorna a janela externa em foco e registra seu hwnd como destino para as próximas chamadas de teclado nesta sessão.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         }),

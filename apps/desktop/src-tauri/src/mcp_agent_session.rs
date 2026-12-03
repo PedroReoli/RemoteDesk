@@ -108,6 +108,7 @@ pub struct AgentSessionInner {
     pub approved_monitors: Vec<u32>,
     pub selected_monitor: Option<MonitorStamp>,
     pub frames: VecDeque<AgentFrame>,
+    pub keyboard_target: Option<(isize, u32)>,
     pub last_screenshot_at: Option<Instant>,
     pub input_window_start: Option<Instant>,
     pub input_window_count: u32,
@@ -284,6 +285,7 @@ impl AgentSessionInner {
             let _ = dev.release();
         }
         self.frames.clear();
+        self.keyboard_target = None;
     }
 }
 
@@ -302,6 +304,7 @@ impl AgentSessionManager {
         };
         match guard.as_mut() {
             Some(existing) if existing.is_live() => {
+                existing.keyboard_target = None;
                 existing.client.mode = mode.to_owned();
                 if subject.is_some() {
                     existing.client.subject = subject;
@@ -338,6 +341,7 @@ impl AgentSessionManager {
                     approved_monitors: Vec::new(),
                     selected_monitor: None,
                     frames: VecDeque::new(),
+                    keyboard_target: None,
                     last_screenshot_at: None,
                     input_window_start: None,
                     input_window_count: 0,

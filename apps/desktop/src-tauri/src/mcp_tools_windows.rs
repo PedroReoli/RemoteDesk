@@ -108,18 +108,22 @@ pub fn list_windows() -> Result<Value, String> {
 }
 
 #[cfg(windows)]
-pub fn get_active_window() -> Result<Value, String> {
+pub fn get_active_window(session: &AgentSessionManager) -> Result<Value, String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-    let hwnd = unsafe { GetForegroundWindow() };
-    let info = read_window_info(hwnd).ok_or_else(|| {
-        "Nenhuma janela externa visível em foco (pode ser o próprio RemoteDesk ou desktop seguro)."
-            .to_owned()
-    })?;
-    Ok(json!({ "window": info }))
+    session.with_session(|state| {
+        state.keyboard_target = None;
+        let hwnd = unsafe { GetForegroundWindow() };
+        let info = read_window_info(hwnd).ok_or_else(|| {
+            "Nenhuma janela externa visível em foco (pode ser o próprio RemoteDesk ou desktop seguro)."
+                .to_owned()
+        })?;
+        state.keyboard_target = Some((info.hwnd, info.pid));
+        Ok(json!({ "window": info }))
+    })
 }
 
 #[cfg(not(windows))]
-pub fn get_active_window() -> Result<Value, String> {
+pub fn get_active_window(_: &AgentSessionManager) -> Result<Value, String> {
     Err("Janela ativa exige Windows.".to_owned())
 }
 

@@ -54,14 +54,14 @@ pub struct ScrollArgs {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeArgs {
-    pub hwnd: isize,
+    pub hwnd: Option<isize>,
     pub text: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PressKeyArgs {
-    pub hwnd: isize,
+    pub hwnd: Option<isize>,
     pub key: String,
     #[serde(default)]
     pub ctrl: bool,
@@ -183,6 +183,21 @@ fn verify_safe_input_environment(expected_window: Option<isize>) -> Result<Optio
 #[cfg(not(windows))]
 fn verify_safe_input_environment(_: Option<isize>) -> Result<Option<(isize, u32)>, String> {
     Err("Entrada nativa exige Windows.".to_owned())
+}
+
+fn verify_keyboard_target(
+    explicit: Option<isize>,
+    observed: Option<(isize, u32)>,
+) -> Result<(isize, u32), String> {
+    let hwnd = explicit.or_else(|| observed.map(|(hwnd, _)| hwnd))
+        .filter(|hwnd| *hwnd != 0)
+        .ok_or("KEYBOARD_TARGET_REQUIRED: Informe um hwnd válido ou chame remotedesk_get_active_window para confirmar a janela de destino nesta sessão.")?;
+    let current = verify_safe_input_environment(Some(hwnd))?
+        .ok_or("FOCUS_NOT_CONFIRMED: Janela de destino não verificável.")?;
+    if explicit.is_none() && observed != Some(current) {
+        return Err("FOCUS_NOT_CONFIRMED: A janela consultada mudou. Confirme novamente a janela de destino.".to_owned());
+    }
+    Ok(current)
 }
 
 fn validate_button(button: &str) -> Result<String, String> {
@@ -418,8 +433,6 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
             "Texto excede o limite de {MAX_TYPE_CHARS} caracteres por chamada."
         ));
     }
-    let target = verify_safe_input_environment(Some(args.hwnd))?
-        .ok_or("FOCUS_NOT_CONFIRMED: Janela de destino não verificável.")?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());
@@ -427,6 +440,7 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
         if s.control_paused {
             return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
         }
+        let target = verify_keyboard_target(args.hwnd, s.keyboard_target)?;
         s.check_input_rate()?;
         let stamp = s
             .selected_monitor
@@ -481,8 +495,6 @@ pub fn execute_press_key(
     {
         return Err("Combinação de teclas de sistema bloqueada por segurança.".to_owned());
     }
-    let target = verify_safe_input_environment(Some(args.hwnd))?
-        .ok_or("FOCUS_NOT_CONFIRMED: Janela de destino não verificável.")?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());
@@ -490,6 +502,7 @@ pub fn execute_press_key(
         if s.control_paused {
             return Err("Controle pausado pelo usuário no RemoteDesk.".to_owned());
         }
+        let target = verify_keyboard_target(args.hwnd, s.keyboard_target)?;
         s.check_input_rate()?;
         let stamp = s
             .selected_monitor

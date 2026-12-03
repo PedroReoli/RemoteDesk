@@ -64,7 +64,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .unwrap();
     assert_eq!(notif.status(), StatusCode::ACCEPTED);
 
-    // Authenticated tools/list exposes all 15 tools stably before local permissions are granted.
+    // Authenticated tools/list exposes the stable catalog before local permissions are granted.
     let initial_list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let initial_tools = initial_list["result"]["tools"].as_array().unwrap();
     assert_eq!(initial_tools.len(), 41);
@@ -119,7 +119,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .unwrap();
     assert_eq!(session.snapshot().unwrap().approved_monitors, vec![stamp.id, stamp.id + 1]);
 
-    // tools/list remains stable (15 tools), while tools/call enforces granted permissions.
+    // tools/list remains stable, while tools/call enforces granted permissions.
     let list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let names: Vec<&str> = list["result"]["tools"]
         .as_array()
@@ -134,6 +134,38 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     assert!(names.contains(&"remotedesk_execute"));
     assert!(names.contains(&"remotedesk_get_permissions"));
     assert!(names.contains(&"remotedesk_browser_open"));
+
+    for (name, field, value) in [
+        ("remotedesk_press_key", "key", "A"),
+        ("remotedesk_type", "text", "abc"),
+    ] {
+        let tool = initial_tools.iter().find(|tool| tool["name"] == name).unwrap();
+        let schema = &tool["inputSchema"];
+        assert_eq!(schema["properties"]["hwnd"]["type"], "integer");
+        let required = schema["required"].as_array().unwrap();
+        assert!(required.contains(&json!(field)));
+        assert!(required.contains(&json!("intent")));
+        assert!(!required.contains(&json!("hwnd")));
+
+        // No real keyboard input is possible with no target or an explicitly invalid one.
+        let mut arguments = json!({ "intent": "Verificar contrato do teclado" });
+        arguments[field] = json!(value);
+        for hwnd in [None, Some(0)] {
+            if let Some(hwnd) = hwnd {
+                arguments["hwnd"] = json!(hwnd);
+            }
+            let response = rpc_call(&client, &pairing, "tools/call", json!({
+                "name": name,
+                "arguments": arguments,
+            })).await;
+            assert_eq!(response["result"]["isError"], true);
+            let payload: Value = serde_json::from_str(
+                response["result"]["content"][0]["text"].as_str().unwrap(),
+            ).unwrap();
+            assert_eq!(payload["code"], "KEYBOARD_TARGET_REQUIRED");
+            assert_eq!(payload["requiredAction"], "call_remotedesk_get_active_window");
+        }
+    }
 
     // Ungranted tool in catalog is still denied at tools/call time.
     let exec_denied = rpc_call(
@@ -207,10 +239,14 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         &client,
         &pairing,
         "tools/call",
-        json!({ "name": "remotedesk_type", "arguments": { "text": "abc" } }),
+        json!({ "name": "remotedesk_type", "arguments": { "text": "abc", "intent": "Testar pausa de entrada" } }),
     )
     .await;
     assert_eq!(paused_type["result"]["isError"], true);
+    let paused_payload: Value = serde_json::from_str(
+        paused_type["result"]["content"][0]["text"].as_str().unwrap(),
+    ).unwrap();
+    assert_eq!(paused_payload["code"], "CONTROL_PAUSED");
 
     // Revoking session clears permissions and blocks all agent tools.
     session.revoke();

@@ -18,7 +18,7 @@ Abra **Opções** para ver o endereço, o código OAuth e as opções de pareame
 
 A confirmação local do perfil **Completo** também autoriza abrir páginas, navegar, clicar, preencher campos e rolar no navegador isolado enquanto a sessão estiver ativa. O navegador usa um perfil temporário sem os cookies do perfil pessoal. A pausa do controle bloqueia a interação do agente.
 
-Para enviar teclas ou digitar, o cliente MCP informa o `hwnd` da janela de destino no monitor autorizado. Se o Windows mantiver outra janela em primeiro plano, o RemoteDesk retorna `FOCUS_NOT_CONFIRMED` e bloqueia a entrada. Ative a janela no Windows e consulte o foco antes de repetir a chamada.
+Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor autorizado. Se o cliente ainda usar um catálogo sem esse campo, chame `remotedesk_get_active_window` antes do teclado. O RemoteDesk usa a janela confirmada nessa sessão e confere novamente o foco e o processo antes de enviar as teclas. Depois de solicitar uma troca de foco, consulte a janela ativa de novo para enviar teclado sem `hwnd`.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 
