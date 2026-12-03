@@ -62,13 +62,15 @@ pub async fn select_monitor(
     manager: &AgentSessionManager,
     args: SelectMonitorArgs,
 ) -> Result<Value, String> {
-    let (already_approved, client_label) = manager.with_session(|s| {
+    let (already_approved, client_label, generation, input_allowed) = manager.with_session(|s| {
         if !s.permissions.screen_view {
             return Err("Permissão de visualização de tela não concedida.".to_owned());
         }
         Ok((
             s.approved_monitors.contains(&args.monitor_id),
             s.client.display_label(),
+            s.generation,
+            s.permissions.input_control,
         ))
     })?;
 
@@ -76,8 +78,9 @@ pub async fn select_monitor(
 
     if !already_approved {
         let title = "RemoteDesk: autorizar outro monitor para o agente";
+        let access = if input_allowed { "visualização e controle" } else { "visualização" };
         let body = format!(
-            "O cliente MCP ({client_label}) solicitou trocar para outro monitor:\n\nMonitor: {} (ID {})\nDimensões: {}×{} (origem {},{})\n\nAutorizar este monitor na sessão atual?",
+            "O cliente MCP ({client_label}) solicitou {access} em outro monitor:\n\nMonitor: {} (ID {})\nDimensões: {}×{} (origem {},{})\n\nAutorizar este monitor na sessão atual?",
             stamp.name, stamp.id, stamp.width, stamp.height, stamp.x, stamp.y
         );
         let confirmed = tokio::task::spawn_blocking(move || confirm_windows_dialog(title, &body))
@@ -92,6 +95,11 @@ pub async fn select_monitor(
     }
 
     manager.with_session(|s| {
+        if s.generation != generation || !s.permissions.screen_view || s.permissions.input_control != input_allowed
+            || (already_approved && !s.approved_monitors.contains(&stamp.id))
+        {
+            return Err("A autorização mudou durante a troca. Tente novamente.".into());
+        }
         if !s.approved_monitors.contains(&stamp.id) {
             s.approved_monitors.push(stamp.id);
         }

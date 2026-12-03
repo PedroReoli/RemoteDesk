@@ -515,52 +515,54 @@ pub fn readiness_summary(snap: Option<&AgentSessionSnapshot>) -> Value {
     let total = all_tools().len();
     let Some(s) = snap.filter(|s| s.active) else {
         return json!({
-            "registered": total,
-            "announced": total,
-            "authorized": 1,
-            "ready": 1,
-            "pendingConfig": 0,
-            "blocked": 0
+            "registered": total, "announced": total,
+            "authorized": 3, "ready": 3, "pendingConfig": 0, "blocked": 0, "ungranted": total - 3
         });
     };
     let p = s.permissions;
-    let has_ws = !s.workspaces.is_empty() || s.authorized_dir.is_some();
-    let has_mon = s.selected_monitor.is_some();
-    let mut authorized = 2; // status + get_permissions
-    let mut ready = 2;
+    let readable_workspace = !s.workspaces.is_empty() || s.authorized_dir.is_some();
+    let writable_workspace = s.workspaces.iter().any(|workspace| !workspace.read_only)
+        || (s.workspaces.is_empty() && s.authorized_dir.is_some());
+    let monitor = s.selected_monitor.is_some();
+    let input = p.screen_view && p.input_control;
+    // Each row matches tools with the same permission and local configuration requirements.
+    // Process management is an action of remotedesk_processes and does not add another tool.
+    let groups = [
+        (5, true, true, false), // status, permissions, control status, pause, resume
+        (1, p.system_info, true, false),
+        (1, p.processes_read, true, false),
+        (1, p.files_read, true, false), // list_workspaces
+        (3, p.files_read, readable_workspace, false),
+        (2, p.files_write, writable_workspace, false),
+        (2, p.screen_view, true, false), // list and select monitors
+        (2, p.screen_view, monitor, false), // capture screen or window
+        (5, input, monitor, s.control_paused),
+        (2, p.execute_catalog, true, false), // list apps and execute
+        (2, p.screen_view || p.execute_catalog, true, false), // list and inspect windows
+        (4, p.execute_catalog || p.input_control, true, false),
+        (1, p.execute_catalog || p.files_read, readable_workspace, false), // git status
+        (2, p.execute_catalog, readable_workspace, false), // project tests and build
+        (8, p.execute_catalog, true, false), // browser operations
+    ];
+    let mut authorized = 0;
+    let mut ready = 0;
     let mut pending_config = 0;
     let mut blocked = 0;
-
-    if p.system_info { authorized += 1; ready += 1; }
-    if p.processes_read { authorized += 1; ready += 1; }
-    if p.files_read {
-        authorized += 3; // list_workspaces, list_directory, read_file, search_files -> 4
-        authorized += 1;
-        if has_ws { ready += 4; } else { ready += 1; pending_config += 3; }
-    }
-    if p.files_write {
-        authorized += 2; // write_file, apply_patch
-        if has_ws { ready += 2; } else { pending_config += 2; }
-    }
-    if p.screen_view {
-        authorized += 4; // list_monitors, select_monitor, screenshot, capture_window
-        if has_mon { ready += 4; } else { ready += 3; pending_config += 1; }
-    }
-    if p.screen_view && p.input_control {
-        authorized += 5;
-        if s.control_paused { blocked += 5; } else if has_mon { ready += 5; } else { pending_config += 5; }
-    }
-    if p.execute_catalog {
-        authorized += 16; // list_apps, execute, 6 window ops, 3 dev ops, 8 browser ops -> wait: 1+1+6+3+8 = 19
-        ready += 16;
+    for (count, granted, configured, paused) in groups {
+        if !granted { continue; }
+        authorized += count;
+        if paused { blocked += count; }
+        else if !configured { pending_config += count; }
+        else { ready += count; }
     }
     json!({
         "registered": total,
         "announced": total,
-        "authorized": authorized.min(total),
-        "ready": ready.min(total),
+        "authorized": authorized,
+        "ready": ready,
         "pendingConfig": pending_config,
-        "blocked": blocked
+        "blocked": blocked,
+        "ungranted": total.saturating_sub(authorized)
     })
 }
 
@@ -578,6 +580,6 @@ mod tests {
         }
         let summary = readiness_summary(None);
         assert_eq!(summary["registered"], 41);
-        assert_eq!(summary["ready"], 1);
+        assert_eq!(summary["ready"], 3);
     }
 }

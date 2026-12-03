@@ -114,6 +114,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
             Some(dir.path().to_path_buf()),
             Some(stamp.clone()),
             Some(vec![stamp.id, stamp.id + 1]),
+            None,
         )
         .unwrap();
     assert_eq!(session.snapshot().unwrap().approved_monitors, vec![stamp.id, stamp.id + 1]);
@@ -221,4 +222,37 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     )
     .await;
     assert_eq!(after_revoke["result"]["isError"], true);
+}
+
+#[tokio::test]
+async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() {
+    let (server, pairing, client) = setup_local_client();
+    rpc_call(&client, &pairing, "initialize", json!({
+        "protocolVersion": VERSIONS[0], "clientInfo": { "name": "profile-test" }
+    })).await;
+    assert!(server.session_for_ui(true).is_none());
+    rpc_call(&client, &pairing, "tools/list", json!({})).await;
+    let (session, _) = server.session_for_ui(true).unwrap();
+    let stamp = MonitorStamp { id: 17, name: "Fixture".into(), x: 0, y: 0, width: 1920, height: 1080 };
+    let permissions = AgentPermissions {
+        system_info: true, processes_read: true, processes_manage: true,
+        files_read: true, files_write: true, screen_view: true, input_control: true, execute_catalog: true,
+    };
+    let (session_id, owner) = session.with_session(|s| Ok((s.session_id.clone(), s.client.clone()))).unwrap();
+    assert!(session.set_permissions_direct(permissions, None, Some(stamp.clone()), Some(vec![17, 19]), Some(("expired-session", &owner))).is_err());
+    session.set_permissions_direct(permissions, None, Some(stamp), Some(vec![17, 19]), Some((&session_id, &owner))).unwrap();
+
+    let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": "remotedesk_get_permissions" })).await;
+    let details: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(details["permissions"], serde_json::to_value(permissions).unwrap());
+    assert_eq!(details["approvedMonitors"], json!([17, 19]));
+    assert_eq!(details["readiness"]["authorized"], 41);
+    assert_eq!(details["readiness"]["ready"], 33);
+    assert_eq!(details["readiness"]["pendingConfig"], 8);
+
+    for name in ["remotedesk_system_info", "remotedesk_processes", "remotedesk_list_apps"] {
+        let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": name, "arguments": { "action": "list" } })).await;
+        assert!(reply["result"]["isError"].is_null(), "{name} should be allowed");
+    }
+    assert!(session.resolve_workspace(None, true).is_err());
 }

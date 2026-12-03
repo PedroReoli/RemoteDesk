@@ -105,6 +105,7 @@ pub async fn mcp_agent_grant_permissions(
     let (session, client_label) = state
         .session_for_ui(true)
         .ok_or_else(|| "Conecte um cliente MCP antes de autorizar o perfil.".to_owned())?;
+    let (session_id, client) = session.with_session(|s| Ok((s.session_id.clone(), s.client.clone())))?;
 
     let mut stamps = Vec::new();
     if permissions.screen_view {
@@ -185,7 +186,7 @@ pub async fn mcp_agent_grant_permissions(
             Ok::<_, String>(())
         }).await.map_err(|_| "Falha ao validar os monitores.")??;
     }
-    let result = session.set_permissions_direct(permissions, None, chosen_monitor, approved_ids);
+    let result = session.set_permissions_direct(permissions, None, chosen_monitor, approved_ids, Some((&session_id, &client)));
     if result.is_ok() { session.sync_overlay(); }
     result
 }
@@ -199,7 +200,7 @@ fn permission_monitors(all_monitors: bool, preferred: Option<u32>) -> Result<Vec
         .collect::<Result<Vec<_>, _>>()?;
     ids.sort_unstable();
     ids.dedup();
-    let focused = preferred.or_else(|| {
+    let focused = preferred.filter(|id| ids.contains(id)).or_else(|| {
         monitors.iter().find(|monitor| monitor.is_primary().unwrap_or(false))
             .and_then(|monitor| monitor.id().ok())
     }).or_else(|| ids.first().copied()).ok_or("Nenhum monitor disponível.")?;
@@ -251,7 +252,7 @@ pub async fn mcp_agent_set_monitor_authorization(
     let result = session.with_session(|s| {
         if authorized {
             let stamp = stamp.ok_or("Monitor indisponível.")?;
-            if s.permissions.input_control != allows_input {
+            if s.permissions.input_control != allows_input || (already_approved && !s.approved_monitors.contains(&stamp.id)) {
                 return Err("As permissões mudaram. Selecione o monitor novamente.".into());
             }
             s.permissions.screen_view = true;

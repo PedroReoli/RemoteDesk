@@ -49,14 +49,19 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
   vi.useFakeTimers()
   let status = 'off'
   const client = { clientName: 'Cliente de teste', mode: 'local' }
-  const permissions = { systemInfo: false, processesRead: false, processesManage: false, filesRead: false, filesWrite: false, screenView: false, inputControl: false, executeCatalog: false }
-  vi.mocked(invoke).mockImplementation(async command => {
+  let permissions = { systemInfo: false, processesRead: false, processesManage: false, filesRead: false, filesWrite: false, screenView: false, inputControl: false, executeCatalog: false }
+  const monitors = [{ id: 17, name: 'Monitor principal', width: 1920, height: 1080, is_primary: true }, { id: 19, name: 'Monitor secundário', width: 1280, height: 720, is_primary: false }]
+  const snapshot = () => ({ active: true, client, permissions, approvedMonitors: permissions.screenView ? [17, 19] : [], remainingSeconds: 1800 })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'mcp_local_status') return status
     if (command === 'mcp_pc_start') return (status = 'waiting')
     if (command === 'mcp_local_config') return { url: 'http://127.0.0.1:12345/mcp', key: 'masked-fixture' }
-    if (command === 'list_monitors') return [{ id: 17, name: 'Monitor de teste', width: 1920, height: 1080, is_primary: true }]
-    if (command === 'mcp_agent_session_snapshot') return { active: true, client, permissions, approvedMonitors: [], remainingSeconds: 1800 }
-    if (command === 'mcp_agent_grant_permissions') return { active: true, client, permissions, approvedMonitors: [], remainingSeconds: 1800 }
+    if (command === 'list_monitors') return monitors
+    if (command === 'mcp_agent_session_snapshot') return snapshot()
+    if (command === 'mcp_agent_grant_permissions') {
+      permissions = (args as { permissions: typeof permissions }).permissions
+      return snapshot()
+    }
     if (command === 'export_mcp_file') return true
     if (command === 'mcp_local_stop') { status = 'off'; return }
     if (command === 'list_host_requests' || command === 'host_consent_status') return []
@@ -73,17 +78,15 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     const customBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Personalizado'))!
     await act(async () => customBtn.click())
     await view.click('Salvar escolha')
-    expect(view.container.textContent).toContain('Escolhido: Personalizado')
+    expect(view.container.textContent).toContain('Personalizado · aguardando cliente.')
     const fullBtn = () => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Completo'))!
     expect(fullBtn().disabled).toBe(false)
     await act(async () => fullBtn().click())
     expect(fullBtn().getAttribute('aria-pressed')).toBe('true')
     expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
     expect(view.container.querySelector('[role="log"]')).not.toBeNull()
-    await view.click('Monitores')
-    await view.click('Selecionar para autorização')
-    expect(view.container.querySelector('[role="log"]')).not.toBeNull()
-    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
+    await view.click('Histórico')
+    await view.click('Agentes')
     await view.click('Permissões')
     expect(fullBtn().getAttribute('aria-pressed')).toBe('true')
     await view.click('Ligar MCP')
@@ -102,20 +105,21 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
     expect(fullBtn().disabled).toBe(false)
     expect(view.container.textContent).not.toContain('http://127.0.0.1:12345/mcp')
-    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
+    expect(view.container.textContent).toContain('Perfil ativo: Completo')
+    expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
+      permissions: expect.objectContaining({ systemInfo: true, processesRead: true, processesManage: true, screenView: true, inputControl: true, filesWrite: true, executeCatalog: true }),
+      allMonitors: true,
+      monitorId: null,
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(4500) })
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'mcp_agent_grant_permissions')).toHaveLength(1)
     await view.click('Opções')
     expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
     await view.click('Opções')
     await view.click('Monitores')
-    await view.click('Liberar monitor')
-    expect(invoke).toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', { monitorId: 17, authorized: true, select: true })
+    expect(view.container.querySelector('[aria-label="Monitores autorizados"]')?.textContent).not.toContain('Liberar monitor')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
     await view.click('Permissões')
-    await act(async () => fullBtn().click())
-    expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
-      permissions: expect.objectContaining({ screenView: true, inputControl: true, filesWrite: true }),
-      allMonitors: true,
-      monitorId: 17,
-    })
     expect(view.container.querySelector('[aria-label="Popup de intenção Computer Use"]')).toBeNull()
     expect(view.container.textContent).not.toContain('Aplicar permissões')
     await view.click('Desligar MCP')

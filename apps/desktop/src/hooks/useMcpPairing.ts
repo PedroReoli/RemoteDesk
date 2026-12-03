@@ -169,11 +169,14 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
   const [profileChoice, setProfileChoice] = useState<AgentProfileChoice | null>(null)
+  const [pendingProfile, setPendingProfile] = useState<{ choice: AgentProfileChoice; monitorId?: number } | null>(null)
+  const requestedProfile = useRef<typeof pendingProfile>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
   const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
   const [durationMinutes, setDurationMinutes] = useState<number | null>(30)
   const restoredForActiveRef = useRef(false)
+  const observeSession = inspectAgents || pendingProfile !== null
 
   useEffect(() => {
     if (!available || busy) return
@@ -198,7 +201,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
           setAgentSession(null)
           setAgentAudit(previous => previous.length ? [] : previous)
           setControlBar(null)
-        } else if (inspectAgents) {
+        } else if (observeSession) {
           const [transport, url, canApprove, sessionSnap, auditItems, ctrlSnap] = await Promise.all([
             invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
             invoke<string | null>('mcp_pc_web_url').catch(() => null),
@@ -255,7 +258,12 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     }
     void poll()
     return () => { active = false; window.clearTimeout(timer) }
-  }, [available, busy, inspectAgents])
+  }, [available, busy, inspectAgents, observeSession])
+
+  const cancelProfileRequest = useCallback(() => {
+    requestedProfile.current = null
+    setPendingProfile(null)
+  }, [])
 
   useEffect(() => {
     if (status === 'off') {
@@ -278,6 +286,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
         setStatus(await invoke<Status>('mcp_pc_start'))
         restoreAppearance()
       } else {
+        cancelProfileRequest()
         await invoke('mcp_local_stop')
         setStatus('off')
         setTunnel(null)
@@ -293,7 +302,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     } finally {
       setBusy(false)
     }
-  }, [record])
+  }, [cancelProfileRequest, record])
 
   async function connectTunnel(id: string, apiKey: string) {
     setBusy(true)
@@ -417,6 +426,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   }
 
   async function revokeAgentSession() {
+    cancelProfileRequest()
     setBusy(true)
     setFeedback('')
     try {
@@ -432,17 +442,17 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     }
   }
 
-  async function grantAgentPermissions(permissions: AgentPermissions, allMonitors: boolean, monitorId?: number) {
+  const grantAgentPermissions = useCallback(async ({ choice, monitorId }: NonNullable<typeof pendingProfile>) => {
     setBusy(true)
-    setFeedback('')
+    setFeedback('Confirme a autorização do perfil na janela do Windows.')
     try {
       const snap = await invoke<AgentSessionSnapshot>('mcp_agent_grant_permissions', {
-        permissions,
-        allMonitors,
+        permissions: choice.permissions,
+        allMonitors: choice.profile === 'full',
         monitorId: monitorId ?? null,
       })
       setAgentSession(snap)
-      setFeedback('Permissões do agente atualizadas.')
+      setFeedback('Perfil autorizado para esta sessão.')
       record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Permissões não autorizadas.')
@@ -450,6 +460,21 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     } finally {
       setBusy(false)
     }
+  }, [record])
+
+  useEffect(() => {
+    if (status !== 'paired' || !agentSession?.active || busy || !pendingProfile ||
+        requestedProfile.current !== pendingProfile) return
+    cancelProfileRequest()
+    void grantAgentPermissions(pendingProfile)
+  }, [agentSession?.active, busy, cancelProfileRequest, grantAgentPermissions, pendingProfile, status])
+
+  function requestProfile(choice: AgentProfileChoice, monitorId?: number) {
+    const request = { choice, monitorId }
+    requestedProfile.current = request
+    setProfileChoice(choice)
+    setPendingProfile(request)
+    setFeedback('')
   }
 
   async function clearAgentAudit() {
@@ -528,6 +553,6 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, profileChoice, setProfileChoice, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
-    pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
+    agentSession, profileChoice, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    pauseAgentControl, resumeAgentControl, revokeAgentSession, clearAgentAudit, addWorkspace, removeWorkspace }
 }

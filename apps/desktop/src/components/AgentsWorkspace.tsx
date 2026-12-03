@@ -57,8 +57,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const authorizedCount = Object.values(effectivePerms ?? {}).filter(Boolean).length
   const activeMonitors = connected ? session.approvedMonitors : []
   const chooseProfile = (profile: AgentProfileChoice['profile'], permissions: AgentPermissions) => {
-    pairing.setProfileChoice({ profile, permissions })
-    if (connected) void pairing.grantAgentPermissions(permissions, profile === 'full', preparedMonitor ?? undefined)
+    pairing.requestProfile({ profile, permissions }, preparedMonitor ?? undefined)
   }
 
   const toggle = (key: keyof AgentPermissions, checked: boolean) => {
@@ -193,7 +192,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       {panel === 'permissions' && <Card as="section" aria-label="Permissões da sessão"><CardContent className="domus-motion-enter space-y-4 p-4">
         <div>
           <h2 className="text-base font-semibold">Permissões da sessão</h2>
-          <p className="text-sm text-domus-muted">{connected ? 'Clique no perfil desejado e confirme no Windows.' : 'Você já pode escolher um perfil. Quando o cliente conectar, clique no perfil e confirme no Windows.'}</p>
+          <p className="text-sm text-domus-muted">{connected ? 'Escolha o perfil e confirme no Windows.' : 'Escolha um perfil. A confirmação do Windows será aberta quando o cliente conectar.'}</p>
         </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
@@ -212,9 +211,10 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span role="status" className="text-domus-muted">
-              {chosenPreset && chosenPreset !== activePreset && <span className="mr-3 font-medium text-domus-ink">Escolhido: {PROFILE_LABEL[chosenPreset]}</span>}
+              {pairing.profilePending && chosenPreset && <span className="mr-3 font-medium text-domus-ink">{PROFILE_LABEL[chosenPreset]} · aguardando cliente.</span>}
               {activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : 'Nenhuma permissão concedida.'}
             </span>
+            {pairing.profilePending && <Button type="button" size="sm" variant="ghost" onClick={pairing.cancelProfileRequest}>Cancelar solicitação</Button>}
           </div>
           {effectivePerms?.filesRead && !session?.workspaces?.length && <p className="text-xs text-domus-muted">Para compartilhar arquivos, adicione uma pasta na seção abaixo.</p>}
           <div className="flex flex-wrap items-center gap-1.5">

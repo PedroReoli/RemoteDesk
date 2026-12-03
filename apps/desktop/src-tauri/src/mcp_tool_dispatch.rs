@@ -97,9 +97,10 @@ pub async fn dispatch_tool_call(
                 summary["ready"]
             ),
             _ => format!(
-                "RemoteDesk {}. Servidor MCP ativo (registradas: {}, prontas: 1).",
+                "RemoteDesk {}. Servidor MCP ativo (registradas: {}, prontas: {}).",
                 env!("CARGO_PKG_VERSION"),
-                summary["registered"]
+                summary["registered"],
+                summary["ready"]
             ),
         };
         audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "status");
@@ -111,7 +112,7 @@ pub async fn dispatch_tool_call(
         let summary = readiness_summary(snap.as_ref());
         let payload = match snap {
             Some(s) => json!({
-                "oauthActive": true,
+                "oauthActive": s.client.mode == "oauth" && s.active,
                 "sessionActive": s.active,
                 "revoked": s.revoked,
                 "controlPaused": s.control_paused,

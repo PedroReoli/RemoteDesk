@@ -499,8 +499,12 @@ impl AgentSessionManager {
         authorized_dir: Option<PathBuf>,
         selected_monitor: Option<MonitorStamp>,
         approved_monitor_ids: Option<Vec<u32>>,
+        consent_binding: Option<(&str, &ClientIdentity)>,
     ) -> Result<AgentSessionSnapshot, String> {
         self.with_session(|session| {
+            if consent_binding.is_some_and(|(id, client)| session.session_id != id || &session.client != client) {
+                return Err("O cliente MCP mudou durante a confirmação. Autorize novamente.".into());
+            }
             let monitor = if permissions.screen_view {
                 selected_monitor.or_else(|| session.selected_monitor.clone())
             } else {
@@ -685,7 +689,7 @@ mod tests {
             ..Default::default()
         };
         let snap = mgr
-            .set_permissions_direct(perms, Some(PathBuf::from("C:\\temp")), None, None)
+            .set_permissions_direct(perms, Some(PathBuf::from("C:\\temp")), None, None, None)
             .unwrap();
         assert!(snap.permissions.system_info);
         assert!(snap.permissions.files_read);
