@@ -45,8 +45,8 @@ export function DomusControlBar({ snapshot, busy, onPause, onResume, onTerminate
           ? { label: 'Concluído', dot: 'bg-emerald-400' }
           : STATE_DOT[snapshot.state] ?? STATE_DOT.CONNECTED
 
-  const pauseKey = snapshot.settings.simpleHotkeysEnabled ? 'Space' : 'Ctrl+Alt+Espaço'
-  const stopKey = snapshot.settings.simpleHotkeysEnabled ? 'Esc' : 'Ctrl+Alt+Esc'
+  const pauseKey = 'Ctrl+Alt+Espaço'
+  const stopKey = 'Ctrl+Alt+Esc'
 
   return (
     <aside

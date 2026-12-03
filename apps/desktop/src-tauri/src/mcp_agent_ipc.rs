@@ -145,7 +145,9 @@ pub async fn mcp_agent_grant_permissions(
     if permissions.input_control && !permissions.screen_view {
         return Err("O controle de entrada requer um monitor autorizado.".into());
     }
-    let needs_native_confirm = permissions.screen_view
+    let needs_native_confirm = permissions.system_info
+        || permissions.processes_read
+        || permissions.screen_view
         || permissions.input_control
         || permissions.files_read
         || permissions.files_write
@@ -299,11 +301,17 @@ pub async fn mcp_agent_control_bar_snapshot(
 }
 
 #[tauri::command]
+pub fn mcp_agent_hotkey_status(
+    state: tauri::State<'_, LocalMcp>,
+) -> Option<crate::mcp_hotkeys::HotkeyStatus> {
+    state.hotkeys.status()
+}
+
+#[tauri::command]
 pub async fn mcp_agent_update_aura_settings(
     state: tauri::State<'_, LocalMcp>,
     settings: crate::mcp_control_state::AuraSettings,
 ) -> Result<Option<crate::mcp_control_state::ControlBarSnapshot>, String> {
-    state.hotkeys.set_simple_hotkeys(settings.simple_hotkeys_enabled);
     Ok(state.active_session().map(|(s, _)| s.update_aura_settings(settings)))
 }
 

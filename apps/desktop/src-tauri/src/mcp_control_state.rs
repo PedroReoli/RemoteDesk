@@ -102,7 +102,6 @@ pub struct AuraSettings {
     pub human_priority_mode: bool,
     #[serde(default = "default_priority_policy")]
     pub priority_policy: String,
-    pub simple_hotkeys_enabled: bool,
     #[serde(default)]
     pub excluded_monitors: Vec<u32>,
 }
@@ -120,7 +119,6 @@ impl Default for AuraSettings {
             cursor_indicator: true,
             human_priority_mode: true,
             priority_policy: default_priority_policy(),
-            simple_hotkeys_enabled: false,
             excluded_monitors: Vec::new(),
         }
     }

@@ -4,7 +4,13 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub struct HotkeyController {
     session: Arc<Mutex<Option<Arc<AgentSessionManager>>>>,
-    simple_enabled: Arc<Mutex<bool>>,
+    status: Arc<Mutex<Option<HotkeyStatus>>>,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct HotkeyStatus {
+    pub pause: bool,
+    pub stop: bool,
 }
 
 impl HotkeyController {
@@ -13,10 +19,10 @@ impl HotkeyController {
         #[cfg(windows)]
         {
             let session = ctrl.session.clone();
-            let simple_enabled = ctrl.simple_enabled.clone();
+            let status = ctrl.status.clone();
             let _ = std::thread::Builder::new()
                 .name("domus-emergency-hotkeys".into())
-                .spawn(move || win32::run_hotkey_loop(session, simple_enabled));
+                .spawn(move || win32::run_hotkey_loop(session, status));
         }
         ctrl
     }
@@ -27,10 +33,8 @@ impl HotkeyController {
         }
     }
 
-    pub fn set_simple_hotkeys(&self, enabled: bool) {
-        if let Ok(mut guard) = self.simple_enabled.lock() {
-            *guard = enabled;
-        }
+    pub fn status(&self) -> Option<HotkeyStatus> {
+        self.status.lock().ok().and_then(|status| *status)
     }
 }
 
@@ -40,7 +44,7 @@ mod win32 {
     use std::time::{Duration, Instant};
     use windows_sys::Win32::UI::{
         Input::KeyboardAndMouse::{
-            GetLastInputInfo, RegisterHotKey, UnregisterHotKey, LASTINPUTINFO, MOD_ALT,
+            GetLastInputInfo, RegisterHotKey, LASTINPUTINFO, MOD_ALT,
             MOD_CONTROL, MOD_NOREPEAT, VK_ESCAPE, VK_SPACE,
         },
         WindowsAndMessaging::{DispatchMessageW, PeekMessageW, TranslateMessage, PM_REMOVE, WM_HOTKEY},
@@ -48,8 +52,6 @@ mod win32 {
 
     const HK_PAUSE_GLOBAL: i32 = 1;
     const HK_STOP_GLOBAL: i32 = 2;
-    const HK_PAUSE_SIMPLE: i32 = 3;
-    const HK_STOP_SIMPLE: i32 = 4;
 
     fn last_input_tick() -> u32 {
         let mut lii = LASTINPUTINFO {
@@ -75,44 +77,22 @@ mod win32 {
 
     pub fn run_hotkey_loop(
         session_slot: Arc<Mutex<Option<Arc<AgentSessionManager>>>>,
-        simple_enabled: Arc<Mutex<bool>>,
+        status: Arc<Mutex<Option<HotkeyStatus>>>,
     ) {
-        unsafe {
-            RegisterHotKey(
-                std::ptr::null_mut(),
-                HK_PAUSE_GLOBAL,
-                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-                VK_SPACE as u32,
-            );
-            RegisterHotKey(
-                std::ptr::null_mut(),
-                HK_STOP_GLOBAL,
-                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-                VK_ESCAPE as u32,
-            );
+        let register = |id, key| unsafe {
+            RegisterHotKey(std::ptr::null_mut(), id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key) != 0
+        };
+        if let Ok(mut current) = status.lock() {
+            *current = Some(HotkeyStatus {
+                pause: register(HK_PAUSE_GLOBAL, VK_SPACE as u32),
+                stop: register(HK_STOP_GLOBAL, VK_ESCAPE as u32),
+            });
         }
 
-        let mut simple_registered = false;
         let mut prev_input_tick = last_input_tick();
 
         loop {
-            let want_simple = simple_enabled.lock().map(|g| *g).unwrap_or(false);
-            let session = session_slot.lock().ok().and_then(|g| g.clone());
-            let should_register_simple = want_simple && session.as_ref().is_some_and(|s| s.is_visual_active());
-
-            if should_register_simple && !simple_registered {
-                unsafe {
-                    RegisterHotKey(std::ptr::null_mut(), HK_PAUSE_SIMPLE, MOD_NOREPEAT, VK_SPACE as u32);
-                    RegisterHotKey(std::ptr::null_mut(), HK_STOP_SIMPLE, MOD_NOREPEAT, VK_ESCAPE as u32);
-                }
-                simple_registered = true;
-            } else if !should_register_simple && simple_registered {
-                unsafe {
-                    UnregisterHotKey(std::ptr::null_mut(), HK_PAUSE_SIMPLE);
-                    UnregisterHotKey(std::ptr::null_mut(), HK_STOP_SIMPLE);
-                }
-                simple_registered = false;
-            }
+            let session = session_slot.lock().ok().and_then(|guard| guard.clone());
 
             unsafe {
                 let mut msg = std::mem::zeroed();
@@ -120,8 +100,8 @@ mod win32 {
                     if msg.message == WM_HOTKEY {
                         if let Some(mgr) = session_slot.lock().ok().and_then(|g| g.clone()) {
                             match msg.wParam as i32 {
-                                HK_PAUSE_GLOBAL | HK_PAUSE_SIMPLE => mgr.toggle_pause_by_hotkey(),
-                                HK_STOP_GLOBAL | HK_STOP_SIMPLE => mgr.emergency_terminate("Atalho de emergência"),
+                                HK_PAUSE_GLOBAL => mgr.toggle_pause_by_hotkey(),
+                                HK_STOP_GLOBAL => mgr.emergency_terminate("Atalho de emergência"),
                                 _ => {}
                             }
                         }

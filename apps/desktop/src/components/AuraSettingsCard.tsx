@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { Eye, Keyboard, Play, Shield, Square } from 'lucide-react'
 import type { AuraSettings } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
@@ -11,6 +12,8 @@ interface Props {
   onChange: (next: AuraSettings) => void
 }
 
+type HotkeyStatus = { pause: boolean; stop: boolean }
+
 const COLOR_PRESETS = [
   { hex: '#38BDF8', label: 'Azul DOMUS' },
   { hex: '#22D3EE', label: 'Ciano' },
@@ -19,9 +22,8 @@ const COLOR_PRESETS = [
 ]
 
 const PRIORITY_MODES = [
-  { id: 'human_priority', label: 'Prioridade humana', desc: 'Pausa automaticamente quando você move o mouse ou digita.' },
-  { id: 'shared', label: 'Controle compartilhado', desc: 'Permite interação humana e interrompe conflitos.' },
-  { id: 'exclusive_temp', label: 'Exclusivo temporário', desc: 'Mantém a operação ativa; atalhos de emergência continuam ativos.' },
+  { id: 'human_priority', label: 'Prioridade humana', desc: 'Atividade local pode pausar a operação do agente.' },
+  { id: 'shared', label: 'Controle compartilhado', desc: 'Use os controles de pausa e encerramento para interromper a operação.' },
 ] as const
 
 const POSITIONS = [
@@ -33,6 +35,14 @@ const POSITIONS = [
 
 export function AuraSettingsCard({ settings, busy, onChange }: Props) {
   const [demoState, setDemoState] = useState<'active' | 'paused' | 'off'>('off')
+  const [hotkeys, setHotkeys] = useState<HotkeyStatus | null>(null)
+  useEffect(() => {
+    let mounted = true
+    void invoke<HotkeyStatus | null>('mcp_agent_hotkey_status').then(status => {
+      if (mounted) setHotkeys(status)
+    }).catch(() => {})
+    return () => { mounted = false }
+  }, [])
   const patch = (partial: Partial<AuraSettings>) => onChange({ ...settings, ...partial })
 
   const demoColor = demoState === 'paused' ? '#FACC15' : settings.colorHex
@@ -56,27 +66,30 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
-          <Checkbox checked={settings.simpleHotkeysEnabled} disabled={busy} onChange={e => patch({ simpleHotkeysEnabled: e.target.checked })} />
+        <div className="flex items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
           <div>
             <p className="flex items-center gap-1 font-semibold text-domus-ink">
-              <Keyboard className="size-3.5" aria-hidden="true" /> Atalhos simples (Espaço / ESC)
+              <Keyboard className="size-3.5" aria-hidden="true" /> Atalhos de emergência
             </p>
-            <p className="text-[11px] text-domus-muted">Opcional. Ctrl+Alt+Espaço e Ctrl+Alt+Esc ficam sempre ativos.</p>
+            <ul className="mt-1 space-y-1 text-domus-muted">
+              <li><kbd>Ctrl+Alt+Espaço</kbd> · Pausar ou retomar {hotkeys?.pause === false && '· Indisponível'}</li>
+              <li><kbd>Ctrl+Alt+Esc</kbd> · Encerrar {hotkeys?.stop === false && '· Indisponível'}</li>
+            </ul>
+            {(!hotkeys || !hotkeys.pause || !hotkeys.stop) && <p className="mt-1 text-domus-muted">Os botões de pausa e encerramento estão na tela Agentes.</p>}
           </div>
-        </label>
+        </div>
 
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
           <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Central flutuante de intenção</p>
-            <p className="text-[11px] text-domus-muted">Exibe o que o agente está fazendo e controles rápidos.</p>
+            <p className="text-[11px] text-domus-muted">Exibe a atividade do agente e muda de lado quando o ponteiro se aproxima.</p>
           </div>
         </label>
       </div>
 
       <div className="space-y-1.5">
-        <span className="font-semibold text-domus-muted">Modo de controle humano (Human Priority 2.0):</span>
+        <span className="font-semibold text-domus-muted">Controle humano</span>
         <div className="grid gap-2 sm:grid-cols-3">
           {PRIORITY_MODES.map(m => (
             <Button

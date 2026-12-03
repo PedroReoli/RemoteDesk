@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Activity, Check, Clock, Copy, Eye, FolderOpen, Monitor, Pause, Play, Plug, ScrollText, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
+import { Activity, Check, Clock, Copy, FolderOpen, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, useMcpPairing } from '../hooks/useMcpPairing'
 import { AuthorizedAppsManager } from './AuthorizedAppsManager'
 import { AuraSettingsCard } from './AuraSettingsCard'
@@ -9,13 +9,13 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Checkbox } from './ui/checkbox'
-import { CollapsibleSection } from './ui/CollapsibleSection'
+import { ConfirmAction } from './ui/confirm-action'
 
 type Pairing = ReturnType<typeof useMcpPairing>
-type SectionKey = 'monitors' | 'permissions' | 'resources' | 'aura' | 'connection' | 'audit'
+const PANELS = [['permissions', 'Permissões'], ['monitors', 'Monitores'], ['aura', 'Aura e atalhos'], ['audit', 'Auditoria e diagnóstico']] as const
+type Panel = typeof PANELS[number][0]
 type AuditFilter = 'all' | 'computer_use' | 'files' | 'apps' | 'errors'
 
-const SECTIONS_KEY = 'domus.agents.sections.v1'
 const LOW_RISK_PERMS: AgentPermissions = {
   systemInfo: true, processesRead: true, processesManage: false,
   filesRead: false, filesWrite: false, screenView: false, inputControl: false, executeCatalog: false,
@@ -30,19 +30,6 @@ function formatRemaining(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function countAuthorizedTools(p?: AgentPermissions): number {
-  if (!p) return 2
-  let n = 2
-  if (p.systemInfo) n += 1
-  if (p.processesRead) n += 1
-  if (p.filesRead) n += 4
-  if (p.filesWrite) n += 2
-  if (p.screenView) n += 4
-  if (p.screenView && p.inputControl) n += 5
-  if (p.executeCatalog) n += 19
-  return Math.min(38, n)
-}
-
 function detectPreset(p?: AgentPermissions): 'low' | 'full' | 'custom' {
   if (!p) return 'custom'
   if (p.systemInfo && p.processesRead && p.processesManage && p.filesRead && p.filesWrite && p.screenView && p.inputControl && p.executeCatalog) return 'full'
@@ -50,20 +37,10 @@ function detectPreset(p?: AgentPermissions): 'low' | 'full' | 'custom' {
   return 'custom'
 }
 
-function readSections(): Record<SectionKey, boolean> {
-  const defaults: Record<SectionKey, boolean> = {
-    monitors: false, permissions: true, resources: false, aura: false, connection: true, audit: false,
-  }
-  try {
-    const raw = window.localStorage.getItem(SECTIONS_KEY)
-    return raw ? { ...defaults, ...(JSON.parse(raw) as Partial<Record<SectionKey, boolean>>) } : defaults
-  } catch { return defaults }
-}
-
 export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing; connectionCard?: ReactNode }) {
   const session = pairing.agentSession
-  const effectivePerms = session?.permissions ?? pairing.cachedPrefs.permissions
-  const [sections, setSections] = useState<Record<SectionKey, boolean>>(readSections)
+  const effectivePerms = session?.active ? session.permissions : undefined
+  const [panel, setPanel] = useState<Panel>('permissions')
   const [customOpen, setCustomOpen] = useState(false)
   const [copiedTerminal, setCopiedTerminal] = useState(false)
   const [auditMode, setAuditMode] = useState<'friendly' | 'terminal'>('friendly')
@@ -77,28 +54,13 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverPermsKey])
 
-  const updateSections = (next: Record<SectionKey, boolean>) => {
-    setSections(next)
-    try { window.localStorage.setItem(SECTIONS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
-  }
-  const toggleSection = (k: SectionKey) => updateSections({ ...sections, [k]: !sections[k] })
-  const setAllSections = (open: boolean) =>
-    updateSections({ monitors: open, permissions: open, resources: open, aura: open, connection: open, audit: open })
-
   const controlsDisabled = pairing.busy || !session?.active
-  const serverRunning = pairing.status !== 'off' && !!session?.active
   const activePreset = detectPreset(effectivePerms)
-  const authorizedToolsCount = countAuthorizedTools(effectivePerms)
+  const authorizedCount = Object.values(effectivePerms ?? {}).filter(Boolean).length
   const activeMonitors = session?.active ? session.approvedMonitors : []
 
-  const applyOrSavePreset = (perms: AgentPermissions) => {
-    setDraft(perms)
-    pairing.saveCachedPermissions(perms)
-    if (serverRunning) {
-      void pairing.grantAgentPermissions(perms, false)
-    } else {
-      void pairing.change(true).then(() => pairing.grantAgentPermissions(perms, false))
-    }
+  const applyPreset = (perms: AgentPermissions) => {
+    void pairing.grantAgentPermissions(perms, perms.filesRead && !session?.authorizedDir)
   }
 
   const toggle = (key: keyof AgentPermissions, checked: boolean) => {
@@ -140,6 +102,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
 
   return (
     <div className="space-y-4">
+      {connectionCard}
       <DomusControlBar
         snapshot={pairing.controlBar}
         busy={pairing.busy}
@@ -181,7 +144,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           </div>
 
           <div className="grid grid-cols-3 gap-2 rounded-lg border border-domus-border/70 bg-domus-bg/40 px-3 py-2 text-xs">
-            <div><span className="text-domus-muted">Permissões</span><p className="font-semibold text-domus-ink">{authorizedToolsCount}/38</p></div>
+            <div><span className="text-domus-muted">Permissões</span><p className="font-semibold text-domus-ink">{authorizedCount} concedida(s)</p></div>
             <div><span className="text-domus-muted">Monitores</span><p className="font-semibold text-domus-ink">{activeMonitors.length} liberado(s)</p></div>
             <div><span className="text-domus-muted">Sessão</span><p className="font-semibold text-domus-ink">{session?.active ? (session.infinite ? '∞' : formatRemaining(session.remainingSeconds)) : '—'}</p></div>
           </div>
@@ -216,56 +179,41 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
         </CardContent>
       </Card>
 
-      {/* Progressive Disclosure Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-xs font-semibold text-domus-muted">Configurações e recursos</span>
-        <div className="flex gap-1.5">
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAllSections(true)}>Expandir tudo</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setAllSections(false)}>Recolher tudo</Button>
-        </div>
-      </div>
+      <nav aria-label="Configuração dos agentes" className="flex flex-wrap gap-2 rounded-xl border border-domus-border bg-domus-surface p-2">
+        {PANELS.map(([key, label]) => (
+          <Button key={key} type="button" size="sm" variant={panel === key ? 'default' : 'ghost'} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</Button>
+        ))}
+      </nav>
 
-      {/* 1. Monitores e Computer Use */}
-      <CollapsibleSection
-        id="sec-monitors"
-        title="Monitores e Computer Use"
-        summary={session?.active ? `${activeMonitors.length} monitor(es) autorizado(s) · ${session.selectedMonitor ? `Foco: ${session.selectedMonitor.name}` : 'Nenhum em foco'}` : `${pairing.cachedPrefs.approvedMonitorIds.length} salvo(s) no cache para próxima sessão`}
-        icon={<Monitor className="size-4" />}
-        open={sections.monitors}
-        onToggle={() => toggleSection('monitors')}
-        attention={!!session?.active && activeMonitors.length === 0 && !!session.permissions.screenView}
-      >
+      {panel === 'monitors' && <Card as="section" aria-label="Monitores autorizados"><CardContent className="domus-motion-enter p-4">
+        {!session?.active && <p className="mb-3 text-sm text-domus-muted">Conecte um cliente MCP para autorizar monitores.</p>}
         <MonitorLayoutPicker
-          approvedMonitors={session?.active ? session.approvedMonitors : pairing.cachedPrefs.approvedMonitorIds}
-          selectedMonitorId={session?.active ? session.selectedMonitor?.id : pairing.cachedPrefs.selectedMonitorId}
-          busy={pairing.busy}
+          approvedMonitors={activeMonitors}
+          selectedMonitorId={session?.active ? session.selectedMonitor?.id : undefined}
+          busy={controlsDisabled || !effectivePerms?.screenView}
           onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
           onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}
         />
-      </CollapsibleSection>
+      </CardContent></Card>}
 
-      {/* 2. Permissões e segurança */}
-      <CollapsibleSection
-        id="sec-permissions"
-        title="Permissões e segurança"
-        summary={`${activePreset === 'full' ? 'Completo (liberar tudo)' : activePreset === 'low' ? 'Baixo risco' : 'Personalizado'} · ${authorizedToolsCount}/38 ferramentas · ${pairing.durationMinutes === null ? 'Sem limite (∞)' : `${pairing.durationMinutes} min`}`}
-        icon={<Shield className="size-4" />}
-        open={sections.permissions}
-        onToggle={() => toggleSection('permissions')}
-      >
+      {panel === 'permissions' && <Card as="section" aria-label="Permissões da sessão"><CardContent className="domus-motion-enter space-y-4 p-4">
+        <div>
+          <h2 className="text-base font-semibold">Permissões da sessão</h2>
+          <p className="text-sm text-domus-muted">{session?.active ? 'Escolha um perfil e confirme no Windows. A concessão vale para este cliente e esta sessão.' : 'Conecte um cliente MCP para conceder permissões.'}</p>
+        </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button type="button" variant={activePreset === 'low' ? 'default' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyOrSavePreset({ ...LOW_RISK_PERMS, filesRead: !!session?.authorizedDir })}>
+            <Button type="button" variant={activePreset === 'low' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyPreset(LOW_RISK_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
-              <span className="text-[11px] font-normal leading-snug opacity-80">Somente leitura: sistema, processos e pasta.</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Consulta de sistema e processos.</span>
             </Button>
-            <Button type="button" variant={activePreset === 'full' ? 'default' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyOrSavePreset(FULL_PERMS)}>
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo (liberar tudo)</span>
-              <span className="text-[11px] font-normal leading-snug opacity-80">Tela, mouse/teclado, processos, catálogo e arquivos.</span>
+            <Button type="button" variant={activePreset === 'full' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyPreset(FULL_PERMS)}>
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Tela, mouse, teclado, processos, ações do catálogo e arquivos na pasta escolhida.</span>
             </Button>
-            <Button type="button" variant={activePreset === 'custom' ? 'default' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => setCustomOpen(true)}>
+            <Button type="button" variant={activePreset === 'custom' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => setCustomOpen(true)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
-              <span className="text-[11px] font-normal leading-snug opacity-80">Opções granulares sob medida.</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Escolha cada permissão.</span>
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -275,17 +223,11 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             ))}
           </div>
         </div>
-      </CollapsibleSection>
-
-      {/* 3. Arquivos e aplicativos */}
-      <CollapsibleSection
-        id="sec-resources"
-        title="Arquivos e aplicativos"
-        summary={`${session?.workspaces?.length ?? 0} pasta(s) autorizada(s) · Catálogo de aplicativos personalizável`}
-        icon={<FolderOpen className="size-4" />}
-        open={sections.resources}
-        onToggle={() => toggleSection('resources')}
-      >
+        {effectivePerms?.screenView && <p className="text-sm text-domus-muted">
+          Selecione os monitores permitidos em <Button type="button" size="sm" variant="outline" onClick={() => setPanel('monitors')}>Monitores</Button>.
+        </p>}
+        <details className="space-y-3 rounded-xl border border-domus-border p-3">
+          <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline focus-visible:outline-domus-accent">Pastas adicionais e catálogo de aplicativos</summary>
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
@@ -304,7 +246,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                       <Badge variant={ws.readOnly ? 'neutral' : 'warning'}>{ws.readOnly ? 'Leitura' : 'Leitura/Escrita'}</Badge>
                       <span className="truncate font-mono text-[11px]">{ws.path}</span>
                     </div>
-                    <Button type="button" size="sm" variant="ghost" disabled={controlsDisabled} onClick={() => void pairing.removeWorkspace(ws.id)}>Revogar</Button>
+                    <ConfirmAction size="sm" variant="danger" heading="Revogar acesso à pasta?" consequence="O agente perderá o acesso a esta pasta na sessão atual. Os arquivos da pasta serão preservados." disabled={controlsDisabled} onConfirm={() => void pairing.removeWorkspace(ws.id)}>Revogar</ConfirmAction>
                   </li>
                 ))}
               </ul>
@@ -314,43 +256,14 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             <AuthorizedAppsManager busy={pairing.busy} />
           </div>
         </div>
-      </CollapsibleSection>
+        </details>
+      </CardContent></Card>}
 
-      {/* 4. Aura e controle humano */}
-      <CollapsibleSection
-        id="sec-aura"
-        title="Aura e controle humano"
-        summary={`${pairing.auraSettings.enabled ? 'Aura ativa' : 'Aura desativada'} · ${pairing.auraSettings.priorityPolicy === 'human_priority' ? 'Prioridade humana' : pairing.auraSettings.priorityPolicy === 'shared' ? 'Controle compartilhado' : 'Exclusivo temporário'}`}
-        icon={<Eye className="size-4" />}
-        open={sections.aura}
-        onToggle={() => toggleSection('aura')}
-      >
+      {panel === 'aura' && <Card as="section" aria-label="Aura e controle humano"><CardContent className="domus-motion-enter p-4">
         <AuraSettingsCard settings={pairing.auraSettings} busy={pairing.busy} onChange={next => void pairing.updateAuraSettings(next)} />
-      </CollapsibleSection>
+      </CardContent></Card>}
 
-      {/* 5. Conexão MCP e OAuth */}
-      {connectionCard && (
-        <CollapsibleSection
-          id="sec-connection"
-          title="Conexão MCP e OAuth"
-          summary={pairing.status === 'paired' ? 'Cliente conectado' : pairing.status === 'waiting' ? 'Servidor ativo aguardando conexão' : 'Servidor desligado'}
-          icon={<Plug className="size-4" />}
-          open={sections.connection}
-          onToggle={() => toggleSection('connection')}
-        >
-          {connectionCard}
-        </CollapsibleSection>
-      )}
-
-      {/* 6. Auditoria e diagnóstico */}
-      <CollapsibleSection
-        id="sec-audit"
-        title="Auditoria e diagnóstico"
-        summary={`${pairing.agentAudit.length} evento(s) recente(s)`}
-        icon={<ScrollText className="size-4" />}
-        open={sections.audit}
-        onToggle={() => toggleSection('audit')}
-      >
+      {panel === 'audit' && <Card as="section" aria-label="Auditoria e diagnóstico"><CardContent className="domus-motion-enter p-4">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
@@ -365,9 +278,9 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               <Button type="button" size="sm" variant="ghost" onClick={() => void copyTerminalAndConfig()}>
                 {copiedTerminal ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />} {copiedTerminal ? 'Copiado' : 'Copiar'}
               </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={controlsDisabled || pairing.agentAudit.length === 0} onClick={() => void pairing.clearAgentAudit()}>
+              <ConfirmAction size="sm" variant="danger" heading="Limpar auditoria do agente?" consequence="Os eventos de auditoria desta sessão serão removidos da lista." disabled={controlsDisabled || pairing.agentAudit.length === 0} onConfirm={() => void pairing.clearAgentAudit()}>
                 <Trash2 className="size-3.5" /> Limpar
-              </Button>
+              </ConfirmAction>
             </div>
           </div>
 
@@ -421,7 +334,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
           )}
         </div>
-      </CollapsibleSection>
+      </CardContent></Card>}
 
       {customOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="custom-perms-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -452,7 +365,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
-              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); applyOrSavePreset(draft) }}>Aplicar permissões</Button>
+              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); applyPreset(draft) }}>Aplicar permissões</Button>
             </div>
           </div>
         </div>

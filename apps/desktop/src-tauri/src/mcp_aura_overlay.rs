@@ -103,7 +103,7 @@ mod win32 {
         },
         System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
         UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MsgWaitForMultipleObjects,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, MsgWaitForMultipleObjects,
             PeekMessageW, RegisterClassW, SetWindowDisplayAffinity, ShowWindow, TranslateMessage,
             UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, PM_REMOVE, QS_ALLINPUT, SW_HIDE,
             SW_SHOWNOACTIVATE, ULW_ALPHA, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
@@ -113,6 +113,41 @@ mod win32 {
 
     const WDA_EXCLUDEFROMCAPTURE: u32 = 0x0000_0011;
     const PULSE_TTL: Duration = Duration::from_millis(550);
+    const HUD_HEIGHT: i32 = 84;
+
+    fn hud_position(mon: &MonitorStamp, settings: &AuraSettings, cursor: POINT) -> (i32, i32) {
+        let width = mon.width as i32;
+        let height = mon.height as i32;
+        let hud_width = 340.min(width - 32);
+        let margin = settings.thickness_px.clamp(2, 16) as i32 + 14;
+        let top = margin;
+        let bottom = (height - HUD_HEIGHT - margin - 48).max(16);
+        let right = settings.bar_position.ends_with("-right");
+        let x = if right { (width - hud_width - margin).max(16) } else { (width - hud_width) / 2 };
+        let prefer_bottom = settings.bar_position.starts_with("bottom-");
+        let y = if prefer_bottom { bottom } else { top };
+        let cursor_x = cursor.x.saturating_sub(mon.x);
+        let cursor_y = cursor.y.saturating_sub(mon.y);
+        let near_hud = (0..width).contains(&cursor_x)
+            && (0..height).contains(&cursor_y)
+            && (x - 24..x + hud_width + 24).contains(&cursor_x)
+            && (y - 24..y + HUD_HEIGHT + 24).contains(&cursor_y);
+        (x, if near_hud { if prefer_bottom { top } else { bottom } } else { y })
+    }
+
+    #[test]
+    fn hud_moves_away_from_pointer_on_a_monitor_with_negative_origin() {
+        let monitor = MonitorStamp {
+            id: 7, name: "Monitor".into(), x: -1920, y: 100, width: 1920, height: 1080,
+        };
+        let settings = AuraSettings::default();
+        let preferred = hud_position(&monitor, &settings, POINT { x: 0, y: 0 });
+        let near = POINT { x: monitor.x + preferred.0 + 12, y: monitor.y + preferred.1 };
+        let moved = hud_position(&monitor, &settings, near);
+        assert_eq!(moved.0, preferred.0);
+        assert!(moved.1 > preferred.1 + HUD_HEIGHT);
+        assert_eq!(hud_position(&monitor, &settings, POINT { x: 0, y: 0 }), preferred);
+    }
 
     unsafe extern "system" fn wnd_proc(
         hwnd: HWND,
@@ -143,6 +178,7 @@ mod win32 {
         settings: &AuraSettings,
         operation: Option<&(String, String)>,
         pulse: Option<&CursorPulse>,
+        hud_position: (i32, i32),
     ) {
         let w = mon.width as i32;
         let h = mon.height as i32;
@@ -189,17 +225,10 @@ mod win32 {
 
         // Dynamic-Island-style compact floating HUD popup (340x84, rounded 22px)
         let hud_w = 340.min(w - 32);
-        let hud_h = 84;
-        let margin = (thick + 14).max(16);
-        let hud_x = match settings.bar_position.as_str() {
-            "top-right" | "bottom-right" => (w - hud_w - margin).max(16),
-            _ => (w - hud_w) / 2,
-        };
-        let hud_y = match settings.bar_position.as_str() {
-            "bottom-center" | "bottom-right" => (h - hud_h - margin - 48).max(16),
-            _ => margin,
-        };
-        if hud_w > 220 && h > hud_y + hud_h + 20 {
+        let hud_h = HUD_HEIGHT;
+        let (hud_x, hud_y) = hud_position;
+        let show_hud = settings.show_control_bar && hud_w > 220 && h > hud_y + hud_h + 20;
+        if show_hud {
             let rad = 22i32;
             for py in hud_y..(hud_y + hud_h) {
                 for px in hud_x..(hud_x + hud_w) {
@@ -282,7 +311,7 @@ mod win32 {
                 std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast::<u32>(), pixels.len());
                 let old = SelectObject(hdc, hbm);
 
-                if hud_w > 220 && h > hud_y + hud_h + 20 {
+                if show_hud {
                     SetBkMode(hdc, TRANSPARENT as i32);
                     let font_face: Vec<u16> = "Segoe UI\0".encode_utf16().collect();
                     let font_hdr = CreateFontW(-12, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
@@ -294,11 +323,7 @@ mod win32 {
                         Some((intent, _)) => intent.clone(),
                         None => "Supervisão pronta".to_owned(),
                     };
-                    let keys_line = if settings.simple_hotkeys_enabled {
-                        "[Space] Pausar     [Esc] Encerrar"
-                    } else {
-                        "[Ctrl+Alt+Espaço] Pausar     [Ctrl+Alt+Esc] Encerrar"
-                    };
+                    let keys_line = "Pausar e encerrar na aba Agentes > Aura e atalhos";
 
                     let mut r1 = RECT { left: hud_x + 16, top: hud_y + 10, right: hud_x + hud_w - 16, bottom: hud_y + 26 };
                     let mut r2 = RECT { left: hud_x + 16, top: hud_y + 30, right: hud_x + hud_w - 16, bottom: hud_y + 52 };
@@ -375,6 +400,8 @@ mod win32 {
 
         let mut windows: HashMap<u32, HWND> = HashMap::new();
         let mut last_rendered: Option<OverlayDesiredState> = None;
+        let mut last_positions = HashMap::new();
+        let mut last_had_pulse = false;
 
         loop {
             let snapshot = desired.lock().map(|g| g.clone()).unwrap_or_default();
@@ -404,7 +431,16 @@ mod win32 {
             });
 
             let has_pulse = active_pulse.is_some();
-            let needs_repaint = has_pulse || last_rendered.as_ref() != Some(&snapshot);
+            let mut cursor = POINT { x: i32::MIN, y: i32::MIN };
+            if !visible_ids.is_empty() && snapshot.settings.show_control_bar {
+                unsafe { GetCursorPos(&mut cursor) };
+            }
+            let positions: HashMap<_, _> = snapshot.monitors.iter()
+                .filter(|mon| visible_ids.contains(&mon.id) && snapshot.settings.show_control_bar)
+                .map(|mon| (mon.id, hud_position(mon, &snapshot.settings, cursor)))
+                .collect();
+            let needs_repaint = has_pulse || last_had_pulse || positions != last_positions
+                || last_rendered.as_ref() != Some(&snapshot);
             if needs_repaint {
                 if let Some((color, label)) = meta {
                     for mon in &snapshot.monitors {
@@ -433,14 +469,16 @@ mod win32 {
                             w
                         });
                         if !hwnd.is_null() {
-                            paint_overlay(hwnd, mon, color, label, &snapshot.settings, snapshot.operation.as_ref(), active_pulse);
+                            paint_overlay(hwnd, mon, color, label, &snapshot.settings, snapshot.operation.as_ref(), active_pulse, positions.get(&mon.id).copied().unwrap_or_default());
                         }
                     }
                 }
                 last_rendered = Some(snapshot);
+                last_positions = positions;
             }
+            last_had_pulse = has_pulse;
 
-            let timeout_ms = if has_pulse { 60 } else { 1000 };
+            let timeout_ms = if has_pulse { 60 } else if visible_ids.is_empty() { 1000 } else { 100 };
             unsafe {
                 let mut msg = std::mem::zeroed();
                 while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {

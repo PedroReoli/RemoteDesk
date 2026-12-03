@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core'
 import { hasNativeAgent } from '../services/agentPairing'
 import type { UiDiagnostic } from '../types/uiEvents'
 
-const AGENT_PREFS_KEY = 'domus.agent.preferences.v1'
 const AURA_PREFS_KEY = 'domus.aura.settings.v1'
 
 export interface AuraSettings {
@@ -17,7 +16,6 @@ export interface AuraSettings {
   cursorIndicator: boolean
   humanPriorityMode: boolean
   priorityPolicy: 'human_priority' | 'shared' | 'exclusive_temp'
-  simpleHotkeysEnabled: boolean
   excludedMonitors: number[]
 }
 
@@ -32,7 +30,6 @@ export const DEFAULT_AURA_SETTINGS: AuraSettings = {
   cursorIndicator: true,
   humanPriorityMode: true,
   priorityPolicy: 'human_priority',
-  simpleHotkeysEnabled: false,
   excludedMonitors: [],
 }
 
@@ -74,35 +71,6 @@ function readCachedAura(): AuraSettings {
 
 function writeCachedAura(next: AuraSettings) {
   try { window.localStorage.setItem(AURA_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
-}
-
-export interface CachedAgentPreferences {
-  durationMinutes: number | null
-  approvedMonitorIds: number[]
-  selectedMonitorId: number | null
-  permissions?: AgentPermissions
-}
-
-function readCachedPrefs(): CachedAgentPreferences {
-  try {
-    const raw = window.localStorage.getItem(AGENT_PREFS_KEY)
-    if (!raw) return { durationMinutes: 30, approvedMonitorIds: [], selectedMonitorId: null }
-    const parsed = JSON.parse(raw) as Partial<CachedAgentPreferences>
-    return {
-      durationMinutes: parsed.durationMinutes === undefined ? 30 : parsed.durationMinutes,
-      approvedMonitorIds: Array.isArray(parsed.approvedMonitorIds) ? parsed.approvedMonitorIds.filter((n): n is number => typeof n === 'number') : [],
-      selectedMonitorId: typeof parsed.selectedMonitorId === 'number' ? parsed.selectedMonitorId : null,
-      permissions: parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : undefined,
-    }
-  } catch {
-    return { durationMinutes: 30, approvedMonitorIds: [], selectedMonitorId: null }
-  }
-}
-
-function writeCachedPrefs(patch: Partial<CachedAgentPreferences>): CachedAgentPreferences {
-  const next = { ...readCachedPrefs(), ...patch }
-  try { window.localStorage.setItem(AGENT_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
-  return next
 }
 
 type Status = 'off' | 'waiting' | 'paired'
@@ -194,27 +162,12 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
   const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
-  const [durationMinutes, setDurationMinutes] = useState<number | null>(() => readCachedPrefs().durationMinutes)
-  const [cachedPrefs, setCachedPrefs] = useState<CachedAgentPreferences>(() => readCachedPrefs())
-  const hydratedRef = useRef(false)
+  const [durationMinutes, setDurationMinutes] = useState<number | null>(30)
   const restoredForActiveRef = useRef(false)
-
-  function saveCachedPermissions(permissions: AgentPermissions) {
-    setCachedPrefs(writeCachedPrefs({ permissions }))
-  }
 
   function restoreAppearance() {
     void invoke('mcp_agent_update_aura_settings', { settings: readCachedAura() }).catch(() => null)
   }
-
-  useEffect(() => {
-    if (!available || hydratedRef.current) return
-    hydratedRef.current = true
-    const prefs = readCachedPrefs()
-    if (prefs.durationMinutes !== 30) {
-      void invoke('mcp_agent_set_duration', { minutes: prefs.durationMinutes }).catch(() => null)
-    }
-  }, [available])
 
   useEffect(() => {
     if (!available || busy) return
@@ -479,11 +432,6 @@ export function useMcpPairing(record: UiDiagnostic) {
         monitorId: monitorId ?? null,
       })
       setAgentSession(snap)
-      setCachedPrefs(writeCachedPrefs({
-        permissions: snap.permissions,
-        approvedMonitorIds: snap.approvedMonitors,
-        selectedMonitorId: snap.selectedMonitor?.id ?? null,
-      }))
       setFeedback('Permissões do agente atualizadas.')
       record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
     } catch (error) {
@@ -530,11 +478,10 @@ export function useMcpPairing(record: UiDiagnostic) {
   }
 
   async function setSessionDuration(minutes: number | null) {
-    setDurationMinutes(minutes)
-    setCachedPrefs(writeCachedPrefs({ durationMinutes: minutes }))
     setFeedback('')
     try {
       const snap = await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes })
+      setDurationMinutes(minutes)
       if (snap) setAgentSession(snap)
       setFeedback(minutes === null ? 'Duração da sessão definida como infinita.' : `Duração da sessão ajustada para ${minutes} min.`)
     } catch (error) {
@@ -546,20 +493,12 @@ export function useMcpPairing(record: UiDiagnostic) {
     setBusy(true)
     setFeedback('')
     try {
-      if (status === 'off' && authorized) {
-        setStatus(await invoke<Status>('mcp_pc_start'))
-      }
       const snap = await invoke<AgentSessionSnapshot>('mcp_agent_set_monitor_authorization', {
         monitorId,
         authorized,
         select,
       })
       setAgentSession(snap)
-      setCachedPrefs(writeCachedPrefs({
-        permissions: snap.permissions,
-        approvedMonitorIds: snap.approvedMonitors,
-        selectedMonitorId: snap.selectedMonitor?.id ?? null,
-      }))
       setFeedback(authorized ? 'Monitor liberado para o agente.' : 'Monitor impedido para o agente.')
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Não foi possível atualizar a autorização do monitor.')
@@ -579,6 +518,6 @@ export function useMcpPairing(record: UiDiagnostic) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, cachedPrefs, saveCachedPermissions, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

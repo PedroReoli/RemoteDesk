@@ -30,8 +30,11 @@ Execute `npm run ops` → [1] → [1] quando for fazer a verificação manual.
 O launcher não executa limpeza. Se a porta 1420 estiver em uso, identifique e encerre
 a instância original normalmente; não finalize processos indiscriminadamente.
 
-Os marcadores `[startup]` são fixos e não incluem caminhos, tokens, argumentos IPC,
-identidades ou conteúdo de tela. A ordem do carregamento de página pode variar.
+Os marcadores `[startup]` registram `elapsed_ms` desde o primeiro estágio nativo.
+Eles não incluem caminhos, tokens, argumentos IPC, identidades ou conteúdo de tela.
+A ordem do carregamento de página pode variar. No WebView, os marcadores
+`remotedesk:frontend-start` e `remotedesk:protection-ready` medem o carregamento
+frontend e a liberação da proteção local. As duas origens de tempo são independentes.
 
 - `process-entered`: a lib foi chamada.
 - `building-runtime`: estado básico criado; o runtime e a criação do WebView vêm a seguir.

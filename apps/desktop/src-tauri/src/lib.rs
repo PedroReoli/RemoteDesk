@@ -195,6 +195,7 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_set_duration,
                 mcp_agent_ipc::mcp_agent_control_bar_snapshot,
                 mcp_agent_ipc::mcp_agent_update_aura_settings,
+                mcp_agent_ipc::mcp_agent_hotkey_status,
                 mcp_agent_ipc::mcp_apps_list_catalog,
                 mcp_agent_ipc::mcp_apps_pick_and_add,
                 mcp_agent_ipc::mcp_apps_remove_custom,
