@@ -109,22 +109,27 @@ fn expand_env_path(template: &str) -> PathBuf {
     PathBuf::from(out)
 }
 
-pub fn resolve_app_executable(app_id: &str) -> Option<(&'static str, &'static str, String)> {
-    let app = BUILTIN_APPS.iter().find(|a| a.id == app_id)?;
-    for cand in app.candidates {
-        if !cand.contains('%') {
-            return Some((app.label, app.exe_name, (*cand).to_owned()));
-        }
-        let expanded = expand_env_path(cand);
-        if expanded.is_file() {
-            return Some((app.label, app.exe_name, expanded.to_string_lossy().into_owned()));
+pub fn resolve_app_executable(app_id: &str) -> Option<(String, String, String)> {
+    if let Some(app) = BUILTIN_APPS.iter().find(|a| a.id == app_id) {
+        for cand in app.candidates {
+            if !cand.contains('%') {
+                return Some((app.label.to_owned(), app.exe_name.to_owned(), (*cand).to_owned()));
+            }
+            let expanded = expand_env_path(cand);
+            if expanded.is_file() {
+                return Some((
+                    app.label.to_owned(),
+                    app.exe_name.to_owned(),
+                    expanded.to_string_lossy().into_owned(),
+                ));
+            }
         }
     }
-    None
+    crate::mcp_app_catalog::resolve_custom_app(app_id)
 }
 
 pub fn list_authorized_apps_catalog() -> Vec<Value> {
-    BUILTIN_APPS
+    let mut items: Vec<Value> = BUILTIN_APPS
         .iter()
         .map(|app| {
             let installed = resolve_app_executable(app.id).is_some();
@@ -132,10 +137,14 @@ pub fn list_authorized_apps_catalog() -> Vec<Value> {
                 "appId": app.id,
                 "label": app.label,
                 "executable": app.exe_name,
-                "installed": installed
+                "installed": installed,
+                "authorized": true,
+                "custom": false
             })
         })
-        .collect()
+        .collect();
+    items.extend(crate::mcp_app_catalog::list_custom_apps_json());
+    items
 }
 
 fn is_valid_service_name(name: &str) -> bool {

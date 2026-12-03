@@ -1,8 +1,9 @@
-import { Eye, Keyboard, Shield } from 'lucide-react'
+import { useState } from 'react'
+import { Eye, Keyboard, Play, Shield, Square } from 'lucide-react'
 import type { AuraSettings } from '../hooks/useMcpPairing'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
-import { Checkbox } from './ui/checkbox'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
+import { Badge } from './ui/badge'
 
 interface Props {
   settings: AuraSettings
@@ -17,116 +18,166 @@ const COLOR_PRESETS = [
   { hex: '#10B981', label: 'Esmeralda' },
 ]
 
+const PRIORITY_MODES = [
+  { id: 'human_priority', label: 'Prioridade humana', desc: 'Pausa automaticamente quando você move o mouse ou digita.' },
+  { id: 'shared', label: 'Controle compartilhado', desc: 'Permite interação humana e interrompe conflitos.' },
+  { id: 'exclusive_temp', label: 'Exclusivo temporário', desc: 'Mantém a operação ativa; atalhos de emergência continuam ativos.' },
+] as const
+
+const POSITIONS = [
+  { id: 'top-center', label: 'Superior central' },
+  { id: 'top-right', label: 'Superior direito' },
+  { id: 'bottom-center', label: 'Inferior central' },
+  { id: 'bottom-right', label: 'Inferior direito' },
+] as const
+
 export function AuraSettingsCard({ settings, busy, onChange }: Props) {
+  const [demoState, setDemoState] = useState<'active' | 'paused' | 'off'>('off')
   const patch = (partial: Partial<AuraSettings>) => onChange({ ...settings, ...partial })
 
+  const demoColor = demoState === 'paused' ? '#FACC15' : settings.colorHex
+
   return (
-    <Card as="section" aria-labelledby="aura-settings-title">
-      <CardHeader>
-        <CardTitle id="aura-settings-title" className="flex items-center gap-2">
-          <Eye className="size-4 text-domus-cyan" aria-hidden="true" />
-          DOMUS Computer Use Aura & Controle Humano
-        </CardTitle>
-        <CardDescription>
-          Borda luminosa nativa sobre monitores controlados pela IA, barra de controle, indicador de cursor e atalhos de emergência.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 text-xs">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border p-2.5">
-            <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
-            <div>
-              <p className="font-semibold text-domus-ink">Exibir Aura nos monitores</p>
-              <p className="text-[11px] text-domus-muted">Camada transparente click-through excluída das capturas da IA.</p>
-            </div>
-          </label>
+    <div className="space-y-4 text-xs">
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+          <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
+          <div>
+            <p className="font-semibold text-domus-ink">Exibir Aura 2.0 nos monitores</p>
+            <p className="text-[11px] text-domus-muted">Camada transparente click-through excluída das capturas.</p>
+          </div>
+        </label>
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border p-2.5">
-            <Checkbox checked={settings.humanPriorityMode} disabled={busy} onChange={e => patch({ humanPriorityMode: e.target.checked })} />
-            <div>
-              <p className="font-semibold text-domus-ink">Human Priority Mode</p>
-              <p className="text-[11px] text-domus-muted">Pausa automaticamente o agente se você mover o mouse ou digitar.</p>
-            </div>
-          </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+          <Checkbox checked={settings.cursorIndicator} disabled={busy} onChange={e => patch({ cursorIndicator: e.target.checked })} />
+          <div>
+            <p className="font-semibold text-domus-ink">Indicador visual do cursor</p>
+            <p className="text-[11px] text-domus-muted">Pulso luminoso nos cliques e rolagens da IA.</p>
+          </div>
+        </label>
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border p-2.5">
-            <Checkbox checked={settings.cursorIndicator} disabled={busy} onChange={e => patch({ cursorIndicator: e.target.checked })} />
-            <div>
-              <p className="font-semibold text-domus-ink">Indicador visual do cursor</p>
-              <p className="text-[11px] text-domus-muted">Mostra um pulso luminoso nos cliques, arrastes e rolagens da IA.</p>
-            </div>
-          </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+          <Checkbox checked={settings.simpleHotkeysEnabled} disabled={busy} onChange={e => patch({ simpleHotkeysEnabled: e.target.checked })} />
+          <div>
+            <p className="flex items-center gap-1 font-semibold text-domus-ink">
+              <Keyboard className="size-3.5" aria-hidden="true" /> Atalhos simples (Espaço / ESC)
+            </p>
+            <p className="text-[11px] text-domus-muted">Opcional. Ctrl+Alt+Espaço e Ctrl+Alt+Esc ficam sempre ativos.</p>
+          </div>
+        </label>
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border p-2.5">
-            <Checkbox checked={settings.simpleHotkeysEnabled} disabled={busy} onChange={e => patch({ simpleHotkeysEnabled: e.target.checked })} />
-            <div>
-              <p className="flex items-center gap-1 font-semibold text-domus-ink">
-                <Keyboard className="size-3.5" aria-hidden="true" /> Atalhos simples (Espaço / ESC)
-              </p>
-              <p className="text-[11px] text-domus-muted">Opcional. Ctrl+Alt+Espaço e Ctrl+Alt+Esc ficam sempre ativos.</p>
-            </div>
-          </label>
-        </div>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+          <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
+          <div>
+            <p className="font-semibold text-domus-ink">Central flutuante de intenção</p>
+            <p className="text-[11px] text-domus-muted">Exibe o que o agente está fazendo e controles rápidos.</p>
+          </div>
+        </label>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-semibold text-domus-muted">Cor ativa:</span>
-          {COLOR_PRESETS.map(c => (
+      <div className="space-y-1.5">
+        <span className="font-semibold text-domus-muted">Modo de controle humano (Human Priority 2.0):</span>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {PRIORITY_MODES.map(m => (
             <Button
-              key={c.hex}
+              key={m.id}
               type="button"
               size="sm"
-              variant={settings.colorHex === c.hex ? 'default' : 'outline'}
+              variant={settings.priorityPolicy === m.id ? 'default' : 'outline'}
               disabled={busy}
-              onClick={() => patch({ colorHex: c.hex })}
+              className="h-auto w-full min-w-0 flex-col items-start gap-0.5 whitespace-normal p-2.5 text-left"
+              onClick={() => patch({ priorityPolicy: m.id, humanPriorityMode: m.id === 'human_priority' })}
             >
-              <span className="size-2.5 rounded-full" style={{ backgroundColor: c.hex }} aria-hidden="true" />
-              {c.label}
+              <span className="font-semibold">{m.label}</span>
+              <span className="text-[10px] font-normal opacity-80">{m.desc}</span>
             </Button>
           ))}
         </div>
+      </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="space-y-1">
-            <span className="font-semibold text-domus-muted">Espessura ({settings.thicknessPx}px)</span>
-            <input
-              type="range"
-              min={2}
-              max={16}
-              value={settings.thicknessPx}
-              disabled={busy}
-              onChange={e => patch({ thicknessPx: Number(e.target.value) })}
-              className="w-full accent-domus-accent"
-            />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-domus-muted">Cor:</span>
+        {COLOR_PRESETS.map(c => (
+          <Button key={c.hex} type="button" size="sm" variant={settings.colorHex === c.hex ? 'default' : 'outline'} disabled={busy} onClick={() => patch({ colorHex: c.hex })}>
+            <span className="size-2.5 rounded-full" style={{ backgroundColor: c.hex }} aria-hidden="true" />
+            {c.label}
+          </Button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-domus-muted">Posição do popup:</span>
+        {POSITIONS.map(p => (
+          <Button key={p.id} type="button" size="sm" variant={settings.barPosition === p.id ? 'default' : 'outline'} disabled={busy} onClick={() => patch({ barPosition: p.id })}>
+            {p.label}
+          </Button>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="space-y-1">
+          <span className="font-semibold text-domus-muted">Espessura ({settings.thicknessPx}px)</span>
+          <input type="range" min={2} max={16} value={settings.thicknessPx} disabled={busy} onChange={e => patch({ thicknessPx: Number(e.target.value) })} className="w-full accent-domus-accent" />
+        </label>
+        <label className="space-y-1">
+          <span className="font-semibold text-domus-muted">Opacidade ({Math.round(settings.opacity * 100)}%)</span>
+          <input type="range" min={20} max={100} value={Math.round(settings.opacity * 100)} disabled={busy} onChange={e => patch({ opacity: Number(e.target.value) / 100 })} className="w-full accent-domus-accent" />
+        </label>
+        <div className="flex items-end">
+          <label className="flex cursor-pointer items-center gap-2">
+            <Checkbox checked={settings.animation} disabled={busy} onChange={e => patch({ animation: e.target.checked })} />
+            <span>Animação suave</span>
           </label>
-          <label className="space-y-1">
-            <span className="font-semibold text-domus-muted">Opacidade ({Math.round(settings.opacity * 100)}%)</span>
-            <input
-              type="range"
-              min={20}
-              max={100}
-              value={Math.round(settings.opacity * 100)}
-              disabled={busy}
-              onChange={e => patch({ opacity: Number(e.target.value) / 100 })}
-              className="w-full accent-domus-accent"
-            />
-          </label>
-          <div className="flex items-end gap-2">
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox checked={settings.animation} disabled={busy} onChange={e => patch({ animation: e.target.checked })} />
-              <span>Animação suave</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
-              <span>Barra</span>
-            </label>
+        </div>
+      </div>
+
+      {/* Interactive Aura Preview (demo only, no operational permissions) */}
+      <div className="space-y-2 rounded-xl border border-domus-border/80 bg-domus-bg/50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Eye className="size-3.5 text-domus-cyan" aria-hidden="true" />
+            <span className="font-semibold text-domus-ink">Prévia visual da Aura</span>
+            <Badge variant="neutral">Somente demonstração</Badge>
+          </div>
+          <div className="flex gap-1.5">
+            <Button type="button" size="sm" variant={demoState === 'active' ? 'default' : 'outline'} onClick={() => setDemoState(demoState === 'active' ? 'paused' : 'active')}>
+              <Play aria-hidden="true" /> {demoState === 'active' ? 'Pausar demo' : 'Testar demonstração'}
+            </Button>
+            {demoState !== 'off' && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setDemoState('off')}>
+                <Square aria-hidden="true" /> Encerrar demo
+              </Button>
+            )}
           </div>
         </div>
-
-        <div className="flex items-center gap-2 rounded-lg border border-domus-border/70 bg-domus-surface/40 px-3 py-2 text-[11px] text-domus-muted">
-          <Shield className="size-3.5 shrink-0 text-domus-cyan" aria-hidden="true" />
-          <span>Emergência local garantida mesmo sem foco ou se o servidor travar: <strong>Ctrl+Alt+Espaço</strong> (pausar) e <strong>Ctrl+Alt+Esc</strong> (encerrar).</span>
+        <div
+          className="relative h-24 w-full overflow-hidden rounded-lg bg-[#080d17]"
+          style={{
+            boxShadow: demoState !== 'off' && settings.enabled ? `inset 0 0 0 ${Math.min(settings.thicknessPx, 8)}px ${demoColor}` : undefined,
+            opacity: demoState !== 'off' ? settings.opacity : 0.75,
+          }}
+        >
+          {demoState !== 'off' && settings.showControlBar && (
+            <div
+              className={`absolute rounded-full border border-sky-400/50 bg-[#0a101d]/95 px-3 py-1 text-[10px] text-slate-100 shadow ${
+                settings.barPosition === 'top-right'
+                  ? 'right-3 top-2'
+                  : settings.barPosition === 'bottom-center'
+                    ? 'bottom-2 left-1/2 -translate-x-1/2'
+                    : settings.barPosition === 'bottom-right'
+                      ? 'bottom-2 right-3'
+                      : 'left-1/2 top-2 -translate-x-1/2'
+              }`}
+            >
+              DOMUS · {demoState === 'paused' ? 'Pausado' : 'Abrindo o OpenBot...'}
+            </div>
+          )}
+          <span className="absolute bottom-2 left-3 text-[10px] text-slate-400">
+            <Shield className="mr-1 inline size-3 text-domus-cyan" aria-hidden="true" />
+            Modo demonstração não concede permissões operacionais.
+          </span>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

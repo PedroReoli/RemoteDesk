@@ -187,32 +187,43 @@ mod win32 {
             }
         }
 
-        // In-Aura floating HUD popup at top-center
-        let hud_w = 560.min(w - 40);
+        // Dynamic-Island-style floating HUD popup (configurable position, rounded corners)
+        let hud_w = 540.min(w - 40);
         let hud_h = 62;
-        let hud_x = (w - hud_w) / 2;
-        let hud_y = (thick + 12).max(16);
+        let margin = (thick + 14).max(18);
+        let hud_x = match settings.bar_position.as_str() {
+            "top-right" | "bottom-right" => (w - hud_w - margin).max(20),
+            _ => (w - hud_w) / 2,
+        };
+        let hud_y = match settings.bar_position.as_str() {
+            "bottom-center" | "bottom-right" => (h - hud_h - margin - 48).max(20),
+            _ => margin,
+        };
         if hud_w > 220 && h > hud_y + hud_h + 20 {
+            let rad = 18i32;
             for py in hud_y..(hud_y + hud_h) {
                 for px in hud_x..(hud_x + hud_w) {
-                    let is_border = px == hud_x || px == hud_x + hud_w - 1 || py == hud_y || py == hud_y + hud_h - 1;
-                    let is_accent = px < hud_x + 5;
+                    let lx = px - hud_x;
+                    let ly = py - hud_y;
+                    let cx = if lx < rad { rad - lx } else if lx >= hud_w - rad { lx - (hud_w - rad - 1) } else { 0 };
+                    let cy = if ly < rad { rad - ly } else if ly >= hud_h - rad { ly - (hud_h - rad - 1) } else { 0 };
+                    if cx > 0 && cy > 0 && (cx * cx + cy * cy) > rad * rad {
+                        continue;
+                    }
+                    let is_border = lx == 0 || lx == hud_w - 1 || ly == 0 || ly == hud_h - 1
+                        || (cx > 0 && cy > 0 && (cx * cx + cy * cy) >= (rad - 1) * (rad - 1));
                     let idx = (py * w + px) as usize;
-                    if is_accent {
-                        let a = 240u32;
-                        pixels[idx] = (a << 24) | (u32::from(rgb.0) << 16) | (u32::from(rgb.1) << 8) | u32::from(rgb.2);
-                    } else if is_border {
-                        let a = 190u32;
+                    if is_border {
+                        let a = 185u32;
                         let pr = (u32::from(rgb.0) * a) / 255;
                         let pg = (u32::from(rgb.1) * a) / 255;
                         let pb = (u32::from(rgb.2) * a) / 255;
                         pixels[idx] = (a << 24) | (pr << 16) | (pg << 8) | pb;
                     } else {
-                        // Dark translucent glass (#0B1220 @ 88% alpha)
-                        let a = 224u32;
-                        let pr = (11 * a) / 255;
-                        let pg = (18 * a) / 255;
-                        let pb = (32 * a) / 255;
+                        let a = 232u32;
+                        let pr = (10 * a) / 255;
+                        let pg = (16 * a) / 255;
+                        let pb = (29 * a) / 255;
                         pixels[idx] = (a << 24) | (pr << 16) | (pg << 8) | pb;
                     }
                 }

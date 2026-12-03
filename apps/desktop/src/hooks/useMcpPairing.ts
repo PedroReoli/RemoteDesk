@@ -16,6 +16,7 @@ export interface AuraSettings {
   barPosition: string
   cursorIndicator: boolean
   humanPriorityMode: boolean
+  priorityPolicy: 'human_priority' | 'shared' | 'exclusive_temp'
   simpleHotkeysEnabled: boolean
   excludedMonitors: number[]
 }
@@ -30,20 +31,29 @@ export const DEFAULT_AURA_SETTINGS: AuraSettings = {
   barPosition: 'top-center',
   cursorIndicator: true,
   humanPriorityMode: true,
+  priorityPolicy: 'human_priority',
   simpleHotkeysEnabled: false,
   excludedMonitors: [],
+}
+
+export interface OperationDisplay {
+  operationId: string
+  tool: string
+  intent: string
+  factual: string
+  lifecycle: string
+  outcomeMessage?: string | null
+  startedAtMs: number
+  finishedAtMs?: number | null
+  visibleUntilMs: number
+  monitorId?: number | null
 }
 
 export interface ControlBarSnapshot {
   state: string
   agentName: string
-  currentOperation?: {
-    tool: string
-    intent: string
-    factual: string
-    startedAtMs: number
-    monitorId?: number | null
-  } | null
+  currentOperation?: OperationDisplay | null
+  lastOperation?: OperationDisplay | null
   remainingSeconds: number
   infinite: boolean
   pendingConfirmation: boolean
@@ -466,6 +476,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     try {
       await invoke('mcp_agent_revoke_session')
       setAgentSession(null)
+      setControlBar(null)
       setFeedback('Acesso do agente encerrado imediatamente.')
       record('mcp_pairing', 'succeeded', { state: 'agent_revoked' })
     } catch {

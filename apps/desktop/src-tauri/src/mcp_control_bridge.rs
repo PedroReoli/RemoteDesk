@@ -1,7 +1,10 @@
 use crate::{
-    mcp_agent_session::AgentSessionManager,
+    mcp_agent_session::{random_token_id, AgentSessionManager},
     mcp_aura_overlay::AuraOverlayHandle,
-    mcp_control_state::{epoch_ms, AuraSettings, ControlBarSnapshot, ControlState, OperationDisplay},
+    mcp_control_state::{
+        epoch_ms, AuraSettings, ControlBarSnapshot, ControlState, OperationDisplay,
+        OperationLifecycle,
+    },
     native_lease::MonitorStamp,
     native_monitor::exact_monitor,
 };
@@ -87,27 +90,45 @@ impl AgentSessionManager {
         factual: &str,
         monitor_id: Option<u32>,
     ) {
+        let visual = self.is_visual_active();
         if let Ok(mut ctrl) = self.control.lock() {
-            let _ = ctrl.state.transition(ControlState::Active);
-            ctrl.state = ControlState::Active;
+            if visual {
+                let _ = ctrl.state.transition(ControlState::Active);
+                ctrl.state = ControlState::Active;
+            }
             ctrl.human_priority_paused = false;
             ctrl.last_agent_activity_at = Some(Instant::now());
-            ctrl.current_operation = Some(OperationDisplay {
+            let now = epoch_ms();
+            let op = OperationDisplay {
+                operation_id: random_token_id("op_"),
                 tool: tool.to_owned(),
                 intent: intent.to_owned(),
                 factual: factual.to_owned(),
-                started_at_ms: epoch_ms(),
+                lifecycle: OperationLifecycle::Executing,
+                outcome_message: None,
+                started_at_ms: now,
+                finished_at_ms: None,
+                visible_until_ms: now.saturating_add(30_000),
                 monitor_id,
-            });
+            };
+            ctrl.last_operation = Some(op.clone());
+            ctrl.current_operation = Some(op);
         }
         self.sync_overlay();
     }
 
-    pub fn end_operation(&self) {
+    pub fn end_operation(&self, lifecycle: OperationLifecycle, outcome_message: Option<String>) {
         let visual = self.is_visual_active();
         if let Ok(mut ctrl) = self.control.lock() {
             ctrl.last_agent_activity_at = Some(Instant::now());
-            ctrl.current_operation = None;
+            let now = epoch_ms();
+            if let Some(op) = ctrl.current_operation.as_mut() {
+                op.lifecycle = lifecycle;
+                op.outcome_message = outcome_message.clone();
+                op.finished_at_ms = Some(now);
+                op.visible_until_ms = now.saturating_add(4_500);
+                ctrl.last_operation = Some(op.clone());
+            }
             if ctrl.state == ControlState::Active && !visual {
                 ctrl.state = ControlState::Connected;
             }
@@ -174,7 +195,7 @@ impl AgentSessionManager {
         let snap = self.snapshot();
         let visual = self.is_visual_active();
         let ctrl = self.control.lock();
-        let (state, current_operation, pending_confirmation, human_priority_paused, settings) =
+        let (state, current_operation, last_operation, pending_confirmation, human_priority_paused, settings) =
             match ctrl {
                 Ok(c) => {
                     let st = if snap.as_ref().is_some_and(|s| s.revoked) {
@@ -192,13 +213,14 @@ impl AgentSessionManager {
                     };
                     (
                         st,
-                        c.current_operation.clone(),
+                        c.active_visible_operation().cloned(),
+                        c.last_operation.clone(),
                         c.pending_confirmation,
                         c.human_priority_paused,
                         c.settings.clone(),
                     )
                 }
-                Err(_) => (ControlState::Error, None, false, false, AuraSettings::default()),
+                Err(_) => (ControlState::Error, None, None, false, false, AuraSettings::default()),
             };
         ControlBarSnapshot {
             state,
@@ -207,6 +229,7 @@ impl AgentSessionManager {
                 .and_then(|s| s.client.client_name.clone())
                 .unwrap_or_else(|| "Agente MCP".to_owned()),
             current_operation,
+            last_operation,
             remaining_seconds: snap.as_ref().map_or(0, |s| s.remaining_seconds),
             infinite: snap.as_ref().is_some_and(|s| s.infinite),
             pending_confirmation,

@@ -302,3 +302,43 @@ pub async fn mcp_agent_update_aura_settings(
     state.hotkeys.set_simple_hotkeys(settings.simple_hotkeys_enabled);
     Ok(state.active_session().map(|(s, _)| s.update_aura_settings(settings)))
 }
+
+#[tauri::command]
+pub async fn mcp_apps_list_catalog() -> Result<Vec<serde_json::Value>, String> {
+    tokio::task::spawn_blocking(crate::mcp_tools_execute::list_authorized_apps_catalog)
+        .await
+        .map_err(|_| "Falha ao listar aplicativos.".to_owned())
+}
+
+#[tauri::command]
+pub async fn mcp_apps_pick_and_add(
+    window: tauri::Window,
+) -> Result<crate::mcp_app_catalog::CustomAppEntry, String> {
+    let picked = tokio::task::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title("Selecionar aplicativo (.exe) para autorizar")
+            .add_filter("Aplicativos Windows", &["exe"])
+            .pick_file()
+    })
+    .await
+    .map_err(|_| "Falha ao abrir seletor de aplicativo.".to_owned())?;
+    let path = picked.ok_or_else(|| "Seleção cancelada.".to_owned())?;
+    let path_str = path.to_string_lossy().into_owned();
+    let label = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Aplicativo")
+        .to_owned();
+    crate::mcp_app_catalog::add_custom_app(&label, &path_str)
+}
+
+#[tauri::command]
+pub async fn mcp_apps_remove_custom(id: String) -> Result<(), String> {
+    crate::mcp_app_catalog::remove_custom_app(&id)
+}
+
+#[tauri::command]
+pub async fn mcp_apps_toggle_custom(id: String, authorized: bool) -> Result<(), String> {
+    crate::mcp_app_catalog::toggle_custom_app(&id, authorized)
+}

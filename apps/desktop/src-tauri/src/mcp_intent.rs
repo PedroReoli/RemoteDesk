@@ -15,6 +15,10 @@ pub fn requires_intent(tool_name: &str) -> bool {
             | "remotedesk_execute"
             | "remotedesk_manage_app"
             | "remotedesk_manage_window"
+            | "remotedesk_focus_window"
+            | "remotedesk_minimize_window"
+            | "remotedesk_maximize_window"
+            | "remotedesk_move_window"
             | "remotedesk_dev_test"
             | "remotedesk_dev_build"
             | "remotedesk_browser_navigate"
@@ -23,6 +27,7 @@ pub fn requires_intent(tool_name: &str) -> bool {
             | "remotedesk_browser_scroll"
             | "remotedesk_browser_back"
             | "remotedesk_browser_eval"
+            | "remotedesk_browser_close_tab"
     )
 }
 
@@ -98,9 +103,9 @@ pub fn build_factual_operation(tool_name: &str, args: &Value) -> String {
             let action = args["action"].as_str().unwrap_or("?");
             format!("Gerenciamento de aplicativo ({action})")
         }
-        "remotedesk_manage_window" => {
-            let action = args["action"].as_str().unwrap_or("?");
-            format!("Gerenciamento de janela ({action})")
+        "remotedesk_manage_window" | "remotedesk_focus_window" | "remotedesk_minimize_window" | "remotedesk_maximize_window" | "remotedesk_move_window" => {
+            let action = args["action"].as_str().unwrap_or(tool_name.trim_start_matches("remotedesk_"));
+            format!("Janela ({action})")
         }
         _ => format!("Operação {tool_name}"),
     }

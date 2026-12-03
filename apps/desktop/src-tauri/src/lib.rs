@@ -6,6 +6,7 @@ pub mod capture;
 mod host_consent;
 mod mcp_agent_ipc;
 mod mcp_agent_session;
+mod mcp_app_catalog;
 mod mcp_audit;
 mod mcp_aura_overlay;
 mod mcp_builtin_oauth;
@@ -195,6 +196,10 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_restore_cached_permissions,
                 mcp_agent_ipc::mcp_agent_control_bar_snapshot,
                 mcp_agent_ipc::mcp_agent_update_aura_settings,
+                mcp_agent_ipc::mcp_apps_list_catalog,
+                mcp_agent_ipc::mcp_apps_pick_and_add,
+                mcp_agent_ipc::mcp_apps_remove_custom,
+                mcp_agent_ipc::mcp_apps_toggle_custom,
                 mcp_consent_ui::get_consent_prompt,
                 mcp_consent_ui::resolve_consent_prompt,
                 mcp_consent_ui::get_windows_autostart,

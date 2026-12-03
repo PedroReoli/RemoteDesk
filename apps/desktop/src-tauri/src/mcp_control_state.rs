@@ -57,6 +57,24 @@ impl ControlState {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OperationLifecycle {
+    Received,
+    Validating,
+    AwaitingConfirmation,
+    Executing,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Paused,
+    Denied,
+}
+
+fn default_priority_policy() -> String {
+    "human_priority".to_owned()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuraSettings {
@@ -69,6 +87,8 @@ pub struct AuraSettings {
     pub bar_position: String,
     pub cursor_indicator: bool,
     pub human_priority_mode: bool,
+    #[serde(default = "default_priority_policy")]
+    pub priority_policy: String,
     pub simple_hotkeys_enabled: bool,
     #[serde(default)]
     pub excluded_monitors: Vec<u32>,
@@ -86,6 +106,7 @@ impl Default for AuraSettings {
             bar_position: "top-center".to_owned(),
             cursor_indicator: true,
             human_priority_mode: true,
+            priority_policy: default_priority_policy(),
             simple_hotkeys_enabled: false,
             excluded_monitors: Vec::new(),
         }
@@ -112,6 +133,13 @@ impl AuraSettings {
         ) {
             self.bar_position = "top-center".to_owned();
         }
+        if !matches!(
+            self.priority_policy.as_str(),
+            "human_priority" | "shared" | "exclusive_temp"
+        ) {
+            self.priority_policy = default_priority_policy();
+        }
+        self.human_priority_mode = self.priority_policy == "human_priority";
         self
     }
 
@@ -133,10 +161,15 @@ impl AuraSettings {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationDisplay {
+    pub operation_id: String,
     pub tool: String,
     pub intent: String,
     pub factual: String,
+    pub lifecycle: OperationLifecycle,
+    pub outcome_message: Option<String>,
     pub started_at_ms: u64,
+    pub finished_at_ms: Option<u64>,
+    pub visible_until_ms: u64,
     pub monitor_id: Option<u32>,
 }
 
@@ -146,6 +179,7 @@ pub struct ControlBarSnapshot {
     pub state: ControlState,
     pub agent_name: String,
     pub current_operation: Option<OperationDisplay>,
+    pub last_operation: Option<OperationDisplay>,
     pub remaining_seconds: u64,
     pub infinite: bool,
     pub pending_confirmation: bool,
@@ -178,6 +212,7 @@ pub async fn wait_for_deadline(mut rx: tokio::sync::watch::Receiver<Option<Insta
 pub struct ControlRuntime {
     pub state: ControlState,
     pub current_operation: Option<OperationDisplay>,
+    pub last_operation: Option<OperationDisplay>,
     pub pending_confirmation: bool,
     pub human_priority_paused: bool,
     pub settings: AuraSettings,
@@ -188,14 +223,26 @@ pub struct ControlRuntime {
 }
 
 impl ControlRuntime {
+    pub fn active_visible_operation(&self) -> Option<&OperationDisplay> {
+        let now = epoch_ms();
+        self.current_operation
+            .as_ref()
+            .filter(|op| op.finished_at_ms.is_none() || now <= op.visible_until_ms)
+    }
+
     pub fn sync_overlay(&self, visual_active: bool, monitors: Vec<MonitorStamp>) {
         let Some(overlay) = &self.overlay else { return; };
+        let visible_op = self.active_visible_operation();
         let effective_state = if self.pending_confirmation {
             ControlState::AwaitingConfirmation
         } else if self.state == ControlState::Terminated {
             ControlState::Terminated
         } else if !visual_active && self.state != ControlState::Paused {
-            ControlState::Idle
+            if visible_op.is_some_and(|op| matches!(op.lifecycle, OperationLifecycle::Failed | OperationLifecycle::Denied)) {
+                ControlState::Error
+            } else {
+                ControlState::Idle
+            }
         } else {
             self.state
         };
@@ -203,7 +250,10 @@ impl ControlRuntime {
             effective_state,
             monitors,
             self.settings.clone(),
-            self.current_operation.as_ref().map(|o| (o.intent.clone(), o.factual.clone())),
+            visible_op.map(|o| {
+                let status_note = o.outcome_message.as_deref().unwrap_or(&o.factual);
+                (o.intent.clone(), status_note.to_owned())
+            }),
         );
     }
 }

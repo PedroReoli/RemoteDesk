@@ -466,7 +466,12 @@ pub async fn dispatch_tool_call(
     };
 
     if needs_intent {
-        session.end_operation();
+        let (lifecycle, note) = match &outcome {
+            Ok(_) => (crate::mcp_control_state::OperationLifecycle::Succeeded, None),
+            Err((true, msg)) => (crate::mcp_control_state::OperationLifecycle::Denied, Some(msg.clone())),
+            Err((false, msg)) => (crate::mcp_control_state::OperationLifecycle::Failed, Some(msg.clone())),
+        };
+        session.end_operation(lifecycle, note);
         if let Some(mid) = monitor_id {
             if matches!(name, "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll") {
                 if let Some(snap) = session.snapshot().and_then(|s| s.selected_monitor) {
