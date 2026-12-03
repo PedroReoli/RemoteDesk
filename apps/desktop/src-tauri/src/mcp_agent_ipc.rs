@@ -98,15 +98,23 @@ pub async fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) -> Resu
 #[tauri::command]
 pub async fn mcp_agent_grant_permissions(
     state: tauri::State<'_, LocalMcp>,
+    window: tauri::WebviewWindow,
+    expected_session_id: String,
     permissions: AgentPermissions,
     all_monitors: bool,
     monitor_id: Option<u32>,
     monitor_ids: Option<Vec<u32>>,
 ) -> Result<AgentSessionSnapshot, String> {
-    let (session, client_label) = state
+    if window.label() != "main" {
+        return Err("Autorize o perfil na aba Agentes do RemoteDesk.".into());
+    }
+    let (session, _) = state
         .session_for_ui(true)
         .ok_or_else(|| "Conecte um cliente MCP antes de autorizar o perfil.".to_owned())?;
     let (session_id, client) = session.with_session(|s| Ok((s.session_id.clone(), s.client.clone())))?;
+    if session_id != expected_session_id {
+        return Err("O cliente mudou. Confira a sessão atual e selecione o perfil novamente.".into());
+    }
 
     let mut stamps = Vec::new();
     let explicit_monitor_set = all_monitors || monitor_ids.is_some();
@@ -131,64 +139,6 @@ pub async fn mcp_agent_grant_permissions(
     })? {
         return Ok(snapshot);
     }
-    let needs_native_confirm = permissions.system_info
-        || permissions.processes_read
-        || permissions.screen_view
-        || permissions.input_control
-        || permissions.files_read
-        || permissions.files_write
-        || permissions.processes_manage
-        || permissions.execute_catalog;
-    if needs_native_confirm {
-        let mut caps = Vec::new();
-        if permissions.system_info {
-            caps.push("• Informações do sistema");
-        }
-        if permissions.processes_read {
-            caps.push("• Listar processos");
-        }
-        if permissions.processes_manage {
-            caps.push("• Encerrar/reiniciar aplicativos autorizados");
-        }
-        if permissions.files_read {
-            caps.push("• Ler arquivos na pasta autorizada");
-        }
-        if permissions.files_write {
-            caps.push("• Criar/editar arquivos na pasta autorizada");
-        }
-        if permissions.screen_view {
-            caps.push("• Ver tela no monitor autorizado");
-        }
-        if permissions.input_control {
-            caps.push("• Controlar mouse e teclado");
-        }
-        if permissions.execute_catalog {
-            caps.push("• Executar catálogo administrativo aprovado");
-            caps.push("• Abrir páginas e interagir no navegador isolado durante a sessão");
-        }
-        let summary = caps.join("\n");
-        let monitors = stamps.iter()
-            .map(|m| format!("\n• {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
-            .collect::<String>();
-        let folder_rule = if permissions.files_read {
-            "\n\nArquivos ficam limitados às pastas que você autorizou separadamente."
-        } else { "" };
-        let monitor_rule = if stamps.is_empty() { "" } else { "\n\nMonitores autorizados nesta confirmação:" };
-        let details = format!(
-            "{summary}{monitor_rule}{monitors}{folder_rule}\n\nPause ou encerre o acesso a qualquer momento na aba Agentes."
-        );
-        let confirmed = session
-            .confirm(
-                "RemoteDesk: autorizar permissões do agente",
-                &format!("Autorizar o cliente MCP ({client_label}) a usar as permissões selecionadas nesta sessão?"),
-                &details,
-            )
-            .await;
-        if !confirmed {
-            return Err("Autorização recusada no Windows.".to_owned());
-        }
-    }
-
     let chosen_monitor = stamps.first().cloned();
     let approved_ids = explicit_monitor_set.then(|| stamps.iter().map(|stamp| stamp.id).collect());
     if !stamps.is_empty() {

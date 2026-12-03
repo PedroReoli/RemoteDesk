@@ -291,9 +291,8 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     rpc_call(&client, &pairing, "initialize", json!({
         "protocolVersion": VERSIONS[0], "clientInfo": { "name": "profile-test" }
     })).await;
-    assert!(server.session_for_ui(true).is_none());
-    rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let (session, _) = server.session_for_ui(true).unwrap();
+    let catalog = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let stamp = MonitorStamp { id: 17, name: "Fixture".into(), x: 0, y: 0, width: 1920, height: 1080 };
     let permissions = AgentPermissions {
         system_info: true, processes_read: true, processes_manage: true,
@@ -303,6 +302,7 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     assert!(session.set_permissions_direct(permissions, None, Some(stamp.clone()), Some(vec![17, 19]), Some(("expired-session", &owner))).is_err());
     session.set_permissions_direct(permissions, None, Some(stamp), Some(vec![17, 19]), Some((&session_id, &owner))).unwrap();
 
+    rpc_call(&client, &pairing, "initialize", json!({ "protocolVersion": VERSIONS[0] })).await;
     let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": "remotedesk_get_permissions" })).await;
     let details: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(details["permissions"], serde_json::to_value(permissions).unwrap());
@@ -310,6 +310,8 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     assert_eq!(details["readiness"]["authorized"], 41);
     assert_eq!(details["readiness"]["ready"], 33);
     assert_eq!(details["readiness"]["pendingConfig"], 8);
+    assert_eq!(details["authorizationState"], "authorized");
+    assert_eq!(rpc_call(&client, &pairing, "tools/list", json!({})).await, catalog);
 
     for name in ["remotedesk_system_info", "remotedesk_processes", "remotedesk_list_apps"] {
         let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": name, "arguments": { "action": "list" } })).await;

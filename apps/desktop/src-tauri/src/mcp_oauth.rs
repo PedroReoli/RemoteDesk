@@ -12,7 +12,7 @@ pub(crate) const METADATA_PATH: &str = "/.well-known/oauth-protected-resource/mc
 const SCOPE: &str = "remotedesk:diagnostics";
 const CONFIG_ERROR: &str = "Configuração HTTPS/OAuth incompleta ou inválida.";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OAuthPrincipal {
     pub(crate) subject: String,
     pub(crate) client_id: Option<String>,

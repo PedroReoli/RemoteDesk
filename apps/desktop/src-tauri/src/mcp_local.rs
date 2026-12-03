@@ -22,7 +22,7 @@ use std::{
     net::Ipv4Addr,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -112,8 +112,7 @@ struct Access {
     infinite: AtomicBool,
     deadline_tx: tokio::sync::watch::Sender<Option<Instant>>,
     stopped: AtomicBool,
-    initialized: AtomicBool,
-    paired: AtomicBool,
+    initialized: OnceLock<Option<OAuthPrincipal>>,
     session: Arc<AgentSessionManager>,
     audit: Arc<AuditLog>,
 }
@@ -130,7 +129,7 @@ impl Endpoint {
     fn status(&self) -> PairingStatus {
         if !self.state.valid() {
             PairingStatus::Off
-        } else if self.state.paired.load(Ordering::Acquire) {
+        } else if self.state.initialized.get().is_some() {
             PairingStatus::Paired
         } else {
             PairingStatus::Waiting
@@ -217,8 +216,7 @@ impl LocalMcp {
             infinite: AtomicBool::new(infinite),
             deadline_tx,
             stopped: AtomicBool::new(false),
-            initialized: AtomicBool::new(false),
-            paired: AtomicBool::new(false),
+            initialized: OnceLock::new(),
             session,
             audit: Arc::new(AuditLog::default()),
         });
@@ -494,15 +492,13 @@ async fn rpc(
                 .as_str()
                 .map(str::to_owned);
             let mode = if access.web.is_some() { "oauth" } else { "local" };
-            access.session.start_or_update_client(
-                mode,
-                access.current_expires(),
-                principal.as_ref().map(|p| p.subject.clone()),
-                principal.and_then(|p| p.client_id),
-                client_name,
-                client_version,
-            );
-            access.initialized.store(true, Ordering::Release);
+            let bound = access.initialized.get_or_init(|| {
+                access.session.start_or_update_client(mode, access.current_expires(),
+                    principal.as_ref().map(|p| p.subject.clone()),
+                    principal.as_ref().and_then(|p| p.client_id.clone()), client_name, client_version);
+                principal.clone()
+            });
+            if bound != &principal { return rpc_result(id, Err((-32001, "O cliente OAuth mudou. Reinicie o MCP no RemoteDesk para autorizar o outro cliente."))); }
             let corr = new_correlation_id();
             let identity = access.session.identity_label();
             access.audit.record(
@@ -514,15 +510,15 @@ async fn rpc(
             );
             Ok(json!({
                 "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": true } },
+                "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": "As ferramentas operacionais aparecem no catálogo para clientes autenticados, mas exigem autorização local explícita na aba Agentes do Domus RemoteDesk antes da execução."
             }))
         }
         "ping" => Ok(json!({})),
-        _ if !access.initialized.load(Ordering::Acquire) => Err((-32000, "Initialize first")),
+        _ if access.initialized.get().is_none() => Err((-32000, "Initialize first")),
+        _ if access.initialized.get() != Some(&principal) => Err((-32001, "O cliente OAuth mudou. Reinicie o MCP no RemoteDesk para autorizar o outro cliente.")),
         "tools/list" => {
-            access.paired.store(true, Ordering::Release);
             let tools = all_tools();
             let summary = readiness_summary(access.session.snapshot().as_ref());
             let corr = new_correlation_id();
@@ -537,7 +533,6 @@ async fn rpc(
             Ok(json!({ "tools": tools }))
         }
         "tools/call" => {
-            access.paired.store(true, Ordering::Release);
             let tool_name = request["params"]["name"].as_str().unwrap_or_default();
             let args = request["params"]["arguments"].clone();
             let args = if args.is_null() { json!({}) } else { args };
@@ -722,7 +717,7 @@ mod tests {
                 .unwrap()["result"]["protocolVersion"],
             VERSIONS[0]
         );
-        assert_eq!(server.status(), PairingStatus::Waiting);
+        assert_eq!(server.status(), PairingStatus::Paired);
         let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
         assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 41);
         assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");

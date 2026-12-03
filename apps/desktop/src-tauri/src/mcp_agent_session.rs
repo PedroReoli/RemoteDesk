@@ -11,7 +11,6 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-
 pub const FRAME_TTL: Duration = Duration::from_secs(30);
 pub const MAX_FRAMES: usize = 8;
 pub const SCREENSHOT_MIN_INTERVAL: Duration = Duration::from_millis(500);
@@ -78,6 +77,7 @@ pub struct WorkspaceGrant {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionSnapshot {
+    pub session_id: String,
     pub active: bool,
     pub revoked: bool,
     pub control_paused: bool,
@@ -181,6 +181,7 @@ impl AgentSessionInner {
             0
         };
         AgentSessionSnapshot {
+            session_id: self.session_id.clone(),
             active: self.is_live(),
             revoked: self.revoked,
             control_paused: self.control_paused,
@@ -306,7 +307,6 @@ impl AgentSessionManager {
                     || (existing.client.subject == subject && existing.client.client_id == client_id)
             ) => {
                 existing.keyboard_target = None;
-                existing.client.mode = mode.to_owned();
                 if subject.is_some() {
                     existing.client.subject = subject;
                 }

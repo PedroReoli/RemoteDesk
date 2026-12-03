@@ -51,7 +51,7 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
   const client = { clientName: 'Cliente de teste', mode: 'local' }
   let permissions = { systemInfo: false, processesRead: false, processesManage: false, filesRead: false, filesWrite: false, screenView: false, inputControl: false, executeCatalog: false }
   const monitors = [{ id: 17, name: 'Monitor principal', width: 1920, height: 1080, is_primary: true }, { id: 19, name: 'Monitor secundário', width: 1280, height: 720, is_primary: false }]
-  const snapshot = () => ({ active: true, client, permissions, approvedMonitors: permissions.screenView ? [17, 19] : [], remainingSeconds: 1800 })
+  const snapshot = () => ({ sessionId: 'test-session', active: true, client, permissions, approvedMonitors: permissions.screenView ? [17, 19] : [], remainingSeconds: 1800 })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'mcp_local_status') return status
     if (command === 'mcp_pc_start') return (status = 'waiting')
@@ -105,11 +105,14 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
     expect(fullBtn().disabled).toBe(false)
     expect(view.container.textContent).not.toContain('http://127.0.0.1:12345/mcp')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
+    await act(async () => fullBtn().click())
     expect(view.container.textContent).toContain('Perfil ativo: Completo')
     expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
       permissions: expect.objectContaining({ systemInfo: true, processesRead: true, processesManage: true, screenView: true, inputControl: true, filesWrite: true, executeCatalog: true }),
       allMonitors: true,
       monitorId: null,
+      expectedSessionId: 'test-session',
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(4500) })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'mcp_agent_grant_permissions')).toHaveLength(1)
