@@ -51,11 +51,13 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const { preparedMonitor, setPreparedMonitor } = pairing
 
   const controlsDisabled = pairing.busy || !connected
-  const activePreset = detectPreset(effectivePerms)
+  const effectivePreset = detectPreset(effectivePerms)
   const choice = pairing.profileChoice
   const chosenPreset = choice?.profile
   const authorizedCount = Object.values(effectivePerms ?? {}).filter(Boolean).length
   const activeMonitors = connected ? session.approvedMonitors : []
+  const fullNeedsMonitor = effectivePreset === 'full' && (!session?.selectedMonitor || !activeMonitors.length)
+  const activePreset = fullNeedsMonitor ? null : effectivePreset
   const chooseProfile = (profile: AgentProfileChoice['profile'], permissions: AgentPermissions) => {
     pairing.requestProfile({ profile, permissions }, preparedMonitor ?? undefined)
   }
@@ -184,6 +186,8 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           connected={connected}
           busy={pairing.busy}
           onPrepareMonitor={setPreparedMonitor}
+          onAuthorizeFull={chosenPreset === 'full' || effectivePreset === 'full'
+            ? () => chooseProfile('full', FULL_PERMS) : undefined}
           onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
           onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}
         />
@@ -202,7 +206,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Consulta de sistema e processos.</span>
             </Button>
-            <Button type="button" aria-pressed={(chosenPreset ?? activePreset) === 'full'} variant={(chosenPreset ?? activePreset) === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('full', FULL_PERMS)}>
+            <Button type="button" aria-pressed={activePreset === 'full' || (pairing.profilePending && chosenPreset === 'full')} variant={activePreset === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('full', FULL_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos, catálogo e navegador isolado. Arquivos nas pastas autorizadas.</span>
             </Button>
@@ -214,7 +218,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           <div className="flex flex-wrap items-center gap-3">
             <span role="status" className="text-domus-muted">
               {pairing.profilePending && chosenPreset && <span className="mr-3 font-medium text-domus-ink">{PROFILE_LABEL[chosenPreset]} · {connected ? 'selecione o perfil para autorizar.' : 'aguardando cliente.'}</span>}
-              {activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : chosenPreset && !pairing.profilePending
+              {fullNeedsMonitor ? 'Completo · compartilhamento de monitores pendente.' : activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : chosenPreset && !pairing.profilePending
                 ? `Perfil salvo: ${PROFILE_LABEL[chosenPreset]}. Selecione-o para solicitar acesso.`
                 : 'Nenhuma permissão concedida.'}
             </span>

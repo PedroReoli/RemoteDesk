@@ -12,6 +12,7 @@ interface Props {
   connected: boolean
   busy: boolean
   onPrepareMonitor: (monitorId: number) => void
+  onAuthorizeFull?: () => void
   onToggleMonitor: (monitorId: number, authorize: boolean, select?: boolean) => void
   onSelectMonitor: (monitorId: number) => void
 }
@@ -28,6 +29,7 @@ export function MonitorLayoutPicker({
   connected,
   busy,
   onPrepareMonitor,
+  onAuthorizeFull,
   onToggleMonitor,
   onSelectMonitor,
 }: Props) {
@@ -59,6 +61,8 @@ export function MonitorLayoutPicker({
     if (ax !== bx) return ax - bx
     return (a.y ?? 0) - (b.y ?? 0)
   })
+  const fullNeedsAuthorization = connected && onAuthorizeFull &&
+    ordered.some(monitor => !approvedMonitors.includes(monitor.id))
 
   return (
     <div className="space-y-3 rounded-xl border border-domus-border bg-domus-surface/40 p-3">
@@ -80,6 +84,10 @@ export function MonitorLayoutPicker({
       </div>
 
       {error && <p className="text-xs text-domus-danger">{error}</p>}
+      {fullNeedsAuthorization && <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-domus-muted">Autorize o perfil Completo para liberar todos os monitores nesta sessão.</p>
+        <Button type="button" size="sm" disabled={busy} onClick={onAuthorizeFull}>Autorizar Completo nesta sessão</Button>
+      </div>}
 
       {ordered.length === 0 && !loading ? (
         <p className="text-xs text-domus-muted">
@@ -180,7 +188,7 @@ export function MonitorLayoutPicker({
                         </Button>
                       )}
                     </>
-                  ) : (
+                  ) : fullNeedsAuthorization ? null : (
                     <Button
                       type="button"
                       size="sm"
