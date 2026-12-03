@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { hasNativeAgent } from '../services/agentPairing'
+import { readAgentPreferences, writeAgentPreferences } from '../services/agentPreferences'
 import type { UiDiagnostic } from '../types/uiEvents'
 
 const AURA_PREFS_KEY = 'domus.aura.settings.v1'
@@ -168,15 +169,20 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const [webUrl, setWebUrl] = useState<string | null>(null)
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
-  const [profileChoice, setProfileChoice] = useState<AgentProfileChoice | null>(null)
-  const [pendingProfile, setPendingProfile] = useState<{ choice: AgentProfileChoice; monitorId?: number } | null>(null)
+  const [preferences, setPreferences] = useState(readAgentPreferences)
+  const { profile: profileChoice, monitorId: preparedMonitor, durationMinutes } = preferences
+  const [pendingProfile, setPendingProfile] = useState<{ choice: AgentProfileChoice; monitorId?: number; monitorIds?: number[] } | null>(null)
   const requestedProfile = useRef<typeof pendingProfile>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
   const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
-  const [durationMinutes, setDurationMinutes] = useState<number | null>(30)
   const restoredForActiveRef = useRef(false)
   const observeSession = inspectAgents || pendingProfile !== null
+  useEffect(() => { writeAgentPreferences(preferences) }, [preferences])
+
+  function setPreparedMonitor(monitorId: number | null) {
+    setPreferences(previous => ({ ...previous, monitorId }))
+  }
 
   useEffect(() => {
     if (!available || busy) return
@@ -283,6 +289,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     try {
       if (enable) {
         restoredForActiveRef.current = true
+        await invoke('mcp_agent_set_duration', { minutes: durationMinutes })
         setStatus(await invoke<Status>('mcp_pc_start'))
         restoreAppearance()
       } else {
@@ -302,12 +309,13 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     } finally {
       setBusy(false)
     }
-  }, [cancelProfileRequest, record])
+  }, [cancelProfileRequest, durationMinutes, record])
 
   async function connectTunnel(id: string, apiKey: string) {
     setBusy(true)
     setFeedback('')
     try {
+      if (status === 'off') await invoke('mcp_agent_set_duration', { minutes: durationMinutes })
       await invoke('mcp_tunnel_start', { id, apiKey })
       record('mcp_pairing', 'succeeded', { state: 'tunnel_started' })
       const [copied, opened] = await Promise.allSettled([
@@ -442,14 +450,15 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     }
   }
 
-  const grantAgentPermissions = useCallback(async ({ choice, monitorId }: NonNullable<typeof pendingProfile>) => {
+  const grantAgentPermissions = useCallback(async ({ choice, monitorId, monitorIds }: NonNullable<typeof pendingProfile>) => {
     setBusy(true)
-    setFeedback('Confirme a autorização do perfil na janela do Windows.')
+    setFeedback('Verificando as permissões do perfil.')
     try {
       const snap = await invoke<AgentSessionSnapshot>('mcp_agent_grant_permissions', {
         permissions: choice.permissions,
         allMonitors: choice.profile === 'full',
         monitorId: monitorId ?? null,
+        ...(monitorIds ? { monitorIds } : {}),
       })
       setAgentSession(snap)
       setFeedback('Perfil autorizado para esta sessão.')
@@ -470,9 +479,12 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   }, [agentSession?.active, busy, cancelProfileRequest, grantAgentPermissions, pendingProfile, status])
 
   function requestProfile(choice: AgentProfileChoice, monitorId?: number) {
-    const request = { choice, monitorId }
+    const saved = preferences.customMonitorIds
+    const monitorIds = choice.profile === 'custom' && choice.permissions.screenView && saved.length > 0
+      ? [...new Set(monitorId === undefined ? saved : [...saved, monitorId])] : undefined
+    const request = { choice, monitorId, monitorIds }
     requestedProfile.current = request
-    setProfileChoice(choice)
+    setPreferences(previous => ({ ...previous, profile: choice }))
     setPendingProfile(request)
     setFeedback('')
   }
@@ -516,7 +528,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     setFeedback('')
     try {
       const snap = await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes })
-      setDurationMinutes(minutes)
+      setPreferences(previous => ({ ...previous, durationMinutes: minutes }))
       if (snap) setAgentSession(snap)
       setFeedback(minutes === null ? 'Duração da sessão definida como infinita.' : `Duração da sessão ajustada para ${minutes} min.`)
     } catch (error) {
@@ -534,6 +546,11 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
         select,
       })
       setAgentSession(snap)
+      setPreferences(previous => ({
+        ...previous,
+        monitorId: select || !authorized ? snap.selectedMonitor?.id ?? null : previous.monitorId,
+        customMonitorIds: previous.profile?.profile === 'custom' ? snap.approvedMonitors : previous.customMonitorIds,
+      }))
       setFeedback(authorized ? 'Monitor liberado para o agente.' : 'Monitor impedido para o agente.')
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Não foi possível atualizar a autorização do monitor.')
@@ -553,6 +570,6 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, profileChoice, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, profileChoice, preparedMonitor, setPreparedMonitor, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, clearAgentAudit, addWorkspace, removeWorkspace }
 }

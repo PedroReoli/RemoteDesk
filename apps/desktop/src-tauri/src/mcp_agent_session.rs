@@ -12,8 +12,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const DEFAULT_SESSION_DURATION: Duration = Duration::from_secs(30 * 60);
-pub const INFINITE_SESSION_DURATION: Duration = Duration::from_secs(365 * 24 * 3600);
 pub const FRAME_TTL: Duration = Duration::from_secs(30);
 pub const MAX_FRAMES: usize = 8;
 pub const SCREENSHOT_MIN_INTERVAL: Duration = Duration::from_millis(500);
@@ -303,7 +301,10 @@ impl AgentSessionManager {
             return;
         };
         match guard.as_mut() {
-            Some(existing) if existing.is_live() => {
+            Some(existing) if existing.is_live() && existing.client.mode == mode && (
+                (existing.client.subject.is_none() && existing.client.client_id.is_none() && existing.permissions == AgentPermissions::default())
+                    || (existing.client.subject == subject && existing.client.client_id == client_id)
+            ) => {
                 existing.keyboard_target = None;
                 existing.client.mode = mode.to_owned();
                 if subject.is_some() {
@@ -320,6 +321,7 @@ impl AgentSessionManager {
                 }
             }
             _ => {
+                if let Some(old) = guard.as_mut() { old.release_device(); }
                 *guard = Some(AgentSessionInner {
                     session_id: random_token_id("agt_"),
                     generation: 1,
@@ -426,7 +428,6 @@ impl AgentSessionManager {
             )?;
             session.generation += 1;
             session.release_device();
-            session.frames.clear();
             session.lease = Some(lease);
             session.control_paused = false;
             session.snapshot()

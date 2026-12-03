@@ -48,7 +48,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null)
   const [customDraft, setCustomDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
-  const [preparedMonitor, setPreparedMonitor] = useState<number | null>(null)
+  const { preparedMonitor, setPreparedMonitor } = pairing
 
   const controlsDisabled = pairing.busy || !connected
   const activePreset = detectPreset(effectivePerms)
@@ -192,7 +192,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       {panel === 'permissions' && <Card as="section" aria-label="Permissões da sessão"><CardContent className="domus-motion-enter space-y-4 p-4">
         <div>
           <h2 className="text-base font-semibold">Permissões da sessão</h2>
-          <p className="text-sm text-domus-muted">{connected ? 'Escolha o perfil e confirme no Windows.' : 'Escolha um perfil. A confirmação do Windows será aberta quando o cliente conectar.'}</p>
+          <p className="text-sm text-domus-muted">{connected ? 'Escolha o perfil para esta sessão. O Windows pede confirmação se houver uma nova concessão.' : 'Escolha um perfil para solicitar acesso quando o cliente conectar.'}</p>
         </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
@@ -212,7 +212,9 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           <div className="flex flex-wrap items-center gap-3">
             <span role="status" className="text-domus-muted">
               {pairing.profilePending && chosenPreset && <span className="mr-3 font-medium text-domus-ink">{PROFILE_LABEL[chosenPreset]} · aguardando cliente.</span>}
-              {activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : 'Nenhuma permissão concedida.'}
+              {activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : chosenPreset && !pairing.profilePending
+                ? `Perfil salvo: ${PROFILE_LABEL[chosenPreset]}. Selecione-o para solicitar acesso.`
+                : 'Nenhuma permissão concedida.'}
             </span>
             {pairing.profilePending && <Button type="button" size="sm" variant="ghost" onClick={pairing.cancelProfileRequest}>Cancelar solicitação</Button>}
           </div>

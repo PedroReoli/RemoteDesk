@@ -101,6 +101,7 @@ pub async fn mcp_agent_grant_permissions(
     permissions: AgentPermissions,
     all_monitors: bool,
     monitor_id: Option<u32>,
+    monitor_ids: Option<Vec<u32>>,
 ) -> Result<AgentSessionSnapshot, String> {
     let (session, client_label) = state
         .session_for_ui(true)
@@ -108,14 +109,27 @@ pub async fn mcp_agent_grant_permissions(
     let (session_id, client) = session.with_session(|s| Ok((s.session_id.clone(), s.client.clone())))?;
 
     let mut stamps = Vec::new();
+    let explicit_monitor_set = all_monitors || monitor_ids.is_some();
     if permissions.screen_view {
         let preferred = monitor_id.or_else(|| session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id)));
-        stamps = tokio::task::spawn_blocking(move || permission_monitors(all_monitors, preferred))
+        stamps = tokio::task::spawn_blocking(move || permission_monitors(all_monitors, preferred, monitor_ids))
             .await.map_err(|_| "Falha ao validar os monitores.")??;
     }
 
     if permissions.input_control && !permissions.screen_view {
         return Err("O controle de entrada requer um monitor autorizado.".into());
+    }
+    if let Some(snapshot) = session.with_session(|s| {
+        if s.session_id != session_id || s.client != client {
+            return Err("O cliente MCP mudou. Autorize o perfil na sessão atual.".into());
+        }
+        let monitors_match = !permissions.screen_view || (s.lease.is_some()
+            && s.selected_monitor.as_ref().is_some_and(|stamp| stamps.contains(stamp))
+            && stamps.iter().all(|stamp| s.approved_monitors.contains(&stamp.id))
+            && (!explicit_monitor_set || s.approved_monitors.len() == stamps.len()));
+        Ok((s.permissions == permissions && monitors_match).then(|| s.snapshot()))
+    })? {
+        return Ok(snapshot);
     }
     let needs_native_confirm = permissions.system_info
         || permissions.processes_read
@@ -176,7 +190,7 @@ pub async fn mcp_agent_grant_permissions(
     }
 
     let chosen_monitor = stamps.first().cloned();
-    let approved_ids = all_monitors.then(|| stamps.iter().map(|stamp| stamp.id).collect());
+    let approved_ids = explicit_monitor_set.then(|| stamps.iter().map(|stamp| stamp.id).collect());
     if !stamps.is_empty() {
         tokio::task::spawn_blocking(move || {
             for stamp in stamps {
@@ -192,22 +206,24 @@ pub async fn mcp_agent_grant_permissions(
     result
 }
 
-fn permission_monitors(all_monitors: bool, preferred: Option<u32>) -> Result<Vec<MonitorStamp>, String> {
-    if let Some(id) = preferred.filter(|_| !all_monitors) {
-        return exact_monitor(id).map(|(_, stamp)| vec![stamp]);
-    }
+fn permission_monitors(all_monitors: bool, preferred: Option<u32>, requested: Option<Vec<u32>>) -> Result<Vec<MonitorStamp>, String> {
     let monitors = xcap::Monitor::all().map_err(|_| "Não foi possível enumerar monitores.")?;
     let mut ids = monitors.iter().map(|monitor| monitor.id().map_err(|_| "Monitor sem identidade estável."))
         .collect::<Result<Vec<_>, _>>()?;
     ids.sort_unstable();
     ids.dedup();
+    if !all_monitors {
+        if let Some(requested) = &requested {
+            ids.retain(|id| requested.contains(id));
+        }
+    }
     let focused = preferred.filter(|id| ids.contains(id)).or_else(|| {
         monitors.iter().find(|monitor| monitor.is_primary().unwrap_or(false))
-            .and_then(|monitor| monitor.id().ok())
+            .and_then(|monitor| monitor.id().ok()).filter(|id| ids.contains(id))
     }).or_else(|| ids.first().copied()).ok_or("Nenhum monitor disponível.")?;
     let index = ids.iter().position(|&id| id == focused).ok_or("O monitor escolhido saiu da configuração atual.")?;
     ids.swap(0, index);
-    if !all_monitors {
+    if !all_monitors && requested.is_none() {
         ids.truncate(1);
     }
     ids.into_iter().map(|id| exact_monitor(id).map(|(_, stamp)| stamp)).collect()

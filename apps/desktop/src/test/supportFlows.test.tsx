@@ -131,6 +131,39 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
   } finally { await view.cleanup() }
 })
 
+it('restores profile, monitor and duration after reopening without granting access', async () => {
+  native()
+  let started = false
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_local_status') return started ? 'waiting' : 'off'
+    if (command === 'mcp_pc_start') { started = true; return 'waiting' }
+    if (command === 'list_monitors') return [{ id: 17, name: 'Monitor de teste', width: 1920, height: 1080, is_primary: true }]
+    if (command === 'host_consent_status') return []
+    return null
+  })
+  const first = await render()
+  try {
+    await first.click('Agentes')
+    const full = Array.from(first.container.querySelectorAll('button')).find(button => button.textContent?.trim().startsWith('Completo'))!
+    await act(async () => full.click())
+    await first.click('1 hora')
+    await first.click('Monitores')
+    await first.click('Selecionar para autorização')
+  } finally { await first.cleanup() }
+
+  const reopened = await render()
+  try {
+    await reopened.click('Agentes')
+    expect(reopened.container.textContent).toContain('Perfil salvo: Completo.')
+    await reopened.click('Monitores')
+    expect(reopened.container.textContent).toContain('Selecionado para autorização')
+    await reopened.click('Ligar MCP')
+    expect(invoke).toHaveBeenCalledWith('mcp_agent_set_duration', { minutes: 60 })
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
+  } finally { await reopened.cleanup() }
+})
+
 it('shows an OAuth URL separately from the local pairing credentials', async () => {
   native()
   let started = false
