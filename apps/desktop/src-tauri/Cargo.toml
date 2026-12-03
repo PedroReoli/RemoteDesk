@@ -1,6 +1,6 @@
 [package]
 name = "domus-remotedesk"
-version = "0.1.23"
+version = "0.1.24"
 description = "Domus RemoteDesk — Cliente de suporte remoto corporativo"
 edition = "2021"
 
