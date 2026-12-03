@@ -196,7 +196,7 @@ pub async fn mcp_agent_grant_permissions(
 }
 
 #[tauri::command]
-pub fn mcp_agent_set_monitor_authorization(
+pub async fn mcp_agent_set_monitor_authorization(
     state: tauri::State<'_, LocalMcp>,
     monitor_id: u32,
     authorized: bool,
@@ -205,7 +205,14 @@ pub fn mcp_agent_set_monitor_authorization(
     let (session, _) = state
         .active_session()
         .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
-    let stamp = if authorized { Some(exact_monitor(monitor_id)?.1) } else { None };
+    let stamp = if authorized {
+        let st = tokio::task::spawn_blocking(move || exact_monitor(monitor_id).map(|(_, st)| st))
+            .await
+            .map_err(|_| "Falha ao validar monitor.".to_owned())??;
+        Some(st)
+    } else {
+        None
+    };
     session.with_session(|s| {
         if authorized {
             let stamp = stamp.expect("validated monitor stamp");

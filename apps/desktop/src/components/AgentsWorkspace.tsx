@@ -235,41 +235,41 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
               type="button"
               variant={activePreset === 'low' ? 'default' : 'outline'}
               disabled={pairing.busy}
-              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1.5 whitespace-normal p-3.5 text-left"
               onClick={() => applyOrSavePreset({ ...LOW_RISK_PERMS, filesRead: !!session?.authorizedDir })}
             >
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5" aria-hidden="true" /> Baixo risco</span>
-              <span className="text-[11px] font-normal opacity-80">Somente leitura: sistema, processos e pasta autorizada.</span>
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Somente leitura: sistema, processos e pasta autorizada.</span>
             </Button>
 
             <Button
               type="button"
               variant={activePreset === 'full' ? 'default' : 'outline'}
               disabled={pairing.busy}
-              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1.5 whitespace-normal p-3.5 text-left"
               onClick={() => applyOrSavePreset(FULL_PERMS)}
             >
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5" aria-hidden="true" /> Completo (liberar tudo)</span>
-              <span className="text-[11px] font-normal opacity-80">Tela, mouse/teclado, processos, catálogo e arquivos.</span>
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo (liberar tudo)</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Tela, mouse/teclado, processos, catálogo e arquivos.</span>
             </Button>
 
             <Button
               type="button"
               variant={activePreset === 'custom' ? 'default' : 'outline'}
               disabled={pairing.busy}
-              className="h-auto flex-col items-start gap-1 p-3 text-left"
+              className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1.5 whitespace-normal p-3.5 text-left"
               onClick={() => setCustomOpen(true)}
             >
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5" aria-hidden="true" /> Personalizado…</span>
-              <span className="text-[11px] font-normal opacity-80">Abre as opções granulares em um painel dedicado.</span>
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Abre as opções granulares em um painel dedicado.</span>
             </Button>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(true)}>
+            <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(true)}>
               <FolderOpen aria-hidden="true" /> Adicionar pasta (somente leitura)…
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(false)}>
+            <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" disabled={controlsDisabled} onClick={() => void pairing.addWorkspace(false)}>
               <FolderOpen aria-hidden="true" /> Adicionar pasta (leitura e escrita)…
             </Button>
           </div>

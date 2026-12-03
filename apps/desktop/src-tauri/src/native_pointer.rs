@@ -84,34 +84,68 @@ pub fn external_foreground(_: &Permit<'_>) -> Result<(), String> {
     Err("IO exige Windows.".into())
 }
 #[cfg(windows)]
+fn resolve_window_pid_at_cursor(actual: windows_sys::Win32::Foundation::POINT) -> (isize, u32, u32, (i32, i32)) {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{
+            GetAncestor, GetCursorPos, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT,
+        },
+    };
+    let mut logical = POINT { x: actual.x, y: actual.y };
+    let _ = unsafe { GetCursorPos(&mut logical) };
+    let mut target = unsafe { WindowFromPoint(logical) };
+    if target.is_null() && (logical.x != actual.x || logical.y != actual.y) {
+        target = unsafe { WindowFromPoint(actual) };
+    }
+    if target.is_null() {
+        return (0, 0, 0, (logical.x, logical.y));
+    }
+    let mut process = 0u32;
+    let mut tid = unsafe { GetWindowThreadProcessId(target, &mut process) };
+    if tid == 0 || process == 0 {
+        let root = unsafe { GetAncestor(target, GA_ROOT) };
+        if !root.is_null() {
+            tid = unsafe { GetWindowThreadProcessId(root, &mut process) };
+        }
+    }
+    (target as isize, tid, process, (logical.x, logical.y))
+}
+
+#[cfg(windows)]
 pub fn move_cursor(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
     use windows_sys::Win32::{
         Foundation::POINT,
         UI::WindowsAndMessaging::{GetPhysicalCursorPos, SetPhysicalCursorPos},
     };
     external_foreground(p)?;
-    // Reject our own dialogs even when another window currently has focus.
-    let target =
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::WindowFromPoint(POINT { x, y }) };
-    let mut process = 0;
-    if target.is_null()
-        || unsafe {
-            windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
-                target,
-                &mut process,
-            )
-        } == 0
-        || process == 0
-        || process == std::process::id()
-    {
-        return Err("Alvo de entrada pertence ao RemoteDesk ou não é verificável.".into());
-    }
     if unsafe { SetPhysicalCursorPos(x, y) } == 0 {
+        eprintln!("[remotedesk][move_cursor] SetPhysicalCursorPos({x}, {y}) failed");
         return Err("Windows recusou posicionamento físico do cursor.".into());
     }
     let mut actual = POINT { x: 0, y: 0 };
     if unsafe { GetPhysicalCursorPos(&mut actual) } == 0 || actual.x != x || actual.y != y {
-        return Err("Cursor não atingiu o ponto consentido; entrada encerrada.".into());
+        eprintln!(
+            "[remotedesk][move_cursor] cursor_drift expected=({x},{y}) actual=({},{})",
+            actual.x, actual.y
+        );
+        return Err(format!(
+            "Cursor não atingiu o ponto consentido (esperado=({x},{y}), atual=({},{})).",
+            actual.x, actual.y
+        ));
+    }
+    let (hwnd, tid, process, logical) = resolve_window_pid_at_cursor(actual);
+    if hwnd == 0 || tid == 0 || process == 0 || process == std::process::id() {
+        eprintln!(
+            "[remotedesk][move_cursor] invalid target hwnd={hwnd} tid={tid} pid={process} own={} actual=({},{}) logical=({},{})",
+            std::process::id(),
+            actual.x,
+            actual.y,
+            logical.0,
+            logical.1
+        );
+        return Err(format!(
+            "Alvo de entrada pertence ao RemoteDesk ou não é verificável (hwnd={hwnd}, tid={tid}, pid={process})."
+        ));
     }
     external_foreground(p)
 }
@@ -122,24 +156,35 @@ fn target_valid(expected: (i32, i32), actual: (i32, i32), pid: u32, own_pid: u32
 // Recheck cursor and target immediately before each state-changing mouse action.
 #[cfg(windows)]
 pub fn verify_target(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
-    use windows_sys::Win32::{
-        Foundation::POINT,
-        UI::WindowsAndMessaging::{
-            GetPhysicalCursorPos, GetWindowThreadProcessId, WindowFromPoint,
-        },
-    };
+    use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetPhysicalCursorPos};
     external_foreground(p)?;
     let mut actual = POINT { x: 0, y: 0 };
     if unsafe { GetPhysicalCursorPos(&mut actual) } == 0 {
+        eprintln!("[remotedesk][verify_target] GetPhysicalCursorPos failed expected=({x},{y})");
         return Err("Cursor não verificável; sessão encerrada.".into());
     }
-    let target = unsafe { WindowFromPoint(actual) };
-    let mut process = 0;
-    if target.is_null()
-        || unsafe { GetWindowThreadProcessId(target, &mut process) } == 0
-        || !target_valid((x, y), (actual.x, actual.y), process, std::process::id())
-    {
-        return Err("Alvo de entrada alterado ou não verificável.".into());
+    let (hwnd, tid, process, logical) = resolve_window_pid_at_cursor(actual);
+    let own_pid = std::process::id();
+    if hwnd == 0 || tid == 0 || !target_valid((x, y), (actual.x, actual.y), process, own_pid) {
+        let reason = if hwnd == 0 {
+            "target_hwnd_null"
+        } else if tid == 0 {
+            "target_tid_zero"
+        } else if (actual.x, actual.y) != (x, y) {
+            "cursor_drift"
+        } else if process == own_pid {
+            "own_process"
+        } else {
+            "target_pid_zero"
+        };
+        eprintln!(
+            "[remotedesk][verify_target] {reason} expected=({x},{y}) actual=({},{}) logical=({},{}) hwnd={hwnd} tid={tid} pid={process} own_pid={own_pid}",
+            actual.x, actual.y, logical.0, logical.1
+        );
+        return Err(format!(
+            "Alvo de entrada alterado ou não verificável ({reason}: esperado=({x},{y}), atual=({},{}), pid={process}).",
+            actual.x, actual.y
+        ));
     }
     p.check()
 }

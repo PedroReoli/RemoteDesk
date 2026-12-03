@@ -211,6 +211,21 @@ pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<V
         }
         let (x_norm, y_norm) =
             image_to_norm(args.x, args.y, frame.image_width, frame.image_height)?;
+        eprintln!(
+            "[remotedesk][click] frame={} img={}x{} click=({},{}) norm=({:.4},{:.4}) monitor={} ({},{}) {}x{}",
+            frame.frame_id,
+            frame.image_width,
+            frame.image_height,
+            args.x,
+            args.y,
+            x_norm,
+            y_norm,
+            frame.monitor.id,
+            frame.monitor.x,
+            frame.monitor.y,
+            frame.monitor.width,
+            frame.monitor.height
+        );
         let lease = s
             .lease
             .clone()
@@ -340,6 +355,21 @@ pub fn execute_scroll(manager: &AgentSessionManager, args: ScrollArgs) -> Result
         }
         let (x_norm, y_norm) =
             image_to_norm(args.x, args.y, frame.image_width, frame.image_height)?;
+        eprintln!(
+            "[remotedesk][click] frame={} img={}x{} click=({},{}) norm=({:.4},{:.4}) monitor={} ({},{}) {}x{}",
+            frame.frame_id,
+            frame.image_width,
+            frame.image_height,
+            args.x,
+            args.y,
+            x_norm,
+            y_norm,
+            frame.monitor.id,
+            frame.monitor.x,
+            frame.monitor.y,
+            frame.monitor.width,
+            frame.monitor.height
+        );
         let dx = args.delta_x.clamp(-MAX_SCROLL_DELTA, MAX_SCROLL_DELTA);
         let dy = args.delta_y.clamp(-MAX_SCROLL_DELTA, MAX_SCROLL_DELTA);
         let lease = s

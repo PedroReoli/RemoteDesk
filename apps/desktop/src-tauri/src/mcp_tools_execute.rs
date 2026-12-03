@@ -262,20 +262,25 @@ pub async fn execute_catalog_operation(
             let (label, exe_name, exe_path) = resolve_app_executable(app_id)
                 .ok_or_else(|| format!("Aplicativo '{app_id}' não instalado ou fora do catálogo autorizado (consulte remotedesk_list_apps)."))?;
             let summary = format!("Um cliente MCP conectado solicitou abrir {label} ({exe_name}).");
-            let confirmed = match session {
-                Some(mgr) => {
-                    mgr.confirm("RemoteDesk: confirmar abertura de aplicativo", &summary, &exe_path)
+            let already_authorized = session.is_some_and(|mgr| mgr.permissions().execute_catalog);
+            let confirmed = if already_authorized {
+                true
+            } else {
+                match session {
+                    Some(mgr) => {
+                        mgr.confirm("RemoteDesk: confirmar abertura de aplicativo", &summary, &exe_path)
+                            .await
+                    }
+                    None => {
+                        tokio::task::spawn_blocking(move || {
+                            crate::mcp_agent_session::confirm_windows_dialog(
+                                "RemoteDesk: confirmar abertura de aplicativo",
+                                &summary,
+                            )
+                        })
                         .await
-                }
-                None => {
-                    tokio::task::spawn_blocking(move || {
-                        crate::mcp_agent_session::confirm_windows_dialog(
-                            "RemoteDesk: confirmar abertura de aplicativo",
-                            &summary,
-                        )
-                    })
-                    .await
-                    .unwrap_or(false)
+                        .unwrap_or(false)
+                    }
                 }
             };
             if !confirmed {

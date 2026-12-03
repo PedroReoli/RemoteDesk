@@ -89,7 +89,7 @@ export function MonitorLayoutPicker({
             return (
               <div
                 key={mon.id}
-                className={`flex flex-col items-center rounded-xl border p-3 transition-colors ${
+                className={`flex min-w-0 flex-col items-center rounded-xl border p-3 transition-colors ${
                   authorized
                     ? 'border-emerald-500/60 bg-emerald-500/5'
                     : 'border-dashed border-domus-border bg-domus-bg/40'
@@ -145,7 +145,7 @@ export function MonitorLayoutPicker({
                 </div>
 
                 {/* Action buttons underneath the monitor */}
-                <div className="mt-3 flex w-full items-center justify-center gap-2">
+                <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-2">
                   {authorized ? (
                     <>
                       <Button

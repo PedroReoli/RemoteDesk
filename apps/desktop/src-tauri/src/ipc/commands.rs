@@ -32,8 +32,10 @@ pub fn get_system_status() -> Result<String, String> {
 
 /// Enumera todos os monitores físicos conectados ao sistema.
 #[tauri::command]
-pub fn list_monitors() -> Result<Vec<DisplayInfo>, String> {
-    list_all_monitors()
+pub async fn list_monitors() -> Result<Vec<DisplayInfo>, String> {
+    tokio::task::spawn_blocking(list_all_monitors)
+        .await
+        .map_err(|_| "Falha ao enumerar monitores.".to_owned())?
 }
 
 /// Inicia o pipeline de captura de tela em tempo real no monitor especificado.

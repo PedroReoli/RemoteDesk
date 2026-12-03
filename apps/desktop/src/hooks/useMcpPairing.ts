@@ -190,7 +190,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     try {
       if (enable) {
         setStatus(await invoke<Status>('mcp_pc_start'))
-        await restoreCachedPrefs()
+        void restoreCachedPrefs()
       } else {
         await invoke('mcp_local_stop')
         setStatus('off')
