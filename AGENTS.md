@@ -14,13 +14,15 @@ históricos não substituem verificação.
   `pnpm bump:patch` por padrão, respeite o incremento pedido pelo usuário e
   confirme a consistência com `pnpm check:versions`. Reinstalar um artefato já
   gerado conserva a versão desse artefato.
-- Ao entregar uma nova versão do RemoteDesk para teste, o proprietário autoriza
-  como rotina instalar o NSIS verificado neste Windows e publicar a API e o
-  instalador assinado na VPS oficial pelos scripts de operações do projeto.
+- Todo pedido de build ou de nova versão do RemoteDesk para teste inclui
+  instalar o NSIS verificado neste Windows e publicar a API e o instalador
+  assinado na VPS oficial pelos scripts de operações do projeto. O proprietário
+  concede autorização permanente para essa rotina. Pule uma etapa somente se
+  o usuário pedir explicitamente para não instalar ou não publicar.
   Confirme a versão local, `/readyz`, as versões no Swagger e em
   `/download/info` e o SHA-256 do download público. Use terminal e HTTP,
-  sem Computer Use, e mantenha o GitHub Actions desativado. Limitações
-  explícitas do pedido atual prevalecem. Outros deploys exigem autorização.
+  sem Computer Use, e mantenha o GitHub Actions desativado. Outros deploys
+  exigem autorização.
 - Nunca trate mocks, dois processos locais, build verde ou sinalização pronta como
   prova de acesso remoto real.
 - Captura e entrada exigem pedido válido, identidade conferida, consentimento humano
