@@ -136,28 +136,126 @@ fn validate_external_hwnd(raw: isize) -> Result<(windows_sys::Win32::Foundation:
 }
 
 #[cfg(windows)]
-pub fn focus_window(args: HwndArgs) -> Result<Value, String> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
+pub async fn focus_window(manager: &AgentSessionManager, args: HwndArgs) -> Result<Value, String> {
+    let (monitor, lease) = manager.with_session(|state| {
+        if !state.permissions.input_control || !state.permissions.screen_view {
+            return Err("Visão de tela e controle de entrada são necessários para ativar janelas.".into());
+        }
+        if state.control_paused {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".into());
+        }
+        let monitor = state.selected_monitor.clone().ok_or("Nenhum monitor autorizado selecionado.")?;
+        let lease = state.lease.clone().ok_or("Lease nativa de controle indisponível.")?;
+        state.keyboard_target = None;
+        Ok((monitor, lease))
+    })?;
+    tokio::task::spawn_blocking(move || activate_window(args, &monitor, &lease))
+        .await
+        .map_err(|_| "Falha ao executar a ativação da janela.".to_owned())?
+}
+
+#[cfg(windows)]
+fn activate_window(
+    args: HwndArgs,
+    monitor: &crate::native_lease::MonitorStamp,
+    lease: &crate::native_lease::Lease,
+) -> Result<Value, String> {
+    use std::{thread::sleep, time::Duration};
+    use windows_sys::Win32::{
+        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL},
+        UI::WindowsAndMessaging::{
+            GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
+            SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
+        },
     };
+
     let (hwnd, before) = validate_external_hwnd(args.hwnd)?;
-    if unsafe { GetForegroundWindow() } != hwnd {
-        if unsafe { IsIconic(hwnd) } != 0 {
-            unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
-        }
-        unsafe { SetForegroundWindow(hwnd) };
+    if crate::native_monitor::exact_monitor(monitor.id)?.1 != *monitor {
+        return Err("FOCUS_NOT_CONFIRMED: O monitor mudou desde a autorização.".into());
     }
-    for _ in 0..6 {
-        if unsafe { GetForegroundWindow() } == hwnd {
-            let (_, current) = validate_external_hwnd(args.hwnd)?;
-            if current.pid == before.pid {
-                return Ok(json!({ "ok": true, "focused": true, "window": current }));
+    let original = unsafe { GetForegroundWindow() };
+    let check_target = || {
+        crate::mcp_tools_input::verify_safe_input_environment(None)?;
+        let mut pid = 0;
+        if unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } == 0 || pid != before.pid {
+            return Err("FOCUS_NOT_CONFIRMED: A janela foi fechada ou mudou de processo.".into());
+        }
+        let handle = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) };
+        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if handle.is_null() || unsafe { GetMonitorInfoW(handle, &mut info) } == 0 {
+            return Err("FOCUS_NOT_CONFIRMED: O monitor de destino não pôde ser identificado.".into());
+        }
+        let bounds = info.rcMonitor;
+        if (bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top)
+            != (monitor.x, monitor.y, monitor.width as i32, monitor.height as i32)
+        {
+            return Err("FOCUS_NOT_CONFIRMED: A janela está em outro monitor. Selecione o monitor autorizado correspondente.".into());
+        }
+        let foreground = unsafe { GetForegroundWindow() };
+        if !foreground.is_null() && foreground != original && foreground != hwnd {
+            return Err("FOCUS_NOT_CONFIRMED: Outra janela assumiu o foco durante a ativação.".into());
+        }
+        Ok(())
+    };
+    let confirmed = || -> Result<Option<Value>, String> {
+        if lease.control_paused() {
+            return Err("Controle pausado pelo usuário no RemoteDesk.".into());
+        }
+        lease.check(true)?;
+        check_target()?;
+        if unsafe { GetForegroundWindow() } != hwnd || unsafe { IsIconic(hwnd) } != 0 {
+            return Ok(None);
+        }
+        let (_, current) = validate_external_hwnd(args.hwnd)?;
+        if current.pid != before.pid || unsafe { GetForegroundWindow() } != hwnd {
+            return Err("FOCUS_NOT_CONFIRMED: O foco mudou durante a verificação.".into());
+        }
+        lease.check(true)?;
+        Ok(Some(json!({ "ok": true, "focused": true, "window": current })))
+    };
+    if let Some(result) = confirmed()? {
+        return Ok(result);
+    }
+    if unsafe { IsIconic(hwnd) } != 0 {
+        lease.with_io(true, |permit| permit.step(check_target, || {
+            if unsafe { ShowWindowAsync(hwnd, SW_RESTORE) } == 0 {
+                return Err("FOCUS_NOT_CONFIRMED: O Windows recusou a restauração da janela.".into());
             }
-            break;
+            Ok(())
+        }))?;
+        for _ in 0..8 {
+            sleep(Duration::from_millis(25));
+            if let Some(result) = confirmed()? {
+                return Ok(result);
+            }
+            if unsafe { IsIconic(hwnd) } == 0 {
+                break;
+            }
         }
-        std::thread::sleep(std::time::Duration::from_millis(25));
+        if unsafe { IsIconic(hwnd) } != 0 {
+            return Err("FOCUS_NOT_CONFIRMED: A janela continuou minimizada após a restauração.".into());
+        }
     }
-    Err("FOCUS_NOT_CONFIRMED: O Windows não colocou a janela solicitada em primeiro plano. Peça ao usuário para ativá-la antes de enviar teclas.".to_owned())
+    for _ in 0..2 {
+        lease.with_io(true, |permit| permit.step(check_target, || {
+            unsafe { SetForegroundWindow(hwnd) };
+            Ok(())
+        }))?;
+        for _ in 0..6 {
+            if let Some(result) = confirmed()? {
+                return Ok(result);
+            }
+            sleep(Duration::from_millis(25));
+        }
+    }
+    if let Some(result) = confirmed()? {
+        return Ok(result);
+    }
+    let mut class = [0u16; 64];
+    let length = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+    let app_frame = length > 0 && String::from_utf16_lossy(&class[..length as usize]) == "ApplicationFrameWindow";
+    let target = if app_frame { "a janela principal do aplicativo (ApplicationFrameHost)" } else { "a janela solicitada" };
+    Err(format!("FOCUS_NOT_CONFIRMED: O Windows manteve outra janela em primeiro plano ao tentar ativar {target}."))
 }
 
 #[cfg(windows)]
@@ -243,7 +341,7 @@ pub fn capture_window(manager: &AgentSessionManager, args: HwndArgs) -> Result<V
 }
 
 #[cfg(not(windows))]
-pub fn focus_window(_: HwndArgs) -> Result<Value, String> { Err("Exige Windows.".into()) }
+pub async fn focus_window(_: &AgentSessionManager, _: HwndArgs) -> Result<Value, String> { Err("Exige Windows.".into()) }
 #[cfg(not(windows))]
 pub fn minimize_window(_: HwndArgs) -> Result<Value, String> { Err("Exige Windows.".into()) }
 #[cfg(not(windows))]

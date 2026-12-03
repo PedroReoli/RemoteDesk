@@ -288,7 +288,7 @@ pub fn all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "remotedesk_focus_window",
-            "description": "Solicita o foco de uma janela externa pelo hwnd e confirma se o Windows a colocou em primeiro plano.",
+            "description": "Solicita o foco de uma janela externa no monitor selecionado e confirma se o Windows ativou seu hwnd. Exige controle de entrada e respeita a pausa local.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
@@ -540,10 +540,10 @@ pub fn readiness_summary(snap: Option<&AgentSessionSnapshot>) -> Value {
         (2, p.files_write, writable_workspace, false),
         (2, p.screen_view, true, false), // list and select monitors
         (2, p.screen_view, monitor, false), // capture screen or window
-        (5, input, monitor, s.control_paused),
+        (6, input, monitor, s.control_paused), // mouse, teclado e foco de janela
         (2, p.execute_catalog, true, false), // list apps and execute
         (2, p.screen_view || p.execute_catalog, true, false), // list and inspect windows
-        (4, p.execute_catalog || p.input_control, true, false),
+        (3, p.execute_catalog || p.input_control, true, false),
         (1, p.execute_catalog || p.files_read, readable_workspace, false), // git status
         (2, p.execute_catalog, readable_workspace, false), // project tests and build
         (8, p.execute_catalog, true, false), // browser operations

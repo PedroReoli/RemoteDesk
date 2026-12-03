@@ -88,7 +88,7 @@ pub fn image_to_norm(x: f64, y: f64, width: u32, height: u32) -> Result<(f64, f6
 }
 
 #[cfg(windows)]
-fn verify_safe_input_environment(expected_window: Option<isize>) -> Result<Option<(isize, u32)>, String> {
+pub(crate) fn verify_safe_input_environment(expected_window: Option<isize>) -> Result<Option<(isize, u32)>, String> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},

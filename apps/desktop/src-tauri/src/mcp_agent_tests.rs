@@ -248,6 +248,15 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     ).unwrap();
     assert_eq!(paused_payload["code"], "CONTROL_PAUSED");
 
+    let paused_focus = rpc_call(&client, &pairing, "tools/call", json!({
+        "name": "remotedesk_focus_window",
+        "arguments": { "hwnd": 0, "intent": "Verificar bloqueio de foco" },
+    })).await;
+    let paused_payload: Value = serde_json::from_str(
+        paused_focus["result"]["content"][0]["text"].as_str().unwrap(),
+    ).unwrap();
+    assert_eq!(paused_payload["code"], "CONTROL_PAUSED");
+
     // Revoking session clears permissions and blocks all agent tools.
     session.revoke();
     let after_revoke = rpc_call(
@@ -258,6 +267,22 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     )
     .await;
     assert_eq!(after_revoke["result"]["isError"], true);
+}
+
+#[test]
+fn reconnecting_oauth_client_keeps_grants_only_for_the_same_identity() {
+    let session = AgentSessionManager::default();
+    let expiry = Instant::now() + Duration::from_secs(60);
+    let connect = |id: &str| session.start_or_update_client(
+        "oauth", expiry, Some("test-owner".into()), Some(id.into()), None, None,
+    );
+    connect("client-a");
+    let permission = AgentPermissions { system_info: true, ..Default::default() };
+    session.set_permissions_direct(permission, None, None, None, None).unwrap();
+    connect("client-a");
+    assert_eq!(session.permissions(), permission);
+    connect("client-b");
+    assert_eq!(session.permissions(), AgentPermissions::default());
 }
 
 #[tokio::test]

@@ -14,11 +14,15 @@ No app, abra **Agentes** e clique em **Ligar MCP**, depois **Opções → Copiar
 
 Você pode escolher o perfil com o MCP desligado. A solicitação fica pendente e, quando o cliente autenticar e consultar as ferramentas, o RemoteDesk abre uma confirmação no Windows. Se o cliente já estiver conectado, escolher o perfil abre a confirmação na hora. **Completo** inclui todos os monitores atuais enumerados no aviso e habilita as capacidades do catálogo para essa sessão. Use **Monitores** para mudar o foco ou revogar acesso. Para liberar leitura ou escrita de arquivos, autorize a pasta em **Pastas adicionais e catálogo de aplicativos → Adicionar pasta**.
 
+O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. As opções salvas ficam disponíveis ao reabrir ou atualizar o app. Uma nova sessão precisa de autorização local. Selecionar novamente um perfil que já tem as mesmas permissões e monitores na sessão ativa mantém a concessão vigente.
+
 Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
 A confirmação local do perfil **Completo** também autoriza abrir páginas, navegar, clicar, preencher campos e rolar no navegador isolado enquanto a sessão estiver ativa. O navegador usa um perfil temporário sem os cookies do perfil pessoal. A pausa do controle bloqueia a interação do agente.
 
 Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor autorizado. Se o cliente ainda usar um catálogo sem esse campo, chame `remotedesk_get_active_window` antes do teclado. O RemoteDesk usa a janela confirmada nessa sessão e confere novamente o foco e o processo antes de enviar as teclas. Depois de solicitar uma troca de foco, consulte a janela ativa de novo para enviar teclado sem `hwnd`.
+
+A ativação exige controle ativo no monitor selecionado. O app espera a restauração de uma janela minimizada e confirma o foco pelo HWND e pelo PID após tentativas limitadas. Se o Windows mantiver outra janela em primeiro plano, a ferramenta retorna `FOCUS_NOT_CONFIRMED` e o teclado só pode ser enviado após verificar novamente o destino.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 

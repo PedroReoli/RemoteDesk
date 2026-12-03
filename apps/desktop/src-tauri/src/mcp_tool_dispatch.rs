@@ -348,19 +348,10 @@ pub async fn dispatch_tool_call(
             else { get_active_window(session).map(text_result).map_err(|e| (false, e)) }
         }
         "remotedesk_focus_window" => {
-            if !perms.execute_catalog && !perms.input_control { Err((true, "Permissão 'executeCatalog' ou 'inputControl' necessária.".into())) }
+            if !perms.screen_view || !perms.input_control { Err((true, "Permissões 'screenView' e 'inputControl' necessárias.".into())) }
             else {
                 match serde_json::from_value::<HwndArgs>(args) {
-                    Ok(p) => match session.with_session(|state| {
-                        state.keyboard_target = None;
-                        Ok(())
-                    }) {
-                        Ok(()) => tokio::task::spawn_blocking(move || focus_window(p))
-                        .await
-                        .map_err(|_| (false, "Não foi possível verificar o foco.".to_owned()))
-                        .and_then(|result| result.map(text_result).map_err(|error| (false, error))),
-                        Err(error) => Err((false, error)),
-                    },
+                    Ok(p) => focus_window(session, p).await.map(text_result).map_err(|error| (false, error)),
                     Err(_) => Err((false, "Informe hwnd válido.".into())),
                 }
             }
