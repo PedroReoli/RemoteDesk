@@ -129,6 +129,43 @@ pub async fn dispatch_tool_call(
     }
 
     let perms = session.permissions();
+    let needs_intent = crate::mcp_intent::requires_intent(name)
+        || (name == "remotedesk_processes"
+            && matches!(args["action"].as_str(), Some("terminate" | "restart")));
+    let mut intent_text: Option<String> = None;
+    let mut factual_text: Option<String> = None;
+    let pulse_xy = (
+        args["x"].as_f64(),
+        args["y"].as_f64(),
+        args["button"].as_str().unwrap_or("left").to_owned(),
+    );
+    let monitor_id = session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id));
+    let op_started = std::time::Instant::now();
+    if needs_intent {
+        if session.is_control_paused() {
+            let msg = "Controle pausado pelo usuário no RemoteDesk. Aguarde a retomada e capture uma nova tela.".to_owned();
+            audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
+            return Ok(error_result(&corr, true, &msg));
+        }
+        match crate::mcp_intent::validate_and_extract_intent(&args) {
+            Ok(intent) => {
+                let factual = crate::mcp_intent::build_factual_operation(name, &args);
+                session.begin_operation(name, &intent, &factual, monitor_id);
+                intent_text = Some(intent);
+                factual_text = Some(factual);
+            }
+            Err(msg) => {
+                audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
+                return Ok(error_result(&corr, false, &msg));
+            }
+        }
+        if matches!(
+            name,
+            "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll" | "remotedesk_type" | "remotedesk_press_key"
+        ) {
+            session.mark_agent_input();
+        }
+    }
     let outcome: Result<Value, (bool, String)> = match name {
         "remotedesk_system_info" => {
             if !perms.system_info {
@@ -428,18 +465,47 @@ pub async fn dispatch_tool_call(
         _ => return Err((-32602, "Unknown tool")),
     };
 
+    if needs_intent {
+        session.end_operation();
+        if let Some(mid) = monitor_id {
+            if matches!(name, "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll") {
+                if let Some(snap) = session.snapshot().and_then(|s| s.selected_monitor) {
+                    if let (Some(x), Some(y)) = (pulse_xy.0, pulse_xy.1) {
+                        let px = snap.x + ((x / 1280.0).clamp(0.0, 1.0) * f64::from(snap.width)) as i32;
+                        let py = snap.y + ((y / 720.0).clamp(0.0, 1.0) * f64::from(snap.height)) as i32;
+                        session.pulse_cursor(mid, px, py, &pulse_xy.2);
+                    }
+                }
+            }
+        }
+    }
+    let elapsed_ms = op_started.elapsed().as_millis() as u64;
     match outcome {
         Ok(result) => {
-            audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "ok");
+            audit.record_detailed(
+                &corr,
+                name,
+                AuditOutcome::Succeeded,
+                &identity,
+                "ok",
+                intent_text.as_deref(),
+                factual_text.as_deref(),
+                monitor_id,
+                Some(elapsed_ms),
+            );
             Ok(result)
         }
         Err((denied, message)) => {
-            audit.record(
+            audit.record_detailed(
                 &corr,
                 name,
                 if denied { AuditOutcome::Denied } else { AuditOutcome::Failed },
                 &identity,
                 &message,
+                intent_text.as_deref(),
+                factual_text.as_deref(),
+                monitor_id,
+                Some(elapsed_ms),
             );
             Ok(error_result(&corr, denied, &message))
         }

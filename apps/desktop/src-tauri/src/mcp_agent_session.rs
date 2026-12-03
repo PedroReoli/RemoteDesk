@@ -119,6 +119,7 @@ pub struct AgentSessionInner {
 pub struct AgentSessionManager {
     inner: Mutex<Option<AgentSessionInner>>,
     consent_ui: Mutex<Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>>,
+    pub(crate) control: Mutex<crate::mcp_control_state::ControlRuntime>,
 }
 
 impl AgentSessionManager {
@@ -129,8 +130,11 @@ impl AgentSessionManager {
     }
 
     pub async fn confirm(&self, title: &str, summary: &str, details: &str) -> bool {
+        self.set_awaiting_confirmation(true);
         let ui = self.consent_ui.lock().ok().and_then(|g| g.clone());
-        crate::mcp_consent_ui::request_styled_consent(ui.as_ref(), title, summary, details).await
+        let ok = crate::mcp_consent_ui::request_styled_consent(ui.as_ref(), title, summary, details).await;
+        self.set_awaiting_confirmation(false);
+        ok
     }
 }
 
@@ -370,45 +374,61 @@ impl AgentSessionManager {
     }
 
     pub fn pause_control(&self) -> Result<AgentSessionSnapshot, String> {
-        let mut guard = self.inner.lock().map_err(|_| "Sessão indisponível.")?;
-        let session = guard.as_mut().ok_or("Nenhuma sessão de agente ativa.")?;
-        session.control_paused = true;
-        if let Some(lease) = &session.lease {
-            lease.pause_control();
+        let snap = {
+            let mut guard = self.inner.lock().map_err(|_| "Sessão indisponível.")?;
+            let session = guard.as_mut().ok_or("Nenhuma sessão de agente ativa.")?;
+            session.control_paused = true;
+            if let Some(lease) = &session.lease {
+                lease.pause_control();
+            }
+            if let Some(dev) = session.device.as_mut() {
+                let _ = dev.release();
+            }
+            session.snapshot()
+        };
+        if let Ok(mut ctrl) = self.control.lock() {
+            ctrl.state = crate::mcp_control_state::ControlState::Paused;
+            ctrl.current_operation = None;
         }
-        if let Some(dev) = session.device.as_mut() {
-            let _ = dev.release();
-        }
-        Ok(session.snapshot())
+        self.sync_overlay();
+        Ok(snap)
     }
 
     pub fn resume_control(&self) -> Result<AgentSessionSnapshot, String> {
-        let mut guard = self.inner.lock().map_err(|_| "Sessão indisponível.")?;
-        let session = guard
-            .as_mut()
-            .filter(|s| s.is_live())
-            .ok_or("Nenhuma sessão de agente ativa.")?;
-        if !session.permissions.input_control {
-            return Err("Permissão de controle de entrada não concedida.".to_owned());
+        let snap = {
+            let mut guard = self.inner.lock().map_err(|_| "Sessão indisponível.")?;
+            let session = guard
+                .as_mut()
+                .filter(|s| s.is_live())
+                .ok_or("Nenhuma sessão de agente ativa.")?;
+            if !session.permissions.input_control {
+                return Err("Permissão de controle de entrada não concedida.".to_owned());
+            }
+            let monitor = session
+                .selected_monitor
+                .clone()
+                .ok_or("Nenhum monitor autorizado selecionado.")?;
+            let lease = build_agent_lease(
+                &session.session_id,
+                session.generation + 1,
+                &session.client,
+                session.expires,
+                monitor.clone(),
+                true,
+            )?;
+            session.generation += 1;
+            session.release_device();
+            session.frames.clear();
+            session.lease = Some(lease);
+            session.control_paused = false;
+            session.snapshot()
+        };
+        if let Ok(mut ctrl) = self.control.lock() {
+            ctrl.human_priority_paused = false;
+            ctrl.state = crate::mcp_control_state::ControlState::Active;
         }
-        // Rebuild lease so pause_control's irreversible latch on the old lease is replaced cleanly.
-        let monitor = session
-            .selected_monitor
-            .clone()
-            .ok_or("Nenhum monitor autorizado selecionado.")?;
-        let lease = build_agent_lease(
-            &session.session_id,
-            session.generation + 1,
-            &session.client,
-            session.expires,
-            monitor.clone(),
-            true,
-        )?;
-        session.generation += 1;
-        session.release_device();
-        session.lease = Some(lease);
-        session.control_paused = false;
-        Ok(session.snapshot())
+        self.sync_overlay();
+        Ok(snap)
     }
 
     pub fn revoke(&self) {

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, Clock, Copy, FolderOpen, Monitor, Pause, Play, Shield, ShieldAlert, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, useMcpPairing } from '../hooks/useMcpPairing'
+import { AuraSettingsCard } from './AuraSettingsCard'
+import { DomusControlBar } from './DomusControlBar'
 import { MonitorLayoutPicker } from './MonitorLayoutPicker'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
@@ -126,6 +128,13 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
 
   return (
     <div className="space-y-4">
+      <DomusControlBar
+        snapshot={pairing.controlBar}
+        busy={pairing.busy}
+        onPause={() => void pairing.pauseAgentControl()}
+        onResume={() => void pairing.resumeAgentControl()}
+        onTerminate={() => void pairing.revokeAgentSession()}
+      />
       <Card as="section" aria-labelledby="agents-session-title">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -352,6 +361,12 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
         </div>
       )}
 
+      <AuraSettingsCard
+        settings={pairing.auraSettings}
+        busy={pairing.busy}
+        onChange={next => void pairing.updateAuraSettings(next)}
+      />
+
       <section aria-labelledby="agents-audit-title" className="overflow-hidden rounded-xl border border-domus-border bg-[#0b0f14] text-[#d4e0ed] shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#121821] px-3.5 py-2">
           <div className="flex items-center gap-2">
@@ -385,7 +400,10 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
                     <span className="text-slate-500">[{new Date(entry.timestampMs).toLocaleTimeString()}]</span>{' '}
                     <span className={badgeColor}>[{entry.outcome.toUpperCase()}]</span>{' '}
                     <span className="text-cyan-300">{entry.tool}</span>{' '}
+                    {entry.intent && <span className="text-sky-200">"{entry.intent}" </span>}
+                    {entry.factual && <span className="text-slate-400">[{entry.factual}] </span>}
                     <span className="text-slate-300">— {entry.summary}</span>{' '}
+                    {typeof entry.durationMs === 'number' && <span className="text-slate-500">({entry.durationMs}ms) </span>}
                     <span className="text-slate-500">({entry.correlationId})</span>
                   </li>
                 )

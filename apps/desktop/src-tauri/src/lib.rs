@@ -7,8 +7,13 @@ mod host_consent;
 mod mcp_agent_ipc;
 mod mcp_agent_session;
 mod mcp_audit;
+mod mcp_aura_overlay;
 mod mcp_builtin_oauth;
 mod mcp_consent_ui;
+mod mcp_control_bridge;
+mod mcp_control_state;
+mod mcp_hotkeys;
+mod mcp_intent;
 mod mcp_local;
 mod mcp_oauth;
 mod mcp_oauth_store;
@@ -181,6 +186,9 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_grant_permissions,
                 mcp_agent_ipc::mcp_agent_set_monitor_authorization,
                 mcp_agent_ipc::mcp_agent_set_duration,
+                mcp_agent_ipc::mcp_agent_restore_cached_permissions,
+                mcp_agent_ipc::mcp_agent_control_bar_snapshot,
+                mcp_agent_ipc::mcp_agent_update_aura_settings,
                 mcp_consent_ui::get_consent_prompt,
                 mcp_consent_ui::resolve_consent_prompt,
                 mcp_consent_ui::get_windows_autostart,

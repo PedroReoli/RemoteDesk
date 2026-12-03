@@ -26,6 +26,14 @@ pub struct AuditEntry {
     pub app_version: String,
     pub identity: String,
     pub summary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub factual: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monitor_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -70,6 +78,22 @@ impl AuditLog {
         identity: &str,
         summary: &str,
     ) {
+        self.record_detailed(correlation_id, tool, outcome, identity, summary, None, None, None, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_detailed(
+        &self,
+        correlation_id: &str,
+        tool: &str,
+        outcome: AuditOutcome,
+        identity: &str,
+        summary: &str,
+        intent: Option<&str>,
+        factual: Option<&str>,
+        monitor_id: Option<u32>,
+        duration_ms: Option<u64>,
+    ) {
         let entry = AuditEntry {
             correlation_id: correlation_id.to_owned(),
             timestamp_ms: now_ms(),
@@ -78,6 +102,10 @@ impl AuditLog {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
             identity: sanitize_summary(identity),
             summary: sanitize_summary(summary),
+            intent: intent.map(sanitize_summary),
+            factual: factual.map(sanitize_summary),
+            monitor_id,
+            duration_ms,
         };
         if let Ok(mut guard) = self.entries.lock() {
             if guard.len() >= MAX_AUDIT_ENTRIES {

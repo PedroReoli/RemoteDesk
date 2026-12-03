@@ -4,11 +4,73 @@ import { hasNativeAgent } from '../services/agentPairing'
 import type { UiDiagnostic } from '../types/uiEvents'
 
 const AGENT_PREFS_KEY = 'domus.agent.preferences.v1'
+const AURA_PREFS_KEY = 'domus.aura.settings.v1'
+
+export interface AuraSettings {
+  enabled: boolean
+  colorHex: string
+  thicknessPx: number
+  opacity: number
+  animation: boolean
+  showControlBar: boolean
+  barPosition: string
+  cursorIndicator: boolean
+  humanPriorityMode: boolean
+  simpleHotkeysEnabled: boolean
+  excludedMonitors: number[]
+}
+
+export const DEFAULT_AURA_SETTINGS: AuraSettings = {
+  enabled: true,
+  colorHex: '#38BDF8',
+  thicknessPx: 6,
+  opacity: 0.85,
+  animation: true,
+  showControlBar: true,
+  barPosition: 'top-center',
+  cursorIndicator: true,
+  humanPriorityMode: true,
+  simpleHotkeysEnabled: false,
+  excludedMonitors: [],
+}
+
+export interface ControlBarSnapshot {
+  state: string
+  agentName: string
+  currentOperation?: {
+    tool: string
+    intent: string
+    factual: string
+    startedAtMs: number
+    monitorId?: number | null
+  } | null
+  remainingSeconds: number
+  infinite: boolean
+  pendingConfirmation: boolean
+  humanPriorityPaused: boolean
+  visualMonitors: number[]
+  settings: AuraSettings
+}
+
+function readCachedAura(): AuraSettings {
+  try {
+    const raw = window.localStorage.getItem(AURA_PREFS_KEY)
+    if (!raw) return DEFAULT_AURA_SETTINGS
+    return { ...DEFAULT_AURA_SETTINGS, ...(JSON.parse(raw) as Partial<AuraSettings>) }
+  } catch {
+    return DEFAULT_AURA_SETTINGS
+  }
+}
+
+function writeCachedAura(next: AuraSettings) {
+  try { window.localStorage.setItem(AURA_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+}
 
 export interface CachedAgentPreferences {
   durationMinutes: number | null
   approvedMonitorIds: number[]
   selectedMonitorId: number | null
+  permissions?: AgentPermissions
 }
 
 function readCachedPrefs(): CachedAgentPreferences {
@@ -20,6 +82,7 @@ function readCachedPrefs(): CachedAgentPreferences {
       durationMinutes: parsed.durationMinutes === undefined ? 30 : parsed.durationMinutes,
       approvedMonitorIds: Array.isArray(parsed.approvedMonitorIds) ? parsed.approvedMonitorIds.filter((n): n is number => typeof n === 'number') : [],
       selectedMonitorId: typeof parsed.selectedMonitorId === 'number' ? parsed.selectedMonitorId : null,
+      permissions: parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : undefined,
     }
   } catch {
     return { durationMinutes: 30, approvedMonitorIds: [], selectedMonitorId: null }
@@ -91,6 +154,10 @@ export interface AgentAuditEntry {
   appVersion: string
   identity: string
   summary: string
+  intent?: string | null
+  factual?: string | null
+  monitorId?: number | null
+  durationMs?: number | null
 }
 
 export async function getPairingConfig() {
@@ -115,13 +182,22 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
+  const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
+  const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
   const [durationMinutes, setDurationMinutes] = useState<number | null>(() => readCachedPrefs().durationMinutes)
   const hydratedRef = useRef(false)
 
   async function restoreCachedPrefs() {
     const prefs = readCachedPrefs()
+    const aura = readCachedAura()
     await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes: prefs.durationMinutes }).catch(() => null)
+    await invoke<ControlBarSnapshot | null>('mcp_agent_update_aura_settings', { settings: aura }).catch(() => null)
     let latest: AgentSessionSnapshot | null = null
+    if (prefs.permissions) {
+      latest = await invoke<AgentSessionSnapshot>('mcp_agent_restore_cached_permissions', {
+        permissions: prefs.permissions,
+      }).catch(() => latest)
+    }
     for (const id of prefs.approvedMonitorIds) {
       latest = await invoke<AgentSessionSnapshot>('mcp_agent_set_monitor_authorization', {
         monitorId: id,
@@ -148,6 +224,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     let lastTunnelJson = ''
     let lastSessionJson = ''
     let lastAuditJson = ''
+    let lastControlJson = ''
     async function poll() {
       let nextDelay = 1500
       try {
@@ -161,13 +238,15 @@ export function useMcpPairing(record: UiDiagnostic) {
           setApprovalAvailable(prev => (prev ? false : prev))
           if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
           if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
+          if (lastControlJson !== '') { lastControlJson = ''; setControlBar(null) }
         } else {
-          const [transport, url, canApprove, sessionSnap, auditItems] = await Promise.all([
+          const [transport, url, canApprove, sessionSnap, auditItems, ctrlSnap] = await Promise.all([
             invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
             invoke<string | null>('mcp_pc_web_url').catch(() => null),
             invoke<boolean>('mcp_pc_approval_available').catch(() => false),
             invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null),
             invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []),
+            invoke<ControlBarSnapshot | null>('mcp_agent_control_bar_snapshot').catch(() => null),
           ])
           if (!active) return
           const nextTunnel = typeof transport?.id === 'string' ? transport : null
@@ -192,6 +271,12 @@ export function useMcpPairing(record: UiDiagnostic) {
             lastAuditJson = nextAuditJson
             setAgentAudit(nextAudit)
           }
+          const nextCtrl = ctrlSnap && typeof ctrlSnap === 'object' ? ctrlSnap : null
+          const nextCtrlJson = nextCtrl ? JSON.stringify(nextCtrl) : ''
+          if (nextCtrlJson !== lastControlJson) {
+            lastControlJson = nextCtrlJson
+            setControlBar(nextCtrl)
+          }
         }
       } catch {
         if (active) {
@@ -202,6 +287,7 @@ export function useMcpPairing(record: UiDiagnostic) {
           setApprovalAvailable(prev => (prev ? false : prev))
           if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
           if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
+          if (lastControlJson !== '') { lastControlJson = ''; setControlBar(null) }
         }
       } finally {
         if (active) timer = window.setTimeout(() => void poll(), nextDelay)
@@ -385,6 +471,7 @@ export function useMcpPairing(record: UiDiagnostic) {
       })
       setAgentSession(snap)
       writeCachedPrefs({
+        permissions: snap.permissions,
         approvedMonitorIds: snap.approvedMonitors,
         selectedMonitorId: snap.selectedMonitor?.id ?? null,
       })
@@ -460,6 +547,7 @@ export function useMcpPairing(record: UiDiagnostic) {
       })
       setAgentSession(snap)
       writeCachedPrefs({
+        permissions: snap.permissions,
         approvedMonitorIds: snap.approvedMonitors,
         selectedMonitorId: snap.selectedMonitor?.id ?? null,
       })
@@ -471,8 +559,17 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
+  async function updateAuraSettings(next: AuraSettings) {
+    setAuraSettings(next)
+    writeCachedAura(next)
+    try {
+      const snap = await invoke<ControlBarSnapshot | null>('mcp_agent_update_aura_settings', { settings: next })
+      if (snap) setControlBar(snap)
+    } catch { /* ignore when server is off */ }
+  }
+
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

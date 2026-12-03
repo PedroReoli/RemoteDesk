@@ -39,6 +39,8 @@ pub struct LocalMcp {
     inner: Mutex<Option<Endpoint>>,
     consent_ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>,
     custom_duration_minutes: Mutex<Option<Option<u64>>>,
+    overlay: crate::mcp_aura_overlay::AuraOverlayHandle,
+    pub(crate) hotkeys: crate::mcp_hotkeys::HotkeyController,
 }
 
 impl LocalMcp {
@@ -47,6 +49,8 @@ impl LocalMcp {
             inner: Mutex::new(None),
             consent_ui: Some(consent_ui),
             custom_duration_minutes: Mutex::new(None),
+            overlay: crate::mcp_aura_overlay::AuraOverlayHandle::start(),
+            hotkeys: crate::mcp_hotkeys::HotkeyController::start(),
         }
     }
 
@@ -150,19 +154,6 @@ impl Access {
     }
 }
 
-async fn wait_for_deadline(mut rx: tokio::sync::watch::Receiver<Option<Instant>>) {
-    loop {
-        let deadline = *rx.borrow_and_update();
-        match deadline {
-            Some(exp) => tokio::select! {
-                _ = tokio::time::sleep_until(exp.into()) => break,
-                res = rx.changed() => if res.is_err() { break; },
-            },
-            None => if rx.changed().await.is_err() { break; },
-        }
-    }
-}
-
 impl LocalMcp {
     fn start(&self) -> Result<PairingStatus, &'static str> {
         self.start_on(None)
@@ -203,6 +194,8 @@ impl LocalMcp {
         };
         let session = Arc::new(AgentSessionManager::default());
         session.set_consent_ui(self.consent_ui.clone());
+        session.attach_overlay(self.overlay.clone());
+        self.hotkeys.bind_session(Some(session.clone()));
         let (dur, infinite) = self.current_duration();
         let expires = Instant::now() + dur;
         let mode = if web.is_some() { "oauth" } else { "local" };
@@ -244,7 +237,7 @@ impl LocalMcp {
             async move {
                 tokio::select! {
                     _ = axum::serve(listener, app) => {}
-                    _ = wait_for_deadline(deadline_rx) => {}
+                    _ = crate::mcp_control_state::wait_for_deadline(deadline_rx) => {}
                 }
                 state.stopped.store(true, Ordering::Release);
                 state.session.revoke();

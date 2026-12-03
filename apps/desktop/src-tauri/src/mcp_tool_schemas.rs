@@ -2,7 +2,7 @@ use crate::mcp_agent_session::AgentSessionSnapshot;
 use serde_json::{json, Value};
 
 pub fn all_tools() -> Vec<Value> {
-    vec![
+    let mut tools = vec![
         json!({
             "name": "remotedesk_status",
             "description": "Consulta versão, protocolo, transporte, estado da sessão e resumo das ferramentas prontas vs dependentes de consentimento/configuração.",
@@ -454,7 +454,29 @@ pub fn all_tools() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
-    ]
+    ];
+    for tool in &mut tools {
+        let name = tool["name"].as_str().unwrap_or_default().to_owned();
+        if crate::mcp_intent::requires_intent(&name) {
+            if let Some(props) = tool["inputSchema"]["properties"].as_object_mut() {
+                props.insert(
+                    "intent".to_owned(),
+                    json!({
+                        "type": "string",
+                        "description": "Descrição curta e clara da intenção desta operação para exibição ao usuário (obrigatório)."
+                    }),
+                );
+            }
+            if let Some(req) = tool["inputSchema"]["required"].as_array_mut() {
+                if !req.iter().any(|v| v.as_str() == Some("intent")) {
+                    req.push(json!("intent"));
+                }
+            } else if let Some(schema) = tool["inputSchema"].as_object_mut() {
+                schema.insert("required".to_owned(), json!(["intent"]));
+            }
+        }
+    }
+    tools
 }
 
 pub fn readiness_summary(snap: Option<&AgentSessionSnapshot>) -> Value {

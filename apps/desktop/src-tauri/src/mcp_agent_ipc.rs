@@ -213,7 +213,7 @@ pub async fn mcp_agent_set_monitor_authorization(
     } else {
         None
     };
-    session.with_session(|s| {
+    let result = session.with_session(|s| {
         if authorized {
             let stamp = stamp.expect("validated monitor stamp");
             s.permissions.screen_view = true;
@@ -258,7 +258,11 @@ pub async fn mcp_agent_set_monitor_authorization(
             }
         }
         Ok(s.snapshot())
-    })
+    });
+    if result.is_ok() {
+        session.sync_overlay();
+    }
+    result
 }
 
 #[tauri::command]
@@ -267,4 +271,33 @@ pub fn mcp_agent_set_duration(
     minutes: Option<u64>,
 ) -> Result<Option<AgentSessionSnapshot>, String> {
     state.set_duration_minutes(minutes)
+}
+
+#[tauri::command]
+pub fn mcp_agent_restore_cached_permissions(
+    state: tauri::State<'_, LocalMcp>,
+    permissions: AgentPermissions,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, _) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    let snap = session.set_permissions_direct(permissions, None, None)?;
+    session.sync_overlay();
+    Ok(snap)
+}
+
+#[tauri::command]
+pub async fn mcp_agent_control_bar_snapshot(
+    state: tauri::State<'_, LocalMcp>,
+) -> Result<Option<crate::mcp_control_state::ControlBarSnapshot>, String> {
+    Ok(state.active_session().map(|(s, _)| s.control_bar_snapshot()))
+}
+
+#[tauri::command]
+pub async fn mcp_agent_update_aura_settings(
+    state: tauri::State<'_, LocalMcp>,
+    settings: crate::mcp_control_state::AuraSettings,
+) -> Result<Option<crate::mcp_control_state::ControlBarSnapshot>, String> {
+    state.hotkeys.set_simple_hotkeys(settings.simple_hotkeys_enabled);
+    Ok(state.active_session().map(|(s, _)| s.update_aura_settings(settings)))
 }

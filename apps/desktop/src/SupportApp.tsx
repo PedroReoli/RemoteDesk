@@ -82,7 +82,8 @@ export default function SupportApp() {
   useEffect(() => {
     if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current || pairing.status !== 'off') return
     mcpAutoStarted.current = true
-    void pairing.change(true)
+    const timer = window.setTimeout(() => { void pairing.change(true) }, 300)
+    return () => window.clearTimeout(timer)
   }, [alwaysOnMcp, pairing])
   const mcpPaired = pairing.status === 'paired'
   const visiblePage = page
