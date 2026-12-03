@@ -1,35 +1,47 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, Download, Eye, EyeOff, Plug } from 'lucide-react'
+import { Copy, Download, Eye, EyeOff, Plug, Square } from 'lucide-react'
 import { getApprovalCode, getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Card, CardContent, CardTitle } from './ui/card'
+import { Badge } from './ui/badge'
+import { ConfirmAction } from './ui/confirm-action'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 
 type Pairing = ReturnType<typeof useMcpPairing>
 export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const running = pairing.status !== 'off'
+  const paired = pairing.status === 'paired'
+  const [showConnectionDetails, setShowConnectionDetails] = useState(false)
   const [mode, setMode] = useState<'pc' | 'tunnel'>('pc')
   const visibleMode = running ? (pairing.tunnel || mode === 'tunnel' && !pairing.webUrl ? 'tunnel' : 'pc') : mode
   const keyInput = useRef<HTMLInputElement>(null)
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title">
-      <CardHeader>
-        <CardTitle id="mcp-pairing-title" className="flex items-center gap-2">
-          <Plug className="size-4 text-domus-cyan" aria-hidden="true" /> Pareamento MCP
-        </CardTitle>
-        <CardDescription>Conecte o ChatGPT pelo endereço HTTPS ou configure um túnel da OpenAI.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle id="mcp-pairing-title" className="flex items-center gap-2">
+            <Plug className="size-4 text-domus-cyan" aria-hidden="true" /> Pareamento MCP
+          </CardTitle>
+          <Badge variant={paired ? 'success' : 'neutral'}>
+            {paired ? 'Conectado' : running ? 'Aguardando cliente' : 'Desligado'}
+          </Badge>
+        </div>
+        {running && <div className="flex flex-wrap items-center gap-2">
+          {paired && <Button type="button" size="sm" variant="outline" aria-expanded={showConnectionDetails} aria-controls="mcp-pairing-details" onClick={() => setShowConnectionDetails(open => !open)}>
+            {showConnectionDetails ? 'Ocultar detalhes' : 'Detalhes da conexão'}
+          </Button>}
+          <ConfirmAction size="sm" variant="danger" disabled={pairing.busy} heading="Encerrar conexão MCP?" consequence="O servidor MCP será desligado. O ChatGPT ou cliente local perderá a conexão e as permissões desta sessão." onConfirm={() => { setShowConnectionDetails(false); void pairing.change(false) }}>
+            <Square aria-hidden="true" /> Encerrar conexão MCP
+          </ConfirmAction>
+        </div>}
+      </div>
+      {(!paired || showConnectionDetails) && <CardContent id="mcp-pairing-details" className="space-y-3 border-t border-domus-border pt-4">
         {!running && <fieldset disabled={pairing.busy} className="flex flex-wrap gap-2">
           <legend className="sr-only">Modo de conexão MCP</legend>
           <Button type="button" onClick={() => { setMode('pc'); void pairing.change(true) }}>Iniciar no meu PC</Button>
           <Button type="button" aria-expanded={visibleMode === 'tunnel'} aria-controls="mcp-tunnel-panel" variant="outline" onClick={() => setMode(current => current === 'tunnel' ? 'pc' : 'tunnel')}>Configurar túnel da OpenAI</Button>
         </fieldset>}
-        <p role="status" className="text-xs text-domus-muted">
-          {pairing.status === 'paired' ? 'Ferramentas consultadas pelo cliente MCP.'
-            : running ? 'Aguardando um cliente MCP.' : 'Servidor MCP desligado.'}
-        </p>
         {running && visibleMode === 'pc' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
           <h3 id="mcp-pc-title" className="text-sm font-semibold">{pairing.webUrl ? 'Endereço HTTPS para o ChatGPT Web' : 'Conexão local'}</h3>
           {pairing.webUrl && <>
@@ -73,7 +85,6 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           )}
           <p className="text-xs leading-5 text-domus-muted">No ChatGPT, escolha <strong>Túnel</strong> em Conexão, cole o ID e selecione <strong>Sem autenticação</strong>. A autorização do túnel e a chave local continuam sendo exigidas.</p>
         </section>}
-        {running && <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(false)}>Encerrar servidor MCP</Button>}
         {visibleMode === 'pc' && running && !pairing.webUrl && <details className="space-y-3 border-t border-domus-border pt-3">
           <summary className="cursor-pointer text-sm font-semibold">Clientes locais e exportação manual</summary>
           <p className="text-xs leading-5 text-domus-muted">O endereço 127.0.0.1 só funciona neste Windows. Use-o em um cliente local ou como destino do assistente manual do túnel.</p>
@@ -88,7 +99,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         {visibleMode === 'tunnel' && <Button type="button" variant="ghost" size="sm" disabled={pairing.busy} onClick={() => void pairing.exportFile('chat_gpt')}>
           <Download aria-hidden="true" /> Exportar assistente manual do túnel
         </Button>}
-      </CardContent>
+      </CardContent>}
     </Card>
   )
 }

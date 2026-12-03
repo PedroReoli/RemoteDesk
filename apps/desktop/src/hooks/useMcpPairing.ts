@@ -426,13 +426,13 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     }
   }
 
-  async function grantAgentPermissions(permissions: AgentPermissions, chooseDir: boolean, monitorId?: number) {
+  async function grantAgentPermissions(permissions: AgentPermissions, allMonitors: boolean, monitorId?: number) {
     setBusy(true)
     setFeedback('')
     try {
       const snap = await invoke<AgentSessionSnapshot>('mcp_agent_grant_permissions', {
         permissions,
-        chooseDir,
+        allMonitors,
         monitorId: monitorId ?? null,
       })
       setAgentSession(snap)

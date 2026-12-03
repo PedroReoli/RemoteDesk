@@ -498,57 +498,53 @@ impl AgentSessionManager {
         permissions: AgentPermissions,
         authorized_dir: Option<PathBuf>,
         selected_monitor: Option<MonitorStamp>,
+        approved_monitor_ids: Option<Vec<u32>>,
     ) -> Result<AgentSessionSnapshot, String> {
-        let mut guard = self.inner.lock().map_err(|_| "Sessão indisponível.")?;
-        let session = guard
-            .as_mut()
-            .filter(|s| s.is_live())
-            .ok_or("Nenhuma sessão de agente ativa.")?;
-        session.permissions = permissions;
-        if let Some(dir) = authorized_dir {
-            session.authorized_dir = Some(dir.clone());
-            let id = session.workspaces.iter().position(|(_, path, _)| path == &dir)
-                .map_or_else(|| random_token_id("ws_"), |index| session.workspaces.remove(index).0);
-            session.workspaces.insert(0, (id, dir, !permissions.files_write));
-        }
-        if !permissions.files_read && !permissions.files_write {
-            session.authorized_dir = None;
-            session.workspaces.clear();
-        }
-        if let Some(stamp) = selected_monitor {
-            if !session.approved_monitors.contains(&stamp.id) {
-                session.approved_monitors.push(stamp.id);
+        self.with_session(|session| {
+            let monitor = if permissions.screen_view {
+                selected_monitor.or_else(|| session.selected_monitor.clone())
+            } else {
+                None
+            };
+            let generation = session.generation + 1;
+            let lease = monitor.as_ref().map(|stamp| {
+                build_agent_lease(
+                    &session.session_id,
+                    generation,
+                    &session.client,
+                    session.expires,
+                    stamp.clone(),
+                    permissions.input_control && !session.control_paused,
+                )
+            }).transpose()?;
+
+            session.permissions = permissions;
+            if let Some(dir) = authorized_dir {
+                session.authorized_dir = Some(dir.clone());
+                let id = session.workspaces.iter().position(|(_, path, _)| path == &dir)
+                    .map_or_else(|| random_token_id("ws_"), |index| session.workspaces.remove(index).0);
+                session.workspaces.insert(0, (id, dir, !permissions.files_write));
             }
-            session.selected_monitor = Some(stamp.clone());
-            session.generation += 1;
+            if !permissions.files_read && !permissions.files_write {
+                session.authorized_dir = None;
+                session.workspaces.clear();
+            }
+            if let Some(ids) = approved_monitor_ids {
+                session.approved_monitors = ids;
+            }
+            if let Some(stamp) = &monitor {
+                if !session.approved_monitors.contains(&stamp.id) {
+                    session.approved_monitors.push(stamp.id);
+                }
+            } else if !permissions.screen_view {
+                session.approved_monitors.clear();
+            }
             session.release_device();
-            let lease = build_agent_lease(
-                &session.session_id,
-                session.generation,
-                &session.client,
-                session.expires,
-                stamp,
-                permissions.input_control && !session.control_paused,
-            )?;
-            session.lease = Some(lease);
-        } else if !permissions.screen_view {
-            session.approved_monitors.clear();
-            session.selected_monitor = None;
-            session.release_device();
-        } else if let Some(stamp) = session.selected_monitor.clone() {
-            session.generation += 1;
-            session.release_device();
-            let lease = build_agent_lease(
-                &session.session_id,
-                session.generation,
-                &session.client,
-                session.expires,
-                stamp,
-                permissions.input_control && !session.control_paused,
-            )?;
-            session.lease = Some(lease);
-        }
-        Ok(session.snapshot())
+            session.generation = generation;
+            session.selected_monitor = monitor;
+            session.lease = lease;
+            Ok(session.snapshot())
+        })
     }
 
     pub fn add_workspace(
@@ -689,7 +685,7 @@ mod tests {
             ..Default::default()
         };
         let snap = mgr
-            .set_permissions_direct(perms, Some(PathBuf::from("C:\\temp")), None)
+            .set_permissions_direct(perms, Some(PathBuf::from("C:\\temp")), None, None)
             .unwrap();
         assert!(snap.permissions.system_info);
         assert!(snap.permissions.files_read);

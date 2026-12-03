@@ -44,7 +44,7 @@ async function render() {
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
 const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
-it('prepares agent permissions and a monitor before pairing and applies them only on request', async () => {
+it('authorizes the full profile in one action, keeps the terminal visible and hides paired details', async () => {
   native()
   vi.useFakeTimers()
   let status = 'off'
@@ -70,14 +70,12 @@ it('prepares agent permissions and a monitor before pairing and applies them onl
     expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
     const pauseBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Pausar controle')) as HTMLButtonElement
     expect(pauseBtn?.disabled).toBe(true)
-    const fullBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Completo')) as HTMLButtonElement
-    expect(fullBtn?.disabled).toBe(false)
-    await act(async () => fullBtn.click())
-    expect(fullBtn.getAttribute('aria-pressed')).toBe('true')
-    const applyButton = () => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Aplicar permissões')!
-    expect(applyButton().disabled).toBe(true)
+    const fullBtn = () => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Completo'))!
+    expect(fullBtn().disabled).toBe(true)
+    expect(view.container.querySelector('[role="log"]')).not.toBeNull()
     await view.click('Monitores')
     await view.click('Selecionar para autorização')
+    expect(view.container.querySelector('[role="log"]')).not.toBeNull()
     expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
     await view.click('Permissões')
     await view.click('Iniciar no meu PC')
@@ -91,19 +89,28 @@ it('prepares agent permissions and a monitor before pairing and applies them onl
     expect(invoke).toHaveBeenCalledWith('export_mcp_file', { format: 'vs_code' })
     status = 'paired'
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    expect(applyButton().disabled).toBe(false)
+    expect(fullBtn().disabled).toBe(false)
+    expect(view.container.textContent).not.toContain('http://127.0.0.1:12345/mcp')
+    await view.click('Detalhes da conexão')
+    expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
+    await view.click('Ocultar detalhes')
     await view.click('Monitores')
     await view.click('Liberar monitor')
     expect(invoke).toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', { monitorId: 17, authorized: true, select: true })
     await view.click('Permissões')
-    await view.click('Aplicar permissões')
+    await act(async () => fullBtn().click())
     expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
       permissions: expect.objectContaining({ screenView: true, inputControl: true, filesWrite: true }),
-      chooseDir: true,
+      allMonitors: true,
       monitorId: 17,
     })
     expect(view.container.querySelector('[aria-label="Popup de intenção Computer Use"]')).toBeNull()
-    await view.click('Encerrar servidor MCP')
+    expect(view.container.textContent).not.toContain('Aplicar permissões')
+    await view.click('Encerrar conexão MCP')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_local_stop')
+    await view.click('Continuar')
+    await view.click('Confirmar ação')
+    expect(invoke).toHaveBeenCalledWith('mcp_local_stop')
     expect(nav?.textContent).toContain('Agentes')
   } finally { await view.cleanup() }
 })

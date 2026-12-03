@@ -1,12 +1,12 @@
 use crate::{
     mcp_agent_session::{
-        build_agent_lease, AgentPermissions, AgentSessionManager, AgentSessionSnapshot,
+        build_agent_lease, AgentPermissions, AgentSessionSnapshot,
     },
     mcp_audit::AuditEntry,
     mcp_local::LocalMcp,
     native_monitor::exact_monitor,
 };
-use std::sync::Arc;
+use crate::native_lease::MonitorStamp;
 
 #[tauri::command]
 pub async fn mcp_agent_session_snapshot(
@@ -98,48 +98,20 @@ pub async fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) -> Resu
 #[tauri::command]
 pub async fn mcp_agent_grant_permissions(
     state: tauri::State<'_, LocalMcp>,
-    window: tauri::Window,
     permissions: AgentPermissions,
-    choose_dir: bool,
+    all_monitors: bool,
     monitor_id: Option<u32>,
 ) -> Result<AgentSessionSnapshot, String> {
-    let (session, client_label): (Arc<AgentSessionManager>, String) = state
+    let (session, client_label) = state
         .session_for_ui(true)
-        .ok_or_else(|| "Conecte um cliente MCP antes de aplicar o perfil.".to_owned())?;
+        .ok_or_else(|| "Conecte um cliente MCP antes de autorizar o perfil.".to_owned())?;
 
-    let chosen_dir = if choose_dir {
-        let picked = tokio::task::spawn_blocking(move || {
-            rfd::FileDialog::new()
-                .set_parent(&window)
-                .set_title("Escolher pasta autorizada para o agente MCP")
-                .pick_folder()
-        })
-        .await
-        .map_err(|_| "Falha ao abrir seletor de pasta.")?;
-        if picked.is_none() {
-            return Err("Seleção de pasta cancelada.".to_owned());
-        }
-        picked
-    } else {
-        None
-    };
-
-    let monitor_stamp = if permissions.screen_view {
-        let selected = monitor_id.or_else(|| session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id)));
-        Some(tokio::task::spawn_blocking(move || {
-            let id = match selected {
-                Some(id) => id,
-                None => xcap::Monitor::all()
-                    .map_err(|_| "Não foi possível enumerar monitores.")?
-                    .into_iter()
-                    .find_map(|monitor| monitor.id().ok())
-                    .ok_or("Nenhum monitor disponível.")?,
-            };
-            exact_monitor(id).map(|(_, stamp)| stamp)
-        }).await.map_err(|_| "Falha ao validar monitor.")??)
-    } else {
-        None
-    };
+    let mut stamps = Vec::new();
+    if permissions.screen_view {
+        let preferred = monitor_id.or_else(|| session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id)));
+        stamps = tokio::task::spawn_blocking(move || permission_monitors(all_monitors, preferred))
+            .await.map_err(|_| "Falha ao validar os monitores.")??;
+    }
 
     if permissions.input_control && !permissions.screen_view {
         return Err("O controle de entrada requer um monitor autorizado.".into());
@@ -179,15 +151,15 @@ pub async fn mcp_agent_grant_permissions(
             caps.push("• Executar catálogo administrativo aprovado");
         }
         let summary = caps.join("\n");
-        let mon_line = monitor_stamp
-            .as_ref()
-            .map(|m| format!("\nMonitor: {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
-            .unwrap_or_default();
-        let folder_line = chosen_dir.as_ref()
-            .map(|dir| format!("\nPasta: {}", dir.display()))
-            .unwrap_or_default();
+        let monitors = stamps.iter()
+            .map(|m| format!("\n• {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
+            .collect::<String>();
+        let folder_rule = if permissions.files_read {
+            "\n\nArquivos ficam limitados às pastas que você autorizou separadamente."
+        } else { "" };
+        let monitor_rule = if stamps.is_empty() { "" } else { "\n\nMonitores autorizados nesta confirmação:" };
         let details = format!(
-            "{summary}{mon_line}{folder_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
+            "{summary}{monitor_rule}{monitors}{folder_rule}\n\nPause ou encerre o acesso a qualquer momento na aba Agentes."
         );
         let confirmed = session
             .confirm(
@@ -201,12 +173,42 @@ pub async fn mcp_agent_grant_permissions(
         }
     }
 
-    if let Some(stamp) = &monitor_stamp {
-        validate_selected_monitor(stamp.clone()).await?;
+    let chosen_monitor = stamps.first().cloned();
+    let approved_ids = all_monitors.then(|| stamps.iter().map(|stamp| stamp.id).collect());
+    if !stamps.is_empty() {
+        tokio::task::spawn_blocking(move || {
+            for stamp in stamps {
+                if exact_monitor(stamp.id)?.1 != stamp {
+                    return Err("Um monitor mudou durante a confirmação. Tente novamente.".into());
+                }
+            }
+            Ok::<_, String>(())
+        }).await.map_err(|_| "Falha ao validar os monitores.")??;
     }
-    let result = session.set_permissions_direct(permissions, chosen_dir, monitor_stamp);
+    let result = session.set_permissions_direct(permissions, None, chosen_monitor, approved_ids);
     if result.is_ok() { session.sync_overlay(); }
     result
+}
+
+fn permission_monitors(all_monitors: bool, preferred: Option<u32>) -> Result<Vec<MonitorStamp>, String> {
+    if let Some(id) = preferred.filter(|_| !all_monitors) {
+        return exact_monitor(id).map(|(_, stamp)| vec![stamp]);
+    }
+    let monitors = xcap::Monitor::all().map_err(|_| "Não foi possível enumerar monitores.")?;
+    let mut ids = monitors.iter().map(|monitor| monitor.id().map_err(|_| "Monitor sem identidade estável."))
+        .collect::<Result<Vec<_>, _>>()?;
+    ids.sort_unstable();
+    ids.dedup();
+    let focused = preferred.or_else(|| {
+        monitors.iter().find(|monitor| monitor.is_primary().unwrap_or(false))
+            .and_then(|monitor| monitor.id().ok())
+    }).or_else(|| ids.first().copied()).ok_or("Nenhum monitor disponível.")?;
+    let index = ids.iter().position(|&id| id == focused).ok_or("O monitor escolhido saiu da configuração atual.")?;
+    ids.swap(0, index);
+    if !all_monitors {
+        ids.truncate(1);
+    }
+    ids.into_iter().map(|id| exact_monitor(id).map(|(_, stamp)| stamp)).collect()
 }
 
 async fn validate_selected_monitor(stamp: crate::native_lease::MonitorStamp) -> Result<(), String> {

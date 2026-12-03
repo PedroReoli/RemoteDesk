@@ -12,7 +12,9 @@ node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALA
 
 No app, abra **Agentes** e clique em **Iniciar no meu PC**, depois **Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
 
-Em **Permissões**, você pode preparar um perfil enquanto aguarda a conexão. Assim que o cliente consultar as ferramentas MCP, clique em **Aplicar permissões** e confirme no Windows. O perfil **Completo** pede uma pasta quando for necessário autorizar arquivos. Em **Monitores**, é possível selecionar uma tela antes da conexão e autorizar cada monitor após o pareamento.
+Após o cliente conectar, clique diretamente em **Completo** ou **Baixo risco** em **Permissões** e confirme no Windows. **Completo** inclui os monitores atuais enumerados no aviso. Use **Monitores** para escolher a tela em foco ou retirar a autorização de uma tela. Em **Pastas adicionais e catálogo de aplicativos**, clique em **Adicionar pasta** quando quiser autorizar arquivos.
+
+Com o MCP conectado, **Detalhes da conexão** exibe o endereço e as opções de pareamento. **Encerrar conexão MCP** desliga o servidor e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 

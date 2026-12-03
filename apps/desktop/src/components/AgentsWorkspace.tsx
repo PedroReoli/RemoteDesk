@@ -11,7 +11,7 @@ import { Checkbox } from './ui/checkbox'
 import { ConfirmAction } from './ui/confirm-action'
 
 type Pairing = ReturnType<typeof useMcpPairing>
-const PANELS = [['permissions', 'Permissões'], ['monitors', 'Monitores'], ['aura', 'Aura e atalhos'], ['audit', 'Auditoria e diagnóstico']] as const
+const PANELS = [['permissions', 'Permissões'], ['monitors', 'Monitores'], ['aura', 'Aura e atalhos']] as const
 type Panel = typeof PANELS[number][0]
 type AuditFilter = 'all' | 'computer_use' | 'files' | 'apps' | 'errors'
 
@@ -43,24 +43,18 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const [panel, setPanel] = useState<Panel>('permissions')
   const [customOpen, setCustomOpen] = useState(false)
   const [copiedTerminal, setCopiedTerminal] = useState(false)
-  const [auditMode, setAuditMode] = useState<'friendly' | 'terminal'>('friendly')
+  const [auditMode, setAuditMode] = useState<'friendly' | 'terminal'>('terminal')
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
-  const [customDraft, setCustomDraft] = useState(draft)
-  const [preparedPreset, setPreparedPreset] = useState<'low' | 'full' | 'custom' | null>(null)
+  const [customDraft, setCustomDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
   const [preparedMonitor, setPreparedMonitor] = useState<number | null>(null)
 
   const controlsDisabled = pairing.busy || !connected
   const activePreset = detectPreset(effectivePerms)
   const authorizedCount = Object.values(effectivePerms ?? {}).filter(Boolean).length
   const activeMonitors = connected ? session.approvedMonitors : []
-  const selectedFolder = session?.workspaces?.find(folder => folder.path === session.authorizedDir)
-  const needsFolder = draft.filesRead && (!selectedFolder || (draft.filesWrite && selectedFolder.readOnly))
-
-  const preparePreset = (preset: 'low' | 'full' | 'custom', perms: AgentPermissions) => {
-    setDraft(perms)
-    setPreparedPreset(preset)
+  const grantProfile = (permissions: AgentPermissions, allMonitors = false) => {
+    if (!controlsDisabled) void pairing.grantAgentPermissions(permissions, allMonitors, preparedMonitor ?? undefined)
   }
 
   const toggle = (key: keyof AgentPermissions, checked: boolean) => {
@@ -131,7 +125,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                 </Button>
               )}
               <Button type="button" size="sm" variant="danger" disabled={controlsDisabled} onClick={() => void pairing.revokeAgentSession()}>
-                <Square aria-hidden="true" /> Encerrar acesso
+                <Square aria-hidden="true" /> Encerrar sessão do agente
               </Button>
             </div>
           </div>
@@ -195,30 +189,27 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       {panel === 'permissions' && <Card as="section" aria-label="Permissões da sessão"><CardContent className="domus-motion-enter space-y-4 p-4">
         <div>
           <h2 className="text-base font-semibold">Permissões da sessão</h2>
-          <p className="text-sm text-domus-muted">{connected ? 'Escolha um perfil, aplique e confirme no Windows para este cliente.' : 'Escolha um perfil agora. A autorização ficará disponível depois que o cliente MCP conectar.'}</p>
+          <p className="text-sm text-domus-muted">{connected ? 'Clique no perfil desejado e confirme no Windows.' : 'Conecte o cliente MCP para autorizar um perfil nesta sessão.'}</p>
         </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button type="button" aria-pressed={preparedPreset === 'low'} variant={preparedPreset === 'low' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => preparePreset('low', LOW_RISK_PERMS)}>
+            <Button type="button" variant={activePreset === 'low' ? 'secondary' : 'outline'} disabled={controlsDisabled || activePreset === 'low'} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => grantProfile(LOW_RISK_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Consulta de sistema e processos.</span>
             </Button>
-            <Button type="button" aria-pressed={preparedPreset === 'full'} variant={preparedPreset === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => preparePreset('full', FULL_PERMS)}>
+            <Button type="button" variant={activePreset === 'full' ? 'secondary' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => grantProfile(FULL_PERMS, true)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
-              <span className="text-[11px] font-normal leading-snug opacity-80">Tela, mouse, teclado, processos, ações do catálogo e arquivos na pasta escolhida.</span>
+              <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos e catálogo. Arquivos nas pastas autorizadas.</span>
             </Button>
-            <Button type="button" aria-pressed={preparedPreset === 'custom'} variant={preparedPreset === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(preparedPreset === 'custom' ? draft : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
+            <Button type="button" variant={activePreset === 'custom' ? 'secondary' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Escolha cada permissão.</span>
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={controlsDisabled || !preparedPreset} onClick={() => {
-              void pairing.grantAgentPermissions(draft, needsFolder, preparedMonitor ?? undefined)
-            }}>Aplicar permissões</Button>
             <span role="status" className="text-domus-muted">{activePreset ? `Perfil ativo: ${activePreset === 'full' ? 'Completo' : activePreset === 'low' ? 'Baixo risco' : 'Personalizado'}` : 'Nenhuma permissão concedida.'}</span>
           </div>
-          {preparedPreset && needsFolder && <p className="text-xs text-domus-muted">Ao aplicar, o Windows vai pedir a pasta que o agente poderá acessar.</p>}
+          {effectivePerms?.filesRead && !session?.workspaces?.length && <p className="text-xs text-domus-muted">Para compartilhar arquivos, adicione uma pasta na seção abaixo.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="flex items-center gap-1 text-xs font-semibold text-domus-muted"><Clock className="size-3.5" aria-hidden="true" /> Duração:</span>
             {([[15, '15 min'], [30, '30 min'], [60, '1 hora'], [240, '4 horas'], [null, 'Infinito (∞)']] as const).map(([mins, label]) => (
@@ -227,7 +218,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           </div>
         </div>
         {effectivePerms?.screenView && <p className="text-sm text-domus-muted">
-          Selecione os monitores permitidos em <Button type="button" size="sm" variant="outline" onClick={() => setPanel('monitors')}>Monitores</Button>.
+          Troque o monitor em foco ou retire acesso em <Button type="button" size="sm" variant="outline" onClick={() => setPanel('monitors')}>Monitores</Button>.
         </p>}
         <details className="space-y-3 rounded-xl border border-domus-border p-3">
           <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline focus-visible:outline-domus-accent">Pastas adicionais e catálogo de aplicativos</summary>
@@ -266,7 +257,8 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
         <AuraSettingsCard settings={pairing.auraSettings} busy={pairing.busy} onChange={next => void pairing.updateAuraSettings(next)} />
       </CardContent></Card>}
 
-      {panel === 'audit' && <Card as="section" aria-label="Auditoria e diagnóstico"><CardContent className="domus-motion-enter p-4">
+      <Card as="section" aria-labelledby="agent-audit-title"><CardContent className="space-y-3 p-4">
+        <h2 id="agent-audit-title" className="text-base font-semibold">Auditoria e diagnóstico</h2>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
@@ -317,7 +309,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               })}
             </ul>
           ) : (
-            <div className="domus-scroll max-h-64 overflow-y-auto rounded-xl border border-domus-border bg-[#0b0f14] p-3 font-mono text-xs leading-6 text-[#d4e0ed]">
+            <div role="log" aria-label="Terminal de auditoria" aria-live="off" tabIndex={0} className="domus-scroll max-h-64 overflow-y-auto rounded-xl border border-domus-border bg-[#0b0f14] p-3 font-mono text-xs leading-6 text-[#d4e0ed]">
               {filteredAudit.length === 0 ? (
                 <p className="text-slate-400">$ aguardando chamadas MCP…</p>
               ) : (
@@ -337,7 +329,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
           )}
         </div>
-      </CardContent></Card>}
+      </CardContent></Card>
 
       {customOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="custom-perms-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -368,7 +360,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
-              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); preparePreset('custom', customDraft) }}>Selecionar perfil</Button>
+              <Button type="button" disabled={controlsDisabled} onClick={() => { setCustomOpen(false); grantProfile(customDraft) }}>Confirmar perfil</Button>
             </div>
           </div>
         </div>

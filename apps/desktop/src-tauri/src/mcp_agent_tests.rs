@@ -113,8 +113,10 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
             },
             Some(dir.path().to_path_buf()),
             Some(stamp.clone()),
+            Some(vec![stamp.id, stamp.id + 1]),
         )
         .unwrap();
+    assert_eq!(session.snapshot().unwrap().approved_monitors, vec![stamp.id, stamp.id + 1]);
 
     // tools/list remains stable (15 tools), while tools/call enforces granted permissions.
     let list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
