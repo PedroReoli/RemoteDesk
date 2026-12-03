@@ -86,7 +86,7 @@ pub fn image_to_norm(x: f64, y: f64, width: u32, height: u32) -> Result<(f64, f6
 }
 
 #[cfg(windows)]
-pub fn verify_safe_input_environment() -> Result<(), String> {
+pub fn verify_safe_input_environment(require_external_foreground: bool) -> Result<(), String> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
@@ -129,6 +129,9 @@ pub fn verify_safe_input_environment() -> Result<(), String> {
         return Err(format!(
             "Entrada bloqueada no desktop '{desk_name}' (área de trabalho segura)."
         ));
+    }
+    if !require_external_foreground {
+        return Ok(());
     }
 
     let hwnd = unsafe { GetForegroundWindow() };
@@ -190,7 +193,7 @@ fn validate_button(button: &str) -> Result<String, String> {
 
 pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<Value, String> {
     let button = validate_button(&args.button)?;
-    verify_safe_input_environment()?;
+    verify_safe_input_environment(false)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para clicar.".to_owned());
@@ -264,7 +267,7 @@ pub fn execute_click(manager: &AgentSessionManager, args: ClickArgs) -> Result<V
 
 pub fn execute_drag(manager: &AgentSessionManager, args: DragArgs) -> Result<Value, String> {
     let button = validate_button(&args.button)?;
-    verify_safe_input_environment()?;
+    verify_safe_input_environment(false)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para arrastar.".to_owned());
@@ -334,7 +337,7 @@ pub fn execute_scroll(manager: &AgentSessionManager, args: ScrollArgs) -> Result
     if !args.delta_x.is_finite() || !args.delta_y.is_finite() {
         return Err("Deltas de rolagem inválidos.".to_owned());
     }
-    verify_safe_input_environment()?;
+    verify_safe_input_environment(false)?;
     manager.with_session(|s| {
         if !s.permissions.screen_view || !s.permissions.input_control {
             return Err("Permissões de tela e controle são necessárias para rolar.".to_owned());
@@ -412,7 +415,7 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
             "Texto excede o limite de {MAX_TYPE_CHARS} caracteres por chamada."
         ));
     }
-    verify_safe_input_environment()?;
+    verify_safe_input_environment(true)?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());
@@ -473,7 +476,7 @@ pub fn execute_press_key(
     {
         return Err("Combinação de teclas de sistema bloqueada por segurança.".to_owned());
     }
-    verify_safe_input_environment()?;
+    verify_safe_input_environment(true)?;
     manager.with_session(|s| {
         if !s.permissions.input_control {
             return Err("Permissão de controle de teclado não concedida.".to_owned());

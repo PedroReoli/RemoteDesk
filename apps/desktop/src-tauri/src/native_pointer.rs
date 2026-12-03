@@ -61,6 +61,32 @@ pub fn contains(m: &MonitorStamp, rect: (i32, i32, i32, i32)) -> bool {
         && rect.1 < rect.3
 }
 #[cfg(windows)]
+pub fn process_image_name(pid: u32) -> String {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        },
+    };
+    if pid == 0 {
+        return "desconhecido".into();
+    }
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return format!("pid:{pid}(protegido)");
+    }
+    let mut buf = [0u16; 260];
+    let mut len = buf.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len) } != 0;
+    unsafe { CloseHandle(handle) };
+    if !ok || len == 0 {
+        return format!("pid:{pid}");
+    }
+    let full = String::from_utf16_lossy(&buf[..len as usize]);
+    full.rsplit(['\\', '/']).next().unwrap_or(&full).to_owned()
+}
+
+#[cfg(windows)]
 pub fn external_foreground(p: &Permit<'_>) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowThreadProcessId,
@@ -68,14 +94,28 @@ pub fn external_foreground(p: &Permit<'_>) -> Result<(), String> {
     p.check()?;
     let window = unsafe { GetForegroundWindow() };
     let mut process = 0;
-    if window.is_null()
-        || unsafe { GetWindowThreadProcessId(window, &mut process) } == 0
-        || process == 0
-        || process == std::process::id()
-    {
-        return Err(
-            "Entrada remota recusada no próprio RemoteDesk ou janela não verificável.".into(),
+    let tid = if window.is_null() {
+        0
+    } else {
+        unsafe { GetWindowThreadProcessId(window, &mut process) }
+    };
+    let own_pid = std::process::id();
+    if window.is_null() || tid == 0 || process == 0 {
+        eprintln!(
+            "[remotedesk][fg] unverifiable fg_hwnd={:?} tid={tid} pid={process}",
+            window as isize
         );
+        return Err("Janela em foco não verificável para entrada de teclado.".into());
+    }
+    if process == own_pid {
+        let proc_name = process_image_name(process);
+        eprintln!(
+            "[remotedesk][fg] own_process fg_hwnd={:?} pid={process} proc={proc_name}",
+            window as isize
+        );
+        return Err(format!(
+            "Entrada de teclado recusada: janela em foco pertence ao próprio RemoteDesk (pid={process}, processo={proc_name})."
+        ));
     }
     p.check()
 }
@@ -117,7 +157,7 @@ pub fn move_cursor(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
         Foundation::POINT,
         UI::WindowsAndMessaging::{GetPhysicalCursorPos, SetPhysicalCursorPos},
     };
-    external_foreground(p)?;
+    p.check()?;
     if unsafe { SetPhysicalCursorPos(x, y) } == 0 {
         eprintln!("[remotedesk][move_cursor] SetPhysicalCursorPos({x}, {y}) failed");
         return Err("Windows recusou posicionamento físico do cursor.".into());
@@ -134,20 +174,30 @@ pub fn move_cursor(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
         ));
     }
     let (hwnd, tid, process, logical) = resolve_window_pid_at_cursor(actual);
-    if hwnd == 0 || tid == 0 || process == 0 || process == std::process::id() {
+    let own_pid = std::process::id();
+    let proc_name = process_image_name(process);
+    if hwnd == 0 || tid == 0 || process == 0 {
         eprintln!(
-            "[remotedesk][move_cursor] invalid target hwnd={hwnd} tid={tid} pid={process} own={} actual=({},{}) logical=({},{})",
-            std::process::id(),
-            actual.x,
-            actual.y,
-            logical.0,
-            logical.1
+            "[remotedesk][move_cursor] window_unverifiable phys=({x},{y}) actual=({},{}) logical=({},{}) hwnd={hwnd} tid={tid} pid={process}",
+            actual.x, actual.y, logical.0, logical.1
         );
         return Err(format!(
-            "Alvo de entrada pertence ao RemoteDesk ou não é verificável (hwnd={hwnd}, tid={tid}, pid={process})."
+            "Janela alvo não verificável nas coordenadas ({x},{y}) (hwnd={hwnd}, tid={tid}, pid={process})."
         ));
     }
-    external_foreground(p)
+    if process == own_pid {
+        eprintln!(
+            "[remotedesk][move_cursor] own_process phys=({x},{y}) hwnd={hwnd} pid={process} proc={proc_name}"
+        );
+        return Err(format!(
+            "Entrada remota recusada: alvo pertence ao próprio RemoteDesk (hwnd={hwnd}, pid={process}, processo={proc_name})."
+        ));
+    }
+    eprintln!(
+        "[remotedesk][move_cursor] ok phys=({x},{y}) actual=({},{}) logical=({},{}) hwnd={hwnd} pid={process} proc={proc_name}",
+        actual.x, actual.y, logical.0, logical.1
+    );
+    p.check()
 }
 fn target_valid(expected: (i32, i32), actual: (i32, i32), pid: u32, own_pid: u32) -> bool {
     actual == expected && pid != 0 && pid != own_pid
@@ -157,7 +207,7 @@ fn target_valid(expected: (i32, i32), actual: (i32, i32), pid: u32, own_pid: u32
 #[cfg(windows)]
 pub fn verify_target(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
     use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetPhysicalCursorPos};
-    external_foreground(p)?;
+    p.check()?;
     let mut actual = POINT { x: 0, y: 0 };
     if unsafe { GetPhysicalCursorPos(&mut actual) } == 0 {
         eprintln!("[remotedesk][verify_target] GetPhysicalCursorPos failed expected=({x},{y})");
@@ -165,6 +215,7 @@ pub fn verify_target(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
     }
     let (hwnd, tid, process, logical) = resolve_window_pid_at_cursor(actual);
     let own_pid = std::process::id();
+    let proc_name = process_image_name(process);
     if hwnd == 0 || tid == 0 || !target_valid((x, y), (actual.x, actual.y), process, own_pid) {
         let reason = if hwnd == 0 {
             "target_hwnd_null"
@@ -178,11 +229,16 @@ pub fn verify_target(p: &Permit<'_>, x: i32, y: i32) -> Result<(), String> {
             "target_pid_zero"
         };
         eprintln!(
-            "[remotedesk][verify_target] {reason} expected=({x},{y}) actual=({},{}) logical=({},{}) hwnd={hwnd} tid={tid} pid={process} own_pid={own_pid}",
+            "[remotedesk][verify_target] {reason} expected=({x},{y}) actual=({},{}) logical=({},{}) hwnd={hwnd} tid={tid} pid={process} proc={proc_name} own_pid={own_pid}",
             actual.x, actual.y, logical.0, logical.1
         );
+        if process == own_pid {
+            return Err(format!(
+                "Entrada remota recusada: janela alvo pertence ao próprio RemoteDesk (hwnd={hwnd}, pid={process}, processo={proc_name})."
+            ));
+        }
         return Err(format!(
-            "Alvo de entrada alterado ou não verificável ({reason}: esperado=({x},{y}), atual=({},{}), pid={process}).",
+            "Janela alvo não verificável ou alterada ({reason}: esperado=({x},{y}), atual=({},{}), hwnd={hwnd}, pid={process}, processo={proc_name}).",
             actual.x, actual.y
         ));
     }

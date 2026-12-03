@@ -21,7 +21,7 @@ pub struct NativeDevice {
 }
 struct InputGuard {
     monitor: MonitorStamp,
-    focus: (isize, u32),
+    focus: Option<(isize, u32)>,
     target: Option<(i32, i32)>,
 }
 impl InputGuard {
@@ -29,16 +29,17 @@ impl InputGuard {
         if crate::native_monitor::exact_monitor(self.monitor.id)?.1 != self.monitor {
             return Err("Monitor mudou durante entrada.".into());
         }
-        if crate::native_pointer::focus_identity(p)? != self.focus {
-            return Err("Janela em foco mudou durante entrada; canal encerrado.".into());
-        }
         if let Some((x, y)) = self.target {
             crate::native_pointer::verify_target(p, x, y)?;
         } else {
+            let expected_focus = self.focus.ok_or("Entrada de teclado sem janela vinculada.")?;
+            if crate::native_pointer::focus_identity(p)? != expected_focus {
+                return Err("Janela em foco mudou durante entrada; canal encerrado.".into());
+            }
             crate::native_pointer::focused(p, &self.monitor)?;
-        }
-        if crate::native_pointer::focus_identity(p)? != self.focus {
-            return Err("Foco mudou durante a verificação; entrada recusada.".into());
+            if crate::native_pointer::focus_identity(p)? != expected_focus {
+                return Err("Foco mudou durante a verificação; entrada recusada.".into());
+            }
         }
         p.check()
     }
@@ -47,7 +48,7 @@ impl NativeDevice {
     fn guard(&self, target: Option<(i32, i32)>) -> Result<InputGuard, String> {
         Ok(InputGuard {
             monitor: self.monitor.clone(),
-            focus: self.focus.ok_or("Entrada sem janela vinculada.")?,
+            focus: self.focus,
             target,
         })
     }
@@ -118,7 +119,6 @@ impl NativeDevice {
     ) -> Result<(), String> {
         p.check()?;
         if down {
-            crate::native_pointer::external_foreground(p)?;
             if self.buttons.contains(&button) {
                 return Ok(());
             }
@@ -171,20 +171,13 @@ impl Device for NativeDevice {
         Ok(image)
     }
     fn input(&mut self, p: &Permit<'_>, event: NativeInput) -> Result<(), String> {
-        crate::native_pointer::external_foreground(p)?;
         self.geometry()?;
-        let focus = crate::native_pointer::focus_identity(p)?;
-        if self.focus.is_some_and(|held| held != focus) {
-            return Err("Foco alterado com entrada pendente; sessão encerrada.".into());
-        }
-        self.focus = Some(focus);
         match event {
             NativeInput::Mouse(m) => {
                 let (x, y) = crate::native_pointer::coordinates(&self.monitor, m.x_norm, m.y_norm)?;
                 p.step(
                     || {
                         self.geometry()?;
-                        crate::native_pointer::external_foreground(p)?;
                         p.check()
                     },
                     || crate::native_pointer::move_cursor(p, x, y),
@@ -203,10 +196,6 @@ impl Device for NativeDevice {
                             self.geometry()?;
                             crate::native_pointer::verify_target(p, x, y)?;
                             self.button(p, b, true, (x, y))?;
-                            if self.keys.is_empty() && self.buttons.len() == 1 {
-                                crate::native_pointer::external_foreground(p)?;
-                                self.focus = Some(crate::native_pointer::focus_identity(p)?);
-                            }
                             self.button(p, b, false, (x, y))?;
                         }
                     }
@@ -235,6 +224,12 @@ impl Device for NativeDevice {
                 }
             }
             NativeInput::Keyboard(k) => {
+                crate::native_pointer::external_foreground(p)?;
+                let focus = crate::native_pointer::focus_identity(p)?;
+                if self.focus.is_some_and(|held| held != focus) {
+                    return Err("Foco alterado com entrada pendente; sessão encerrada.".into());
+                }
+                self.focus = Some(focus);
                 crate::native_pointer::focused(p, &self.monitor)?;
                 for (key, down) in [
                     (Key::Alt, k.alt),
