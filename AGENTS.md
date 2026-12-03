@@ -9,7 +9,9 @@ históricos não substituem verificação.
 - Preserve alterações existentes. Não use `git clean`, `reset`, `checkout`,
   `rebase`, `stash` ou exclusões sem autorização específica.
 - Use Conventional Commits e faça commits pequenos e coerentes depois de validar
-  cada incremento. Push exige autorização expressa.
+  cada incremento. Faça push dos commits validados para o remoto oficial ao
+  concluir cada entrega. O proprietário autoriza essa rotina. Pule o push
+  quando o usuário pedir explicitamente e nunca use force push nessa rotina.
 - Ao preparar um novo instalador, incremente a versão antes de compilar. Use
   `pnpm bump:patch` por padrão, respeite o incremento pedido pelo usuário e
   confirme a consistência com `pnpm check:versions`. Reinstalar um artefato já
