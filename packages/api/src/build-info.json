@@ -1,7 +1,7 @@
 {
-  "version": "0.1.32",
+  "version": "0.1.33",
   "buildDate": "2026-12-03",
-  "buildTimestamp": "2026-12-03T19:21:57.772Z",
+  "buildTimestamp": "2026-12-03T19:40:37.654Z",
   "channel": "stable",
   "platform": "windows-x64",
   "productName": "Domus RemoteDesk"

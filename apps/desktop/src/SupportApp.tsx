@@ -36,7 +36,7 @@ import type { NavPage } from './components/LeftSidebar'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
-const APP_VERSION = '0.1.32'
+const APP_VERSION = '0.1.33'
 type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
