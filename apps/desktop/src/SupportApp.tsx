@@ -82,7 +82,8 @@ export default function SupportApp() {
   useEffect(() => {
     if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current || pairing.status !== 'off') return
     mcpAutoStarted.current = true
-    const timer = window.setTimeout(() => { void pairing.change(true) }, 300)
+    const delay = import.meta.env.VITEST ? 0 : 1200
+    const timer = window.setTimeout(() => { void pairing.change(true) }, delay)
     return () => window.clearTimeout(timer)
   }, [alwaysOnMcp, pairing])
   const mcpPaired = pairing.status === 'paired'
@@ -103,9 +104,13 @@ export default function SupportApp() {
   useEffect(() => {
     if (!hasNativeAgent()) return
     let live = true
-    void restoreSupportHost(apiUrl).then(host => { if (live && host) setPrepared(true) })
-      .catch(error => { if (live) setError(errorMessage(error)) })
-    return () => { live = false }
+    const run = () => {
+      void restoreSupportHost(apiUrl).then(host => { if (live && host) setPrepared(true) })
+        .catch(error => { if (live) setError(errorMessage(error)) })
+    }
+    if (import.meta.env.VITEST) { run(); return () => { live = false } }
+    const timer = window.setTimeout(run, 800)
+    return () => { live = false; window.clearTimeout(timer) }
   }, [apiUrl])
   useEffect(() => {
     if (!session) return

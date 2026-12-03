@@ -46,10 +46,26 @@ impl AgentSessionManager {
 
     fn approved_monitor_stamps(&self) -> Vec<MonitorStamp> {
         let Some(snap) = self.snapshot() else { return Vec::new(); };
-        snap.approved_monitors
-            .into_iter()
-            .filter_map(|id| exact_monitor(id).ok().map(|(_, st)| st))
-            .collect()
+        let mut out = Vec::with_capacity(snap.approved_monitors.len());
+        for id in snap.approved_monitors {
+            let cached = self.control.lock().ok().and_then(|c| c.cached_monitors.get(&id).cloned());
+            if let Some(st) = cached {
+                out.push(st);
+            } else if let Ok((_, st)) = exact_monitor(id) {
+                if let Ok(mut c) = self.control.lock() {
+                    c.cached_monitors.insert(id, st.clone());
+                }
+                out.push(st);
+            }
+        }
+        out
+    }
+
+    pub fn has_recent_agent_activity(&self) -> bool {
+        self.control.lock().ok().is_some_and(|c| {
+            c.current_operation.is_some()
+                || c.last_agent_activity_at.is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+        })
     }
 
     pub fn sync_overlay(&self) {
@@ -75,6 +91,7 @@ impl AgentSessionManager {
             let _ = ctrl.state.transition(ControlState::Active);
             ctrl.state = ControlState::Active;
             ctrl.human_priority_paused = false;
+            ctrl.last_agent_activity_at = Some(Instant::now());
             ctrl.current_operation = Some(OperationDisplay {
                 tool: tool.to_owned(),
                 intent: intent.to_owned(),
@@ -89,6 +106,7 @@ impl AgentSessionManager {
     pub fn end_operation(&self) {
         let visual = self.is_visual_active();
         if let Ok(mut ctrl) = self.control.lock() {
+            ctrl.last_agent_activity_at = Some(Instant::now());
             ctrl.current_operation = None;
             if ctrl.state == ControlState::Active && !visual {
                 ctrl.state = ControlState::Connected;

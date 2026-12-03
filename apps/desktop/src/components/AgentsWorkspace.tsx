@@ -46,14 +46,15 @@ function samePerms(a: AgentPermissions, b: AgentPermissions): boolean {
 
 export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
   const session = pairing.agentSession
+  const effectivePerms = session?.permissions ?? pairing.cachedPrefs.permissions
   const [customOpen, setCustomOpen] = useState(false)
   const [copiedTerminal, setCopiedTerminal] = useState(false)
-  const [draft, setDraft] = useState<AgentPermissions>(LOW_RISK_PERMS)
+  const [draft, setDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
 
-  const serverPermsKey = session?.permissions ? JSON.stringify(session.permissions) : ''
+  const serverPermsKey = effectivePerms ? JSON.stringify(effectivePerms) : ''
   useEffect(() => {
-    if (session?.permissions) {
-      setDraft(session.permissions)
+    if (effectivePerms) {
+      setDraft(effectivePerms)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverPermsKey])
@@ -63,6 +64,7 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
 
   const applyOrSavePreset = (perms: AgentPermissions) => {
     setDraft(perms)
+    pairing.saveCachedPermissions(perms)
     if (serverRunning) {
       void pairing.grantAgentPermissions(perms, false)
     } else {
@@ -220,8 +222,8 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
           </dl>
 
           <MonitorLayoutPicker
-            approvedMonitors={session?.approvedMonitors ?? []}
-            selectedMonitorId={session?.selectedMonitor?.id}
+            approvedMonitors={session?.approvedMonitors ?? pairing.cachedPrefs.approvedMonitorIds}
+            selectedMonitorId={session?.selectedMonitor?.id ?? pairing.cachedPrefs.selectedMonitorId}
             busy={pairing.busy}
             onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
             onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}

@@ -182,6 +182,8 @@ pub struct ControlRuntime {
     pub human_priority_paused: bool,
     pub settings: AuraSettings,
     pub agent_input_grace_until: Option<Instant>,
+    pub last_agent_activity_at: Option<Instant>,
+    pub cached_monitors: std::collections::HashMap<u32, MonitorStamp>,
     pub overlay: Option<AuraOverlayHandle>,
 }
 
@@ -197,7 +199,12 @@ impl ControlRuntime {
         } else {
             self.state
         };
-        overlay.update(effective_state, monitors, self.settings.clone());
+        overlay.update(
+            effective_state,
+            monitors,
+            self.settings.clone(),
+            self.current_operation.as_ref().map(|o| (o.intent.clone(), o.factual.clone())),
+        );
     }
 }
 

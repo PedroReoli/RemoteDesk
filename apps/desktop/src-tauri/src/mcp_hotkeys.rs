@@ -63,6 +63,16 @@ mod win32 {
         }
     }
 
+    fn foreground_is_own_process() -> bool {
+        let hwnd = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        if hwnd.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, &mut pid) };
+        pid == std::process::id()
+    }
+
     pub fn run_hotkey_loop(
         session_slot: Arc<Mutex<Option<Arc<AgentSessionManager>>>>,
         simple_enabled: Arc<Mutex<bool>>,
@@ -121,12 +131,17 @@ mod win32 {
                 }
             }
 
-            // Human Priority Mode: auto-pause if physical input occurs outside agent synthesis window.
+            // Human Priority Mode: only auto-pause during active/recent AI operation, never while configuring DOMUS.
             let current_tick = last_input_tick();
             if current_tick != 0 && current_tick != prev_input_tick {
                 prev_input_tick = current_tick;
                 if let Some(mgr) = session {
-                    if mgr.settings().human_priority_mode && mgr.is_visual_active() && !mgr.within_agent_input_grace(Instant::now()) {
+                    if mgr.settings().human_priority_mode
+                        && mgr.is_visual_active()
+                        && mgr.has_recent_agent_activity()
+                        && !foreground_is_own_process()
+                        && !mgr.within_agent_input_grace(Instant::now())
+                    {
                         mgr.pause_by_human_priority();
                     }
                 }

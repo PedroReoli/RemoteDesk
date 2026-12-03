@@ -435,8 +435,9 @@ pub fn mcp_local_config(state: tauri::State<'_, LocalMcp>) -> Option<PairingConf
 }
 
 #[tauri::command]
-pub fn mcp_local_stop(state: tauri::State<'_, LocalMcp>) {
+pub async fn mcp_local_stop(state: tauri::State<'_, LocalMcp>) -> Result<(), ()> {
     state.stop();
+    Ok(())
 }
 
 async fn rpc(

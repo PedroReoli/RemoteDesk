@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CursorPulse {
     pub x: i32,
     pub y: i32,
@@ -13,11 +13,12 @@ pub struct CursorPulse {
     pub at: Instant,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OverlayDesiredState {
     pub control_state: ControlState,
     pub monitors: Vec<MonitorStamp>,
     pub settings: AuraSettings,
+    pub operation: Option<(String, String)>,
     pub pulse: Option<CursorPulse>,
 }
 
@@ -47,11 +48,13 @@ impl AuraOverlayHandle {
         control_state: ControlState,
         monitors: Vec<MonitorStamp>,
         settings: AuraSettings,
+        operation: Option<(String, String)>,
     ) {
         if let Ok(mut guard) = self.desired.lock() {
             guard.control_state = control_state;
             guard.monitors = monitors;
             guard.settings = settings;
+            guard.operation = operation;
         }
         self.wake();
     }
@@ -91,11 +94,12 @@ mod win32 {
     use super::*;
     use std::collections::HashMap;
     use windows_sys::Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
         Graphics::Gdi::{
-            CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject,
-            AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
-            DIB_RGB_COLORS,
+            CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW,
+            SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
+            BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLEARTYPE_QUALITY, DIB_RGB_COLORS, DT_END_ELLIPSIS,
+            DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, FW_BOLD, FW_NORMAL, TRANSPARENT,
         },
         System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
         UI::WindowsAndMessaging::{
@@ -119,13 +123,13 @@ mod win32 {
         DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
-    fn state_rgb(state: ControlState, settings: &AuraSettings) -> Option<(u8, u8, u8)> {
+    fn state_meta(state: ControlState, settings: &AuraSettings) -> Option<((u8, u8, u8), &'static str)> {
         match state {
-            ControlState::Active => Some(settings.active_rgb()),
-            ControlState::Paused => Some((250, 204, 21)),
-            ControlState::AwaitingConfirmation => Some((168, 85, 247)),
+            ControlState::Active => Some((settings.active_rgb(), "Controle Ativo")),
+            ControlState::Paused => Some(((250, 204, 21), "Pausado")),
+            ControlState::AwaitingConfirmation => Some(((168, 85, 247), "Aguardando Confirmação")),
             ControlState::Stopping | ControlState::Terminated | ControlState::Error => {
-                Some((239, 68, 68))
+                Some(((239, 68, 68), "Encerrando"))
             }
             ControlState::Idle | ControlState::Connected => None,
         }
@@ -135,8 +139,9 @@ mod win32 {
         hwnd: HWND,
         mon: &MonitorStamp,
         rgb: (u8, u8, u8),
+        state_label: &str,
         settings: &AuraSettings,
-        phase: f32,
+        operation: Option<&(String, String)>,
         pulse: Option<&CursorPulse>,
     ) {
         let w = mon.width as i32;
@@ -146,15 +151,10 @@ mod win32 {
         }
         let mut pixels = vec![0u32; (w * h) as usize];
         let thick = settings.thickness_px.clamp(2, 16) as i32;
-        let glow = thick + 8;
-        let anim_mul = if settings.animation {
-            0.78 + 0.22 * phase.sin()
-        } else {
-            1.0
-        };
-        let base_alpha = (settings.opacity * anim_mul * 255.0).clamp(20.0, 255.0);
+        let glow = thick + 10;
+        let base_alpha = (settings.opacity * 255.0).clamp(30.0, 255.0);
 
-        let mut set_px = |px: i32, py: i32, r: u8, g: u8, b: u8, a: f32| {
+        let set_px = |buf: &mut [u32], px: i32, py: i32, r: u8, g: u8, b: u8, a: f32| {
             if px < 0 || py < 0 || px >= w || py >= h {
                 return;
             }
@@ -164,31 +164,61 @@ mod win32 {
             let pb = (u32::from(b) * a_u8) / 255;
             let val = (a_u8 << 24) | (pr << 16) | (pg << 8) | pb;
             let idx = (py * w + px) as usize;
-            if a_u8 > (pixels[idx] >> 24) {
-                pixels[idx] = val;
+            if a_u8 > (buf[idx] >> 24) {
+                buf[idx] = val;
             }
         };
 
-        // Top & bottom border bands
         for d in 0..glow {
             let falloff = if d < thick {
                 1.0
             } else {
                 let t = 1.0 - (d - thick) as f32 / (glow - thick) as f32;
-                t * t * 0.55
+                t * t * 0.48
             };
             let a = base_alpha * falloff;
             for x in d..(w - d) {
-                set_px(x, d, rgb.0, rgb.1, rgb.2, a);
-                set_px(x, h - 1 - d, rgb.0, rgb.1, rgb.2, a);
+                set_px(&mut pixels, x, d, rgb.0, rgb.1, rgb.2, a);
+                set_px(&mut pixels, x, h - 1 - d, rgb.0, rgb.1, rgb.2, a);
             }
             for y in d..(h - d) {
-                set_px(d, y, rgb.0, rgb.1, rgb.2, a);
-                set_px(w - 1 - d, y, rgb.0, rgb.1, rgb.2, a);
+                set_px(&mut pixels, d, y, rgb.0, rgb.1, rgb.2, a);
+                set_px(&mut pixels, w - 1 - d, y, rgb.0, rgb.1, rgb.2, a);
             }
         }
 
-        // Transient visual cursor indicator
+        // In-Aura floating HUD popup at top-center
+        let hud_w = 560.min(w - 40);
+        let hud_h = 62;
+        let hud_x = (w - hud_w) / 2;
+        let hud_y = (thick + 12).max(16);
+        if hud_w > 220 && h > hud_y + hud_h + 20 {
+            for py in hud_y..(hud_y + hud_h) {
+                for px in hud_x..(hud_x + hud_w) {
+                    let is_border = px == hud_x || px == hud_x + hud_w - 1 || py == hud_y || py == hud_y + hud_h - 1;
+                    let is_accent = px < hud_x + 5;
+                    let idx = (py * w + px) as usize;
+                    if is_accent {
+                        let a = 240u32;
+                        pixels[idx] = (a << 24) | (u32::from(rgb.0) << 16) | (u32::from(rgb.1) << 8) | u32::from(rgb.2);
+                    } else if is_border {
+                        let a = 190u32;
+                        let pr = (u32::from(rgb.0) * a) / 255;
+                        let pg = (u32::from(rgb.1) * a) / 255;
+                        let pb = (u32::from(rgb.2) * a) / 255;
+                        pixels[idx] = (a << 24) | (pr << 16) | (pg << 8) | pb;
+                    } else {
+                        // Dark translucent glass (#0B1220 @ 88% alpha)
+                        let a = 224u32;
+                        let pr = (11 * a) / 255;
+                        let pg = (18 * a) / 255;
+                        let pb = (32 * a) / 255;
+                        pixels[idx] = (a << 24) | (pr << 16) | (pg << 8) | pb;
+                    }
+                }
+            }
+        }
+
         if settings.cursor_indicator {
             if let Some(p) = pulse {
                 if p.monitor_id == mon.id {
@@ -197,11 +227,7 @@ mod win32 {
                         let cx = p.x - mon.x;
                         let cy = p.y - mon.y;
                         let radius = 12.0 + age * 18.0;
-                        let ring_rgb = if p.kind.contains("right") {
-                            (192, 132, 252)
-                        } else {
-                            rgb
-                        };
+                        let ring_rgb = if p.kind.contains("right") { (192, 132, 252) } else { rgb };
                         let ring_alpha = (1.0 - age) * 230.0;
                         let r_max = (radius + 4.0) as i32;
                         for dy in -r_max..=r_max {
@@ -209,7 +235,7 @@ mod win32 {
                                 let dist = ((dx * dx + dy * dy) as f32).sqrt();
                                 let diff = (dist - radius).abs();
                                 if diff < 3.0 {
-                                    set_px(cx + dx, cy + dy, ring_rgb.0, ring_rgb.1, ring_rgb.2, ring_alpha * (1.0 - diff / 3.0));
+                                    set_px(&mut pixels, cx + dx, cy + dy, ring_rgb.0, ring_rgb.1, ring_rgb.2, ring_alpha * (1.0 - diff / 3.0));
                                 }
                             }
                         }
@@ -244,6 +270,51 @@ mod win32 {
             if !hbm.is_null() && !bits.is_null() {
                 std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast::<u32>(), pixels.len());
                 let old = SelectObject(hdc, hbm);
+
+                if hud_w > 220 && h > hud_y + hud_h + 20 {
+                    SetBkMode(hdc, TRANSPARENT as i32);
+                    let font_face: Vec<u16> = "Segoe UI\0".encode_utf16().collect();
+                    let font_bold = CreateFontW(-15, 0, 0, 0, FW_BOLD as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
+                    let font_sub = CreateFontW(-13, 0, 0, 0, FW_NORMAL as i32, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY as u32, 0, font_face.as_ptr());
+
+                    let title = match operation {
+                        Some((intent, _)) => format!("DOMUS · {state_label} — {intent}"),
+                        None => format!("DOMUS · {state_label} — Supervisão pronta"),
+                    };
+                    let sub = match operation {
+                        Some((_, factual)) => format!("{factual}  |  Ctrl+Alt+Espaço: Pausar  ·  Ctrl+Alt+Esc: Parar"),
+                        None => "Ctrl+Alt+Espaço: Pausar/Retomar  ·  Ctrl+Alt+Esc: Parar imediatamente".to_owned(),
+                    };
+
+                    let mut r1 = RECT { left: hud_x + 14, top: hud_y + 9, right: hud_x + hud_w - 12, bottom: hud_y + 32 };
+                    let mut r2 = RECT { left: hud_x + 14, top: hud_y + 34, right: hud_x + hud_w - 12, bottom: hud_y + 56 };
+                    let w1: Vec<u16> = title.encode_utf16().collect();
+                    let w2: Vec<u16> = sub.encode_utf16().collect();
+
+                    let old_font = SelectObject(hdc, font_bold);
+                    SetTextColor(hdc, 0x00F8_FAFC);
+                    DrawTextW(hdc, w1.as_ptr(), w1.len() as i32, &mut r1, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                    SelectObject(hdc, font_sub);
+                    SetTextColor(hdc, 0x00C8_D6E5);
+                    DrawTextW(hdc, w2.as_ptr(), w2.len() as i32, &mut r2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                    SelectObject(hdc, old_font);
+                    DeleteObject(font_bold);
+                    DeleteObject(font_sub);
+
+                    // GDI DrawTextW zeroes alpha on touched pixels inside the HUD; restore opaque alpha there.
+                    let ptr = bits.cast::<u32>();
+                    for py in (hud_y + 2)..(hud_y + hud_h - 2) {
+                        for px in (hud_x + 6)..(hud_x + hud_w - 2) {
+                            let idx = (py * w + px) as usize;
+                            let px_val = *ptr.add(idx);
+                            if (px_val >> 24) == 0 {
+                                *ptr.add(idx) = 0xFF00_0000 | (px_val & 0x00FF_FFFF);
+                            }
+                        }
+                    }
+                }
+
                 let mut dst_pos = POINT { x: mon.x, y: mon.y };
                 let mut src_pos = POINT { x: 0, y: 0 };
                 let mut size = SIZE { cx: w, cy: h };
@@ -253,17 +324,7 @@ mod win32 {
                     SourceConstantAlpha: 255,
                     AlphaFormat: AC_SRC_ALPHA as u8,
                 };
-                UpdateLayeredWindow(
-                    hwnd,
-                    std::ptr::null_mut(),
-                    &mut dst_pos,
-                    &mut size,
-                    hdc,
-                    &mut src_pos,
-                    0,
-                    &blend,
-                    ULW_ALPHA,
-                );
+                UpdateLayeredWindow(hwnd, std::ptr::null_mut(), &mut dst_pos, &mut size, hdc, &mut src_pos, 0, &blend, ULW_ALPHA);
                 SelectObject(hdc, old);
                 DeleteObject(hbm);
             }
@@ -292,24 +353,19 @@ mod win32 {
         unsafe { RegisterClassW(&wc) };
 
         let mut windows: HashMap<u32, HWND> = HashMap::new();
-        let mut phase: f32 = 0.0;
+        let mut last_rendered: Option<OverlayDesiredState> = None;
 
         loop {
             let snapshot = desired.lock().map(|g| g.clone()).unwrap_or_default();
             let active_pulse = snapshot.pulse.as_ref().filter(|p| p.at.elapsed() < PULSE_TTL);
-            let rgb = if snapshot.settings.enabled {
-                state_rgb(snapshot.control_state, &snapshot.settings)
+            let meta = if snapshot.settings.enabled {
+                state_meta(snapshot.control_state, &snapshot.settings)
             } else {
                 None
             };
 
-            let visible_ids: Vec<u32> = if rgb.is_some() {
-                snapshot
-                    .monitors
-                    .iter()
-                    .filter(|m| !snapshot.settings.excluded_monitors.contains(&m.id))
-                    .map(|m| m.id)
-                    .collect()
+            let visible_ids: Vec<u32> = if meta.is_some() {
+                snapshot.monitors.iter().filter(|m| !snapshot.settings.excluded_monitors.contains(&m.id)).map(|m| m.id).collect()
             } else {
                 Vec::new()
             };
@@ -326,52 +382,44 @@ mod win32 {
                 }
             });
 
-            if let Some(color) = rgb {
-                for mon in &snapshot.monitors {
-                    if !visible_ids.contains(&mon.id) {
-                        continue;
-                    }
-                    let hwnd = *windows.entry(mon.id).or_insert_with(|| unsafe {
-                        let w = CreateWindowExW(
-                            WS_EX_LAYERED
-                                | WS_EX_TRANSPARENT
-                                | WS_EX_TOOLWINDOW
-                                | WS_EX_TOPMOST
-                                | WS_EX_NOACTIVATE,
-                            class_name.as_ptr(),
-                            std::ptr::null(),
-                            WS_POPUP,
-                            mon.x,
-                            mon.y,
-                            mon.width as i32,
-                            mon.height as i32,
-                            std::ptr::null_mut(),
-                            std::ptr::null_mut(),
-                            hinstance,
-                            std::ptr::null(),
-                        );
-                        if !w.is_null() {
-                            SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE);
-                            ShowWindow(w, SW_SHOWNOACTIVATE);
+            let has_pulse = active_pulse.is_some();
+            let needs_repaint = has_pulse || last_rendered.as_ref() != Some(&snapshot);
+            if needs_repaint {
+                if let Some((color, label)) = meta {
+                    for mon in &snapshot.monitors {
+                        if !visible_ids.contains(&mon.id) {
+                            continue;
                         }
-                        w
-                    });
-                    if !hwnd.is_null() {
-                        paint_overlay(hwnd, mon, color, &snapshot.settings, phase, active_pulse);
+                        let hwnd = *windows.entry(mon.id).or_insert_with(|| unsafe {
+                            let w = CreateWindowExW(
+                                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                                class_name.as_ptr(),
+                                std::ptr::null(),
+                                WS_POPUP,
+                                mon.x,
+                                mon.y,
+                                mon.width as i32,
+                                mon.height as i32,
+                                std::ptr::null_mut(),
+                                std::ptr::null_mut(),
+                                hinstance,
+                                std::ptr::null(),
+                            );
+                            if !w.is_null() {
+                                SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE);
+                                ShowWindow(w, SW_SHOWNOACTIVATE);
+                            }
+                            w
+                        });
+                        if !hwnd.is_null() {
+                            paint_overlay(hwnd, mon, color, label, &snapshot.settings, snapshot.operation.as_ref(), active_pulse);
+                        }
                     }
                 }
+                last_rendered = Some(snapshot);
             }
 
-            let animating = rgb.is_some()
-                && (snapshot.settings.animation && matches!(snapshot.control_state, ControlState::Active | ControlState::AwaitingConfirmation)
-                    || active_pulse.is_some());
-            let timeout_ms = if animating {
-                phase = (phase + 0.35) % (std::f32::consts::TAU);
-                85
-            } else {
-                1000
-            };
-
+            let timeout_ms = if has_pulse { 60 } else { 1000 };
             unsafe {
                 let mut msg = std::mem::zeroed();
                 while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {

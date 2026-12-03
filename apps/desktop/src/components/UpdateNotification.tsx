@@ -43,10 +43,12 @@ export function UpdateNotification({
       }
     }
 
-    void check()
-    return () => {
-      active = false
+    if (import.meta.env.VITEST || manualTrigger > 0) {
+      void check()
+      return () => { active = false }
     }
+    const timer = window.setTimeout(() => { void check() }, 1500)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [apiUrl, checkKey, currentVersion, onStatusChange])
 
   if (!updateInfo?.updateAvailable || dismissedKey === checkKey) {

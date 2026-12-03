@@ -185,7 +185,13 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
   const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
   const [durationMinutes, setDurationMinutes] = useState<number | null>(() => readCachedPrefs().durationMinutes)
+  const [cachedPrefs, setCachedPrefs] = useState<CachedAgentPreferences>(() => readCachedPrefs())
   const hydratedRef = useRef(false)
+  const restoredForActiveRef = useRef(false)
+
+  function saveCachedPermissions(permissions: AgentPermissions) {
+    setCachedPrefs(writeCachedPrefs({ permissions }))
+  }
 
   async function restoreCachedPrefs() {
     const prefs = readCachedPrefs()
@@ -298,7 +304,15 @@ export function useMcpPairing(record: UiDiagnostic) {
   }, [available, busy])
 
   useEffect(() => {
+    if (status === 'off') {
+      restoredForActiveRef.current = false
+      return
+    }
     if (status === 'paired') record('mcp_pairing', 'succeeded', { state: 'paired' })
+    if (!restoredForActiveRef.current) {
+      restoredForActiveRef.current = true
+      void restoreCachedPrefs()
+    }
   }, [status, record])
 
   async function change(enable: boolean) {
@@ -306,6 +320,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     setFeedback('')
     try {
       if (enable) {
+        restoredForActiveRef.current = true
         setStatus(await invoke<Status>('mcp_pc_start'))
         void restoreCachedPrefs()
       } else {
@@ -470,11 +485,11 @@ export function useMcpPairing(record: UiDiagnostic) {
         monitorId: monitorId ?? null,
       })
       setAgentSession(snap)
-      writeCachedPrefs({
+      setCachedPrefs(writeCachedPrefs({
         permissions: snap.permissions,
         approvedMonitorIds: snap.approvedMonitors,
         selectedMonitorId: snap.selectedMonitor?.id ?? null,
-      })
+      }))
       setFeedback('Permissões do agente atualizadas.')
       record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
     } catch (error) {
@@ -522,7 +537,7 @@ export function useMcpPairing(record: UiDiagnostic) {
 
   async function setSessionDuration(minutes: number | null) {
     setDurationMinutes(minutes)
-    writeCachedPrefs({ durationMinutes: minutes })
+    setCachedPrefs(writeCachedPrefs({ durationMinutes: minutes }))
     setFeedback('')
     try {
       const snap = await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes })
@@ -546,11 +561,11 @@ export function useMcpPairing(record: UiDiagnostic) {
         select,
       })
       setAgentSession(snap)
-      writeCachedPrefs({
+      setCachedPrefs(writeCachedPrefs({
         permissions: snap.permissions,
         approvedMonitorIds: snap.approvedMonitors,
         selectedMonitorId: snap.selectedMonitor?.id ?? null,
-      })
+      }))
       setFeedback(authorized ? 'Monitor liberado para o agente.' : 'Monitor impedido para o agente.')
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Não foi possível atualizar a autorização do monitor.')
@@ -570,6 +585,6 @@ export function useMcpPairing(record: UiDiagnostic) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, cachedPrefs, saveCachedPermissions, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

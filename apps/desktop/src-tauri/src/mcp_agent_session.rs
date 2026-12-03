@@ -446,6 +446,7 @@ impl AgentSessionManager {
             }
         }
         crate::mcp_tools_browser::browser_manager().stop();
+        self.sync_overlay();
     }
 
     pub fn with_session<T>(

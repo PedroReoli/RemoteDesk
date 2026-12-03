@@ -88,10 +88,11 @@ pub async fn mcp_agent_resume_control(
 }
 
 #[tauri::command]
-pub fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) {
+pub async fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) -> Result<(), ()> {
     if let Some((session, _)) = state.active_session() {
         session.revoke();
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -266,7 +267,7 @@ pub async fn mcp_agent_set_monitor_authorization(
 }
 
 #[tauri::command]
-pub fn mcp_agent_set_duration(
+pub async fn mcp_agent_set_duration(
     state: tauri::State<'_, LocalMcp>,
     minutes: Option<u64>,
 ) -> Result<Option<AgentSessionSnapshot>, String> {
@@ -274,7 +275,7 @@ pub fn mcp_agent_set_duration(
 }
 
 #[tauri::command]
-pub fn mcp_agent_restore_cached_permissions(
+pub async fn mcp_agent_restore_cached_permissions(
     state: tauri::State<'_, LocalMcp>,
     permissions: AgentPermissions,
 ) -> Result<AgentSessionSnapshot, String> {
