@@ -179,6 +179,8 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_resume_control,
                 mcp_agent_ipc::mcp_agent_revoke_session,
                 mcp_agent_ipc::mcp_agent_grant_permissions,
+                mcp_agent_ipc::mcp_agent_set_monitor_authorization,
+                mcp_agent_ipc::mcp_agent_set_duration,
                 mcp_consent_ui::get_consent_prompt,
                 mcp_consent_ui::resolve_consent_prompt,
                 mcp_consent_ui::get_windows_autostart,

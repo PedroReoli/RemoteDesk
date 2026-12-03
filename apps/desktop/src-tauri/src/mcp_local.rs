@@ -29,6 +29,7 @@ use std::{
 use zeroize::Zeroize;
 
 const LIFETIME: Duration = Duration::from_secs(30 * 60);
+const INFINITE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 3600);
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
 const PAIRING_HEADER: &str = "x-remotedesk-pairing";
 const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
@@ -37,6 +38,7 @@ const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
 pub struct LocalMcp {
     inner: Mutex<Option<Endpoint>>,
     consent_ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>,
+    custom_duration_minutes: Mutex<Option<Option<u64>>>,
 }
 
 impl LocalMcp {
@@ -44,7 +46,29 @@ impl LocalMcp {
         Self {
             inner: Mutex::new(None),
             consent_ui: Some(consent_ui),
+            custom_duration_minutes: Mutex::new(None),
         }
+    }
+
+    pub fn current_duration(&self) -> (Duration, bool) {
+        match self.custom_duration_minutes.lock().ok().and_then(|g| *g) {
+            Some(None) => (INFINITE_LIFETIME, true),
+            Some(Some(mins)) => (Duration::from_secs(mins.max(1) * 60), false),
+            None => (LIFETIME, false),
+        }
+    }
+    pub fn set_duration_minutes(&self, minutes: Option<u64>) -> Result<Option<crate::mcp_agent_session::AgentSessionSnapshot>, String> {
+        if let Ok(mut guard) = self.custom_duration_minutes.lock() { *guard = Some(minutes); }
+        let (dur, infinite) = self.current_duration();
+        let new_expires = Instant::now() + dur;
+        let Some((session, _)) = self.active_session() else { return Ok(None); };
+        if let Ok(current) = self.inner.lock() {
+            if let Some(ep) = current.as_ref().filter(|v| v.state.valid()) {
+                ep.state.infinite.store(infinite, Ordering::Release);
+                let _ = ep.state.deadline_tx.send(if infinite { None } else { Some(new_expires) });
+            }
+        }
+        Ok(Some(session.set_duration_state(new_expires, infinite)?))
     }
 }
 
@@ -81,7 +105,8 @@ struct Access {
     host: String,
     web: Option<WebAccess>,
     key: hmac::Key,
-    expires: Instant,
+    infinite: AtomicBool,
+    deadline_tx: tokio::sync::watch::Sender<Option<Instant>>,
     stopped: AtomicBool,
     initialized: AtomicBool,
     paired: AtomicBool,
@@ -111,7 +136,30 @@ impl Endpoint {
 
 impl Access {
     fn valid(&self) -> bool {
-        !self.stopped.load(Ordering::Acquire) && Instant::now() < self.expires
+        if self.stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        self.infinite.load(Ordering::Acquire)
+            || self.deadline_tx.borrow().is_none_or(|exp| Instant::now() < exp)
+    }
+
+    fn current_expires(&self) -> Instant {
+        self.deadline_tx
+            .borrow()
+            .unwrap_or_else(|| Instant::now() + INFINITE_LIFETIME)
+    }
+}
+
+async fn wait_for_deadline(mut rx: tokio::sync::watch::Receiver<Option<Instant>>) {
+    loop {
+        let deadline = *rx.borrow_and_update();
+        match deadline {
+            Some(exp) => tokio::select! {
+                _ = tokio::time::sleep_until(exp.into()) => break,
+                res = rx.changed() => if res.is_err() { break; },
+            },
+            None => if rx.changed().await.is_err() { break; },
+        }
     }
 }
 
@@ -155,7 +203,8 @@ impl LocalMcp {
         };
         let session = Arc::new(AgentSessionManager::default());
         session.set_consent_ui(self.consent_ui.clone());
-        let expires = Instant::now() + LIFETIME;
+        let (dur, infinite) = self.current_duration();
+        let expires = Instant::now() + dur;
         let mode = if web.is_some() { "oauth" } else { "local" };
         session.start_or_update_client(
             mode,
@@ -165,11 +214,15 @@ impl LocalMcp {
             Some("Aguardando cliente MCP".to_owned()),
             None,
         );
+        let _ = session.set_duration_state(expires, infinite);
+        let (deadline_tx, deadline_rx) =
+            tokio::sync::watch::channel(if infinite { None } else { Some(expires) });
         let state = Arc::new(Access {
             host,
             web,
             key,
-            expires,
+            infinite: AtomicBool::new(infinite),
+            deadline_tx,
             stopped: AtomicBool::new(false),
             initialized: AtomicBool::new(false),
             paired: AtomicBool::new(false),
@@ -191,7 +244,7 @@ impl LocalMcp {
             async move {
                 tokio::select! {
                     _ = axum::serve(listener, app) => {}
-                    _ = tokio::time::sleep_until(state.expires.into()) => {}
+                    _ = wait_for_deadline(deadline_rx) => {}
                 }
                 state.stopped.store(true, Ordering::Release);
                 state.session.revoke();
@@ -288,7 +341,7 @@ pub async fn mcp_tunnel_start(
         api_key.trim(),
         &endpoint.pairing.url,
         &endpoint.pairing.key,
-        endpoint.state.expires,
+        endpoint.state.current_expires(),
     )?);
     Ok(())
 }
@@ -319,7 +372,8 @@ pub async fn mcp_pc_start(
     if let Some(web) = WebAccess::configured()? {
         return state.start_on(Some(web));
     }
-    let expires = Instant::now() + LIFETIME;
+    let (dur, _) = state.current_duration();
+    let expires = Instant::now() + dur;
     if let Some((web, builtin)) = crate::mcp_builtin_oauth::start_builtin_if_available(expires)? {
         let status = state.start_on(Some(web))?;
         if let Ok(mut current) = state.inner.lock() {
@@ -444,7 +498,7 @@ async fn rpc(
             let mode = if access.web.is_some() { "oauth" } else { "local" };
             access.session.start_or_update_client(
                 mode,
-                access.expires,
+                access.current_expires(),
                 principal.as_ref().map(|p| p.subject.clone()),
                 principal.and_then(|p| p.client_id),
                 client_name,

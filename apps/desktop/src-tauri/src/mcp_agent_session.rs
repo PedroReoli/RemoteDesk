@@ -13,6 +13,7 @@ use std::{
 };
 
 pub const DEFAULT_SESSION_DURATION: Duration = Duration::from_secs(30 * 60);
+pub const INFINITE_SESSION_DURATION: Duration = Duration::from_secs(365 * 24 * 3600);
 pub const FRAME_TTL: Duration = Duration::from_secs(30);
 pub const MAX_FRAMES: usize = 8;
 pub const SCREENSHOT_MIN_INTERVAL: Duration = Duration::from_millis(500);
@@ -83,6 +84,7 @@ pub struct AgentSessionSnapshot {
     pub revoked: bool,
     pub control_paused: bool,
     pub remaining_seconds: u64,
+    pub infinite: bool,
     pub client: ClientIdentity,
     pub permissions: AgentPermissions,
     pub authorized_dir: Option<String>,
@@ -98,6 +100,7 @@ pub struct AgentSessionInner {
     pub revoked: bool,
     pub control_paused: bool,
     pub expires: Instant,
+    pub infinite: bool,
     pub client: ClientIdentity,
     pub permissions: AgentPermissions,
     pub authorized_dir: Option<PathBuf>,
@@ -179,6 +182,7 @@ impl AgentSessionInner {
             revoked: self.revoked,
             control_paused: self.control_paused,
             remaining_seconds,
+            infinite: self.infinite,
             client: self.client.clone(),
             permissions: self.permissions,
             authorized_dir: self
@@ -316,6 +320,7 @@ impl AgentSessionManager {
                     revoked: false,
                     control_paused: false,
                     expires,
+                    infinite: false,
                     client: ClientIdentity {
                         mode: mode.to_owned(),
                         subject,
@@ -439,6 +444,26 @@ impl AgentSessionManager {
             return Err("Sessão de agente encerrada ou expirada.".to_owned());
         }
         f(session)
+    }
+
+    pub fn set_duration_state(&self, expires: Instant, infinite: bool) -> Result<AgentSessionSnapshot, String> {
+        self.with_session(|s| {
+            s.expires = expires;
+            s.infinite = infinite;
+            if let Some(monitor) = s.selected_monitor.clone() {
+                s.generation += 1;
+                s.release_device();
+                s.lease = Some(build_agent_lease(
+                    &s.session_id,
+                    s.generation,
+                    &s.client,
+                    s.expires,
+                    monitor,
+                    s.permissions.input_control && !s.control_paused,
+                )?);
+            }
+            Ok(s.snapshot())
+        })
     }
 
     pub fn set_permissions_direct(

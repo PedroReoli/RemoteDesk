@@ -1,7 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { hasNativeAgent } from '../services/agentPairing'
 import type { UiDiagnostic } from '../types/uiEvents'
+
+const AGENT_PREFS_KEY = 'domus.agent.preferences.v1'
+
+export interface CachedAgentPreferences {
+  durationMinutes: number | null
+  approvedMonitorIds: number[]
+  selectedMonitorId: number | null
+}
+
+function readCachedPrefs(): CachedAgentPreferences {
+  try {
+    const raw = window.localStorage.getItem(AGENT_PREFS_KEY)
+    if (!raw) return { durationMinutes: 30, approvedMonitorIds: [], selectedMonitorId: null }
+    const parsed = JSON.parse(raw) as Partial<CachedAgentPreferences>
+    return {
+      durationMinutes: parsed.durationMinutes === undefined ? 30 : parsed.durationMinutes,
+      approvedMonitorIds: Array.isArray(parsed.approvedMonitorIds) ? parsed.approvedMonitorIds.filter((n): n is number => typeof n === 'number') : [],
+      selectedMonitorId: typeof parsed.selectedMonitorId === 'number' ? parsed.selectedMonitorId : null,
+    }
+  } catch {
+    return { durationMinutes: 30, approvedMonitorIds: [], selectedMonitorId: null }
+  }
+}
+
+function writeCachedPrefs(patch: Partial<CachedAgentPreferences>): CachedAgentPreferences {
+  const next = { ...readCachedPrefs(), ...patch }
+  try { window.localStorage.setItem(AGENT_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+  return next
+}
 
 type Status = 'off' | 'waiting' | 'paired'
 type PairingConfig = { url: string; key: string }
@@ -39,6 +68,7 @@ export interface AgentSessionSnapshot {
   revoked: boolean
   controlPaused: boolean
   remainingSeconds: number
+  infinite?: boolean
   client: {
     mode: string
     subject?: string | null
@@ -85,6 +115,31 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
+  const [durationMinutes, setDurationMinutes] = useState<number | null>(() => readCachedPrefs().durationMinutes)
+  const hydratedRef = useRef(false)
+
+  async function restoreCachedPrefs() {
+    const prefs = readCachedPrefs()
+    await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes: prefs.durationMinutes }).catch(() => null)
+    let latest: AgentSessionSnapshot | null = null
+    for (const id of prefs.approvedMonitorIds) {
+      latest = await invoke<AgentSessionSnapshot>('mcp_agent_set_monitor_authorization', {
+        monitorId: id,
+        authorized: true,
+        select: id === prefs.selectedMonitorId,
+      }).catch(() => latest)
+    }
+    if (latest) setAgentSession(latest)
+  }
+
+  useEffect(() => {
+    if (!available || hydratedRef.current) return
+    hydratedRef.current = true
+    const prefs = readCachedPrefs()
+    if (prefs.durationMinutes !== 30) {
+      void invoke('mcp_agent_set_duration', { minutes: prefs.durationMinutes }).catch(() => null)
+    }
+  }, [available])
 
   useEffect(() => {
     if (!available || busy) return
@@ -135,6 +190,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     try {
       if (enable) {
         setStatus(await invoke<Status>('mcp_pc_start'))
+        await restoreCachedPrefs()
       } else {
         await invoke('mcp_local_stop')
         setStatus('off')
@@ -297,6 +353,10 @@ export function useMcpPairing(record: UiDiagnostic) {
         monitorId: monitorId ?? null,
       })
       setAgentSession(snap)
+      writeCachedPrefs({
+        approvedMonitorIds: snap.approvedMonitors,
+        selectedMonitorId: snap.selectedMonitor?.id ?? null,
+      })
       setFeedback('Permissões do agente atualizadas.')
       record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
     } catch (error) {
@@ -342,7 +402,46 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }
 
+  async function setSessionDuration(minutes: number | null) {
+    setDurationMinutes(minutes)
+    writeCachedPrefs({ durationMinutes: minutes })
+    setFeedback('')
+    try {
+      const snap = await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes })
+      if (snap) setAgentSession(snap)
+      setFeedback(minutes === null ? 'Duração da sessão definida como infinita.' : `Duração da sessão ajustada para ${minutes} min.`)
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Não foi possível ajustar a duração da sessão.')
+    }
+  }
+
+  async function setMonitorAuthorization(monitorId: number, authorized: boolean, select = false) {
+    setBusy(true)
+    setFeedback('')
+    try {
+      if (status === 'off' && authorized) {
+        setStatus(await invoke<Status>('mcp_pc_start'))
+      }
+      const snap = await invoke<AgentSessionSnapshot>('mcp_agent_set_monitor_authorization', {
+        monitorId,
+        authorized,
+        select,
+      })
+      setAgentSession(snap)
+      writeCachedPrefs({
+        approvedMonitorIds: snap.approvedMonitors,
+        selectedMonitorId: snap.selectedMonitor?.id ?? null,
+      })
+      setFeedback(authorized ? 'Monitor liberado para o agente.' : 'Monitor impedido para o agente.')
+    } catch (error) {
+      setFeedback(typeof error === 'string' ? error : 'Não foi possível atualizar a autorização do monitor.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
+    agentSession, agentAudit, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

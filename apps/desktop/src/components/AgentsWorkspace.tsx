@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, FolderOpen, Monitor, Pause, Play, Shield, ShieldAlert, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
+import { Check, Clock, Copy, FolderOpen, Monitor, Pause, Play, Shield, ShieldAlert, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, useMcpPairing } from '../hooks/useMcpPairing'
+import { MonitorLayoutPicker } from './MonitorLayoutPicker'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -144,7 +145,7 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
               </Badge>
               {session?.active && (
                 <Badge variant="neutral" aria-label="Tempo restante da sessão">
-                  Restante: {formatRemaining(session.remainingSeconds)}
+                  Restante: {session.infinite ? '∞ (Sem limite)' : formatRemaining(session.remainingSeconds)}
                 </Badge>
               )}
             </div>
@@ -166,9 +167,33 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
             </Button>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-domus-muted">
+              <Clock className="size-3.5" aria-hidden="true" /> Duração da sessão:
+            </span>
+            {([
+              [15, '15 min'],
+              [30, '30 min'],
+              [60, '1 hora'],
+              [240, '4 horas'],
+              [null, 'Infinito (∞)'],
+            ] as const).map(([mins, label]) => (
+              <Button
+                key={label}
+                type="button"
+                size="sm"
+                variant={pairing.durationMinutes === mins ? 'default' : 'outline'}
+                disabled={pairing.busy}
+                onClick={() => void pairing.setSessionDuration(mins)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+
           <dl className="grid gap-3 rounded-xl border border-domus-border p-3 text-xs sm:grid-cols-2">
             <div>
-              <dt className="font-semibold text-domus-muted">Monitor autorizado atual</dt>
+              <dt className="font-semibold text-domus-muted">Monitor em foco atual</dt>
               <dd className="mt-1 flex items-center gap-1.5">
                 <Monitor className="size-3.5 text-domus-cyan" aria-hidden="true" />
                 {session?.selectedMonitor
@@ -184,6 +209,14 @@ export function AgentsWorkspace({ pairing }: { pairing: Pairing }) {
               </dd>
             </div>
           </dl>
+
+          <MonitorLayoutPicker
+            approvedMonitors={session?.approvedMonitors ?? []}
+            selectedMonitorId={session?.selectedMonitor?.id}
+            busy={pairing.busy}
+            onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
+            onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}
+          />
 
           {pairing.feedback && <p role="status" className="text-xs text-domus-muted">{pairing.feedback}</p>}
         </CardContent>

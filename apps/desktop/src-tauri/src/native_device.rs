@@ -181,9 +181,12 @@ impl Device for NativeDevice {
         match event {
             NativeInput::Mouse(m) => {
                 let (x, y) = crate::native_pointer::coordinates(&self.monitor, m.x_norm, m.y_norm)?;
-                let guard = self.guard(None)?;
                 p.step(
-                    || guard.check(p),
+                    || {
+                        self.geometry()?;
+                        crate::native_pointer::external_foreground(p)?;
+                        p.check()
+                    },
                     || crate::native_pointer::move_cursor(p, x, y),
                 )?;
                 let b = match m.button.as_deref() {
@@ -200,6 +203,10 @@ impl Device for NativeDevice {
                             self.geometry()?;
                             crate::native_pointer::verify_target(p, x, y)?;
                             self.button(p, b, true, (x, y))?;
+                            if self.keys.is_empty() && self.buttons.len() == 1 {
+                                crate::native_pointer::external_foreground(p)?;
+                                self.focus = Some(crate::native_pointer::focus_identity(p)?);
+                            }
                             self.button(p, b, false, (x, y))?;
                         }
                     }

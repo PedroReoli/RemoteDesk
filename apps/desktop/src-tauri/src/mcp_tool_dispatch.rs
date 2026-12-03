@@ -85,10 +85,10 @@ pub async fn dispatch_tool_call(
         let summary = readiness_summary(snap.as_ref());
         let text = match snap {
             Some(s) if s.active => format!(
-                "RemoteDesk {}. Servidor MCP ativo (modo: {}, restante: {}s, controle pausado: {}, registradas: {}, autorizadas: {}, prontas: {}).",
+                "RemoteDesk {}. Servidor MCP ativo (modo: {}, restante: {}, controle pausado: {}, registradas: {}, autorizadas: {}, prontas: {}).",
                 env!("CARGO_PKG_VERSION"),
                 s.client.mode,
-                s.remaining_seconds,
+                if s.infinite { "sem limite".to_owned() } else { format!("{}s", s.remaining_seconds) },
                 s.control_paused,
                 summary["registered"],
                 summary["authorized"],
@@ -114,7 +114,9 @@ pub async fn dispatch_tool_call(
                 "revoked": s.revoked,
                 "controlPaused": s.control_paused,
                 "remainingSeconds": s.remaining_seconds,
+                "infinite": s.infinite,
                 "permissions": s.permissions,
+                "approvedMonitors": s.approved_monitors,
                 "selectedMonitor": s.selected_monitor,
                 "workspaces": s.workspaces,
                 "readiness": summary,

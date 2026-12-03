@@ -15,6 +15,8 @@ export interface DisplayInfo {
   name: string
   width: number
   height: number
+  x?: number
+  y?: number
   is_primary: boolean
   scale_factor: number
 }

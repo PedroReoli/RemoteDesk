@@ -1,5 +1,7 @@
 use crate::{
-    mcp_agent_session::{AgentPermissions, AgentSessionManager, AgentSessionSnapshot},
+    mcp_agent_session::{
+        build_agent_lease, AgentPermissions, AgentSessionManager, AgentSessionSnapshot,
+    },
     mcp_audit::AuditEntry,
     mcp_local::LocalMcp,
     native_monitor::exact_monitor,
@@ -191,4 +193,71 @@ pub async fn mcp_agent_grant_permissions(
     }
 
     session.set_permissions_direct(permissions, chosen_dir, monitor_stamp)
+}
+
+#[tauri::command]
+pub fn mcp_agent_set_monitor_authorization(
+    state: tauri::State<'_, LocalMcp>,
+    monitor_id: u32,
+    authorized: bool,
+    select: Option<bool>,
+) -> Result<AgentSessionSnapshot, String> {
+    let (session, _) = state
+        .active_session()
+        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    let stamp = if authorized { Some(exact_monitor(monitor_id)?.1) } else { None };
+    session.with_session(|s| {
+        if authorized {
+            let stamp = stamp.expect("validated monitor stamp");
+            s.permissions.screen_view = true;
+            if !s.approved_monitors.contains(&monitor_id) {
+                s.approved_monitors.push(monitor_id);
+            }
+            if select.unwrap_or(false) || s.selected_monitor.is_none() {
+                s.selected_monitor = Some(stamp.clone());
+                s.generation += 1;
+                s.release_device();
+                s.lease = Some(build_agent_lease(
+                    &s.session_id,
+                    s.generation,
+                    &s.client,
+                    s.expires,
+                    stamp,
+                    s.permissions.input_control && !s.control_paused,
+                )?);
+            }
+        } else {
+            s.approved_monitors.retain(|&id| id != monitor_id);
+            if s.selected_monitor.as_ref().is_some_and(|m| m.id == monitor_id) {
+                let fallback = s
+                    .approved_monitors
+                    .iter()
+                    .find_map(|&id| exact_monitor(id).ok().map(|(_, st)| st));
+                s.generation += 1;
+                s.release_device();
+                if let Some(next_stamp) = fallback {
+                    s.selected_monitor = Some(next_stamp.clone());
+                    s.lease = Some(build_agent_lease(
+                        &s.session_id,
+                        s.generation,
+                        &s.client,
+                        s.expires,
+                        next_stamp,
+                        s.permissions.input_control && !s.control_paused,
+                    )?);
+                } else {
+                    s.selected_monitor = None;
+                }
+            }
+        }
+        Ok(s.snapshot())
+    })
+}
+
+#[tauri::command]
+pub fn mcp_agent_set_duration(
+    state: tauri::State<'_, LocalMcp>,
+    minutes: Option<u64>,
+) -> Result<Option<AgentSessionSnapshot>, String> {
+    state.set_duration_minutes(minutes)
 }

@@ -7,6 +7,10 @@ pub struct DisplayInfo {
     pub name: String,
     pub width: u32,
     pub height: u32,
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
     pub is_primary: bool,
     pub scale_factor: f64,
 }
@@ -24,6 +28,8 @@ pub fn list_all_monitors() -> Result<Vec<DisplayInfo>, String> {
             .unwrap_or_else(|_| format!("Display {}", index + 1));
         let width = monitor.width().unwrap_or(0);
         let height = monitor.height().unwrap_or(0);
+        let x = monitor.x().unwrap_or(0);
+        let y = monitor.y().unwrap_or(0);
         let is_primary = monitor.is_primary().unwrap_or(false);
         let scale_factor = monitor.scale_factor().unwrap_or(1.0) as f64;
 
@@ -32,6 +38,8 @@ pub fn list_all_monitors() -> Result<Vec<DisplayInfo>, String> {
             name,
             width,
             height,
+            x,
+            y,
             is_primary,
             scale_factor,
         });
@@ -82,6 +90,8 @@ mod tests {
             name: "Primary Monitor".into(),
             width: 1920,
             height: 1080,
+            x: 0,
+            y: 0,
             is_primary: true,
             scale_factor: 1.0,
         };
