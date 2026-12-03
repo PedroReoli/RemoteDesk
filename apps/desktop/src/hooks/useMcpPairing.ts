@@ -88,6 +88,11 @@ export interface AgentPermissions {
   executeCatalog: boolean
 }
 
+export type AgentProfileChoice = {
+  profile: 'low' | 'full' | 'custom'
+  permissions: AgentPermissions
+}
+
 export interface AgentMonitorStamp {
   id: number
   name: string
@@ -163,6 +168,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const [webUrl, setWebUrl] = useState<string | null>(null)
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
+  const [profileChoice, setProfileChoice] = useState<AgentProfileChoice | null>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
   const [auraSettings, setAuraSettings] = useState<AuraSettings>(readCachedAura)
@@ -522,6 +528,6 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, profileChoice, setProfileChoice, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, grantAgentPermissions, clearAgentAudit, addWorkspace, removeWorkspace }
 }

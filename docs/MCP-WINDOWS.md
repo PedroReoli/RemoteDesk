@@ -10,11 +10,11 @@ O assistente `scripts/windows/mcp-web-pilot.mjs` cria uma URL HTTPS temporária 
 node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
 ```
 
-No app, abra **Agentes** e clique em **Iniciar no meu PC**, depois **Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
+No app, abra **Agentes** e clique em **Ligar MCP**, depois **Opções → Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
 
-Após o cliente conectar, clique diretamente em **Completo** ou **Baixo risco** em **Permissões** e confirme no Windows. **Completo** inclui os monitores atuais enumerados no aviso. Use **Monitores** para escolher a tela em foco ou retirar a autorização de uma tela. Em **Pastas adicionais e catálogo de aplicativos**, clique em **Adicionar pasta** quando quiser autorizar arquivos.
+Você pode escolher o perfil com o MCP desligado. A escolha fica disponível na interface, e o acesso depende de confirmação para o cliente conectado. Após o cliente conectar, clique diretamente em **Completo** ou **Baixo risco** em **Permissões** e confirme no Windows. **Completo** inclui os monitores atuais enumerados no aviso. Use **Monitores** para escolher a tela em foco ou retirar a autorização de uma tela. Em **Pastas adicionais e catálogo de aplicativos**, clique em **Adicionar pasta** quando quiser autorizar arquivos.
 
-Com o MCP conectado, **Detalhes da conexão** exibe o endereço e as opções de pareamento. **Encerrar conexão MCP** desliga o servidor e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
+Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 
@@ -31,13 +31,13 @@ $env:REMOTEDESK_PILOT_SSH_KEY = Join-Path $env:USERPROFILE '.ssh/id_ed25519_remo
 node scripts/windows/mcp-web-pilot.mjs --ssh "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
 ```
 
-Depois que o RemoteDesk abrir, clique em **Iniciar no meu PC**. Cadastre
+Depois que o RemoteDesk abrir, clique em **Ligar MCP**. Cadastre
 `https://mcp.reolicodeapi.com/mcp` no ChatGPT Web com OAuth. O endereço é
 estável e o diagnóstico fica disponível enquanto a sessão local estiver ativa.
 
 O Quick Tunnel gera um nome temporário a cada execução. Para usar um endereço fixo, configure um [túnel nomeado da Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) com o hostname de um domínio que você administra e o destino HTTP `http://127.0.0.1:40126`. Informe o hostname, sem protocolo ou caminho, em `REMOTEDESK_PILOT_PUBLIC_HOST` e injete o token do túnel em `REMOTEDESK_PILOT_TUNNEL_TOKEN` somente no ambiente do processo que executa o assistente. Não coloque o token em argumentos, arquivos versionados ou na configuração do ChatGPT. Cadastre a URL `https://<hostname>/mcp`. O endereço permanece o mesmo, mas será preciso autorizar novamente após reiniciar a sessão.
 
-Em **Agentes**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
+Em **Agentes**, clique em **Ligar MCP**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Opções → Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
 
 ### URL HTTPS e OAuth para o ChatGPT Web
 
@@ -56,12 +56,12 @@ O proxy deve encaminhar apenas `/mcp` e `/.well-known/oauth-protected-resource/m
 
 O provedor deve suportar autorização por código com PKCE e publicar a descoberta OAuth. Configure o escopo `remotedesk:diagnostics` e a audiência igual à URL pública do MCP. A resposta de introspecção deve informar `active`, `iss`, `sub`, `aud` e `scope`. O RemoteDesk exige todos esses valores e encerra o servidor ao parar a sessão ou fechar a janela.
 
-Com essa configuração pronta, clique em **Iniciar no meu PC** e **Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. Consulte `remotedesk_status` para confirmar a conectividade externa. As ferramentas operacionais exigem autorização separada na aba Agentes. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
+Com essa configuração pronta, clique em **Ligar MCP** e **Opções → Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. Consulte `remotedesk_status` para confirmar a conectividade externa. As ferramentas operacionais exigem autorização separada na aba Agentes. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
 
 ## Túnel da OpenAI
 
 1. Crie ou selecione um **Secure MCP Tunnel** nas [configurações da OpenAI Platform](https://platform.openai.com/settings/organization/tunnels). Associe o túnel ao workspace do ChatGPT e obtenha uma chave de execução com permissão de uso. Consulte o [guia oficial do túnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) se precisar configurar as permissões.
-2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Agentes → Configurar túnel da OpenAI**, informe o ID e a chave de execução e clique em **Iniciar e abrir ChatGPT**. A chave é passada ao cliente em memória durante a execução.
+2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Agentes → Opções → Túnel da OpenAI**, informe o ID e a chave de execução e clique em **Iniciar e abrir ChatGPT**. A chave é passada ao cliente em memória durante a execução.
 3. O RemoteDesk copia o ID e abre **Plugins** no navegador padrão. No ChatGPT Web, clique em **Adicionar servidor MCP personalizado**, escolha **Túnel** e cole o ID que começa com `tunnel_`. Em **Autenticação**, selecione **Sem autenticação**. A autorização do túnel no workspace e a autenticação do trecho local já são tratadas pelo cliente.
 4. Peça ao plugin para consultar o estado do RemoteDesk. O processo do túnel iniciado, por si só, não confirma a conexão. Valide pela chamada à ferramenta `remotedesk_status`.
 

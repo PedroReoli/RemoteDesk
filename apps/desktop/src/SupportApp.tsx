@@ -11,6 +11,7 @@ import { SupportReceive } from './components/SupportReceive'
 import { SupportProvide } from './components/SupportProvide'
 import { SupportConnections } from './components/SupportConnections'
 import { SupportWorkspace } from './components/SupportWorkspace'
+import { SupportConnectionDiagram } from './components/SupportComputer'
 import { diagnosticRequestId, SupportFailure } from './components/SupportFailure'
 import { SupportHistory } from './components/SupportHistory'
 import { SupportSettings } from './components/SupportSettings'
@@ -35,7 +36,7 @@ import type { NavPage } from './components/LeftSidebar'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
-const APP_VERSION = '0.1.31'
+const APP_VERSION = '0.1.32'
 type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
@@ -59,6 +60,7 @@ export default function SupportApp() {
   const [prepared, setPrepared] = useState(false)
   const [pendingInvite, setPendingInvite] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<RelayStatus | null>(null)
+  const [connectingTo, setConnectingTo] = useState<string | null>(null)
   const [observedCipher, setObservedCipher] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -174,6 +176,7 @@ export default function SupportApp() {
   async function connect(id: string, role: 'host' | 'operator') {
     if (busy || connectInFlight.current) return
     connectInFlight.current = true
+    setConnectingTo(role === 'host' ? 'Computador do prestador' : result?.request.id === id ? result.hostname : 'Computador atendido')
     setBusy(true)
     setError('')
     setFailedRequestId(undefined)
@@ -202,6 +205,7 @@ export default function SupportApp() {
       }
     } finally {
       connectInFlight.current = false
+      setConnectingTo(null)
       if (attempt !== epoch.current) {
         dismiss(loading.id)
         report('cancelled')
@@ -297,7 +301,8 @@ export default function SupportApp() {
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
-        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
+        {connectingTo && (!workspace || workspace.state === 'closed') && <SupportConnectionDiagram peer={connectingTo} />}
+        {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} peerName={workspace.role === 'operator' && result?.request.id === workspace.requestId ? result.hostname : undefined} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}

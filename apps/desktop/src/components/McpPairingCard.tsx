@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, Download, Eye, EyeOff, Plug, Square } from 'lucide-react'
+import { Copy, Download, Eye, EyeOff, Plug, Power, Settings2 } from 'lucide-react'
 import { getApprovalCode, getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
 import { Card, CardContent, CardTitle } from './ui/card'
@@ -15,6 +15,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const [showConnectionDetails, setShowConnectionDetails] = useState(false)
   const [mode, setMode] = useState<'pc' | 'tunnel'>('pc')
   const visibleMode = running ? (pairing.tunnel || mode === 'tunnel' && !pairing.webUrl ? 'tunnel' : 'pc') : mode
+  const tunnelForm = useRef<HTMLFormElement>(null)
   const keyInput = useRef<HTMLInputElement>(null)
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title">
@@ -27,21 +28,29 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
             {paired ? 'Conectado' : running ? 'Aguardando cliente' : 'Desligado'}
           </Badge>
         </div>
-        {running && <div className="flex flex-wrap items-center gap-2">
-          {paired && <Button type="button" size="sm" variant="outline" aria-expanded={showConnectionDetails} aria-controls="mcp-pairing-details" onClick={() => setShowConnectionDetails(open => !open)}>
-            {showConnectionDetails ? 'Ocultar detalhes' : 'Detalhes da conexão'}
-          </Button>}
-          <ConfirmAction size="sm" variant="danger" disabled={pairing.busy} heading="Encerrar conexão MCP?" consequence="O servidor MCP será desligado. O ChatGPT ou cliente local perderá a conexão e as permissões desta sessão." onConfirm={() => { setShowConnectionDetails(false); void pairing.change(false) }}>
-            <Square aria-hidden="true" /> Encerrar conexão MCP
-          </ConfirmAction>
-        </div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {running ? <ConfirmAction size="sm" variant="danger" disabled={pairing.busy} heading="Desligar MCP?" consequence="O servidor será desligado. O cliente perderá a conexão e as permissões desta sessão." onConfirm={() => { setShowConnectionDetails(false); void pairing.change(false) }}>
+            <Power aria-hidden="true" /> Desligar MCP
+          </ConfirmAction> : <Button type="button" size="sm" disabled={pairing.busy} onClick={() => {
+            if (mode === 'tunnel') {
+              if (tunnelForm.current) tunnelForm.current.requestSubmit()
+              else setShowConnectionDetails(true)
+            }
+            else void pairing.change(true)
+          }}><Power aria-hidden="true" /> Ligar MCP</Button>}
+          <Button type="button" size="sm" variant="outline" aria-expanded={showConnectionDetails} aria-controls="mcp-pairing-details" onClick={() => setShowConnectionDetails(open => !open)}>
+            <Settings2 aria-hidden="true" /> Opções
+          </Button>
+        </div>
       </div>
-      {(!paired || showConnectionDetails) && <CardContent id="mcp-pairing-details" className="space-y-3 border-t border-domus-border pt-4">
+      <div id="mcp-pairing-details" hidden={!showConnectionDetails}>
+      {showConnectionDetails && <CardContent className="domus-motion-enter space-y-3 border-t border-domus-border pt-4">
         {!running && <fieldset disabled={pairing.busy} className="flex flex-wrap gap-2">
           <legend className="sr-only">Modo de conexão MCP</legend>
-          <Button type="button" onClick={() => { setMode('pc'); void pairing.change(true) }}>Iniciar no meu PC</Button>
-          <Button type="button" aria-expanded={visibleMode === 'tunnel'} aria-controls="mcp-tunnel-panel" variant="outline" onClick={() => setMode(current => current === 'tunnel' ? 'pc' : 'tunnel')}>Configurar túnel da OpenAI</Button>
+          <Button type="button" size="sm" aria-pressed={mode === 'pc'} variant={mode === 'pc' ? 'secondary' : 'outline'} onClick={() => setMode('pc')}>Servidor neste PC</Button>
+          <Button type="button" size="sm" aria-pressed={mode === 'tunnel'} variant={mode === 'tunnel' ? 'secondary' : 'outline'} onClick={() => setMode('tunnel')}>Túnel da OpenAI</Button>
         </fieldset>}
+        {!running && visibleMode === 'pc' && <p className="text-sm text-domus-muted">Ao ligar o MCP, o endereço e o código OAuth aparecem aqui se o acesso Web estiver configurado.</p>}
         {running && visibleMode === 'pc' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
           <h3 id="mcp-pc-title" className="text-sm font-semibold">{pairing.webUrl ? 'Endereço HTTPS para o ChatGPT Web' : 'Conexão local'}</h3>
           {pairing.webUrl && <>
@@ -65,7 +74,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
               <Button type="button" onClick={() => void pairing.openTunnelPage('chat_gpt')}>Abrir Plugins no ChatGPT</Button>
             </div>
           ) : (
-            <form className="space-y-3" onSubmit={event => {
+            <form ref={tunnelForm} className="space-y-3" onSubmit={event => {
               event.preventDefault()
               const id = new FormData(event.currentTarget).get('tunnel-id')
               const key = keyInput.current?.value ?? ''
@@ -100,6 +109,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           <Download aria-hidden="true" /> Exportar assistente manual do túnel
         </Button>}
       </CardContent>}
+      </div>
     </Card>
   )
 }

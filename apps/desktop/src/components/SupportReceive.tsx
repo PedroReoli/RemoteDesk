@@ -5,6 +5,7 @@ import { hasNativeAgent } from '../services/agentPairing'
 import { prepareSupportHost, hostCall, scopeLabel, errorMessage, type HostSnapshot, type SupportCode } from '../services/support'
 import { listHostRequests, type HostEntry } from '../services/hostConsent'
 import { HostConsent } from './HostConsent'
+import { SupportComputer } from './SupportComputer'
 import { supportInviteLink } from '../services/supportInvite'
 import type { UiDiagnostic } from '../types/uiEvents'
 import { Alert } from './ui/alert'
@@ -166,7 +167,14 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
         </div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
         <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" size="lg" className="min-h-12 w-full text-base sm:w-auto" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => { setCodeVisible(false); void create() }}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
-        {code?.code && seconds > 0 && <div className="space-y-3.5 rounded-lg border border-domus-accent/40 bg-domus-paper/90 p-4">
+        {code?.code && seconds > 0 && <div className="domus-motion-enter space-y-3.5 rounded-xl border border-domus-accent/40 bg-domus-surface p-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <SupportComputer label="Este computador" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-semibold text-domus-ink">Convite pronto para enviar</h3>
+              <p className="mt-1 text-sm text-domus-muted">Envie o link ou o código ao prestador. O pedido aparecerá em Pedidos recebidos para você revisar.</p>
+            </div>
+          </div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant={seconds < 60 ? 'danger' : 'info'} className="tabular-nums">

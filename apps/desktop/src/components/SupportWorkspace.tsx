@@ -4,13 +4,15 @@ import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
 import { errorMessage } from '../services/support'
 import { NativeSessionPanel } from './NativeSessionPanel'
 import { SupportFailure } from './SupportFailure'
+import { SupportConnectionDiagram } from './SupportComputer'
 import type { UiDiagnostic } from '../types/uiEvents'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 
-export function SupportWorkspace({ initial, onCipherChange, onDiagnostic, onCopyDiagnostics }: {
+export function SupportWorkspace({ initial, peerName, onCipherChange, onDiagnostic, onCopyDiagnostics }: {
   initial: RelayStatus
+  peerName?: string
   onCipherChange: (value: boolean | null) => void
   onDiagnostic?: UiDiagnostic
   onCopyDiagnostics?: (requestId?: string) => void
@@ -99,6 +101,7 @@ export function SupportWorkspace({ initial, onCipherChange, onDiagnostic, onCopy
       </div>
     </CardHeader>
     <CardContent className="space-y-3">
+      {connecting && !isReady && <SupportConnectionDiagram peer={peerName || (status.role === 'agent' ? 'Computador do prestador' : 'Computador atendido')} />}
       {(error || status.state === 'error' || (!isReady && status.nativeError)) && <SupportFailure requestId={initial.requestId} onCopy={onCopyDiagnostics}>
         {error ? 'Estado atual não confirmado. Use Encerrar atendimento ou a parada pela bandeja do Windows.'
           : status.nativeError ? 'O compartilhamento foi interrompido. Confira o aplicativo no computador atendido.'

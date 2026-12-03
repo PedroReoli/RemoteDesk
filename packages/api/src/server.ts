@@ -32,7 +32,7 @@ export interface BuildServerOptions extends FastifyServerOptions {
   prisma?: PrismaClient
 }
 
-export const API_VERSION = '0.1.31'
+export const API_VERSION = '0.1.32'
 
 export function signalingListenHost(value?: string): string {
   const host = value?.trim() || '127.0.0.1'

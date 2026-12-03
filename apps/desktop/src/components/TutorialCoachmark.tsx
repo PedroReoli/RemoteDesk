@@ -88,7 +88,10 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
           <p className="domus-coachmark__step">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
           <h2 ref={heading} tabIndex={-1} className="mt-2 rounded text-xl font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{step.title}</h2>
         </div>
-        <button type="button" className="domus-control rounded px-2 py-1 text-xs text-domus-muted" onClick={onSkip}>Pular</button>
+        <Button type="button" variant="ghost" size="sm" onClick={onSkip}>Pular</Button>
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-domus-border/60" aria-hidden="true">
+        <div className="h-full rounded-full bg-domus-accent" style={{ width: `${(index + 1) / TUTORIAL_STEPS.length * 100}%` }} />
       </div>
       <p className="mt-2 text-sm leading-6 text-domus-muted">{step.id === 'code' && page === 'provide'
         ? 'Entre como prestador. Depois, cole o link ou código enviado pela pessoa atendida.'
