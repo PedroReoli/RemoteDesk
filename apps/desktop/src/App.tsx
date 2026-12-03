@@ -19,7 +19,7 @@ import { cn } from './lib/utils'
 
 type Page = 'catalog' | 'audit' | 'preview' | 'pairing' | 'host' | 'relay' | 'operator'
 
-const APP_VERSION = '0.1.33'
+const APP_VERSION = '0.1.34'
 
 const pages = [
   { id: 'catalog', label: 'Dispositivos', description: 'Acesse computadores autorizados', icon: LayoutDashboard },
