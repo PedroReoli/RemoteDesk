@@ -2,7 +2,6 @@ use crate::capture::display::{list_all_monitors, DisplayInfo};
 use crate::capture::engine::CaptureManager;
 use crate::input::keyboard::KeyboardInputPayload;
 use crate::input::mouse::MouseInputPayload;
-use crate::input::InputManager;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -10,7 +9,6 @@ use tauri::{AppHandle, State};
 /// Estado global compartilhado da aplicação Tauri.
 pub struct AppState {
     pub capture: Arc<CaptureManager>,
-    pub input: Arc<InputManager>,
     pub active_display_id: Arc<AtomicU32>,
 }
 
@@ -18,7 +16,6 @@ impl AppState {
     pub fn new() -> Result<Self, String> {
         Ok(Self {
             capture: Arc::new(CaptureManager::new()),
-            input: Arc::new(InputManager::new()?),
             active_display_id: Arc::new(AtomicU32::new(0)),
         })
     }
@@ -50,10 +47,9 @@ pub fn start_capture(
     deny_remote_execution()
 }
 
-/// Interrompe o fluxo de captura de tela ativo e libera teclas modificadoras para evitar travamento.
+/// Encerra a captura legada. Sessões nativas liberam a entrada em seus próprios workers.
 #[tauri::command]
 pub fn stop_capture(state: State<'_, AppState>) -> Result<(), String> {
-    let _ = state.input.release_all_modifiers();
     state.capture.stop()
 }
 

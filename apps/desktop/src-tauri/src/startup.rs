@@ -1,6 +1,6 @@
 //! Startup is observable, and IPC remains closed until both durable stores are loaded.
 use serde::Serialize;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::{sync::{OnceLock, atomic::{AtomicU8, Ordering}}, time::Instant};
 use tauri::Manager;
 
 #[derive(Default)]
@@ -43,7 +43,9 @@ pub async fn get_startup_status(state: tauri::State<'_, StartupState>) -> Result
 
 pub fn marker(stage: &'static str) {
     // Deliberately no paths, IPC arguments, identities, tokens or captured content.
-    eprintln!("[startup] {stage}");
+    static FIRST_MARKER: OnceLock<Instant> = OnceLock::new();
+    let elapsed = FIRST_MARKER.get_or_init(Instant::now).elapsed().as_millis();
+    eprintln!("[startup] {stage} elapsed_ms={elapsed}");
 }
 
 pub fn initialize(app: &tauri::AppHandle, root: std::path::PathBuf) {

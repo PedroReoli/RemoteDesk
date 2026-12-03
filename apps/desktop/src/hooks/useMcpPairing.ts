@@ -203,25 +203,8 @@ export function useMcpPairing(record: UiDiagnostic) {
     setCachedPrefs(writeCachedPrefs({ permissions }))
   }
 
-  async function restoreCachedPrefs() {
-    const prefs = readCachedPrefs()
-    const aura = readCachedAura()
-    await invoke<AgentSessionSnapshot | null>('mcp_agent_set_duration', { minutes: prefs.durationMinutes }).catch(() => null)
-    await invoke<ControlBarSnapshot | null>('mcp_agent_update_aura_settings', { settings: aura }).catch(() => null)
-    let latest: AgentSessionSnapshot | null = null
-    if (prefs.permissions) {
-      latest = await invoke<AgentSessionSnapshot>('mcp_agent_restore_cached_permissions', {
-        permissions: prefs.permissions,
-      }).catch(() => latest)
-    }
-    for (const id of prefs.approvedMonitorIds) {
-      latest = await invoke<AgentSessionSnapshot>('mcp_agent_set_monitor_authorization', {
-        monitorId: id,
-        authorized: true,
-        select: id === prefs.selectedMonitorId,
-      }).catch(() => latest)
-    }
-    if (latest) setAgentSession(latest)
+  function restoreAppearance() {
+    void invoke('mcp_agent_update_aura_settings', { settings: readCachedAura() }).catch(() => null)
   }
 
   useEffect(() => {
@@ -321,7 +304,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     if (status === 'paired') record('mcp_pairing', 'succeeded', { state: 'paired' })
     if (!restoredForActiveRef.current) {
       restoredForActiveRef.current = true
-      void restoreCachedPrefs()
+      restoreAppearance()
     }
   }, [status, record])
 
@@ -332,7 +315,7 @@ export function useMcpPairing(record: UiDiagnostic) {
       if (enable) {
         restoredForActiveRef.current = true
         setStatus(await invoke<Status>('mcp_pc_start'))
-        void restoreCachedPrefs()
+        restoreAppearance()
       } else {
         await invoke('mcp_local_stop')
         setStatus('off')

@@ -14,12 +14,16 @@ export function StartupBoundary({ children }: { children: ReactNode }) {
       if (pending || finished) return; pending = true
       try {
         const result = await invoke<string>('get_startup_status')
-        if (live) { setStatus(result === 'ready' ? 'ready' : result === 'pending' ? 'pending' : 'blocked'); finished = result !== 'pending' }
+        if (live) {
+          if (result === 'ready') performance.mark('remotedesk:protection-ready')
+          setStatus(result === 'ready' ? 'ready' : result === 'pending' ? 'pending' : 'blocked')
+          finished = result !== 'pending'
+        }
       } catch { if (live) { setStatus('blocked'); finished = true } }
       finally { pending = false }
     }
     void poll(); const timer = window.setInterval(() => void poll(), 500)
-    const deadline = window.setTimeout(() => { if (live) setSlow(true) }, 30000)
+    const deadline = window.setTimeout(() => { if (live) setSlow(true) }, 3000)
     return () => { live = false; window.clearInterval(timer); window.clearTimeout(deadline) }
   }, [native, status])
   if (status === 'ready') return children

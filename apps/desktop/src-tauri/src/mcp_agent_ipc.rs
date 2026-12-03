@@ -124,7 +124,7 @@ pub async fn mcp_agent_grant_permissions(
         None
     };
 
-    let monitor_stamp = if let Some(id) = monitor_id {
+    let monitor_stamp = if let Some(id) = monitor_id.filter(|_| permissions.screen_view) {
         Some(exact_monitor(id)?.1)
     } else if permissions.screen_view {
         let current_selected = session.snapshot().and_then(|s| s.selected_monitor);
@@ -142,8 +142,12 @@ pub async fn mcp_agent_grant_permissions(
         None
     };
 
+    if permissions.input_control && !permissions.screen_view {
+        return Err("O controle de entrada requer um monitor autorizado.".into());
+    }
     let needs_native_confirm = permissions.screen_view
         || permissions.input_control
+        || permissions.files_read
         || permissions.files_write
         || permissions.processes_manage
         || permissions.execute_catalog;
@@ -178,8 +182,11 @@ pub async fn mcp_agent_grant_permissions(
             .as_ref()
             .map(|m| format!("\nMonitor: {} (ID {}, {}×{})", m.name, m.id, m.width, m.height))
             .unwrap_or_default();
+        let folder_line = chosen_dir.as_ref()
+            .map(|dir| format!("\nPasta: {}", dir.display()))
+            .unwrap_or_default();
         let details = format!(
-            "{summary}{mon_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
+            "{summary}{mon_line}{folder_line}\n\nVocê pode pausar o controle ou encerrar o acesso a qualquer momento na aba Agentes."
         );
         let confirmed = session
             .confirm(
@@ -203,9 +210,10 @@ pub async fn mcp_agent_set_monitor_authorization(
     authorized: bool,
     select: Option<bool>,
 ) -> Result<AgentSessionSnapshot, String> {
-    let (session, _) = state
+    let (session, client_label) = state
         .active_session()
         .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+    let already_approved = session.with_session(|s| Ok(s.approved_monitors.contains(&monitor_id)))?;
     let stamp = if authorized {
         let st = tokio::task::spawn_blocking(move || exact_monitor(monitor_id).map(|(_, st)| st))
             .await
@@ -214,6 +222,15 @@ pub async fn mcp_agent_set_monitor_authorization(
     } else {
         None
     };
+    if let Some(stamp) = &stamp {
+        if !already_approved && !session.confirm(
+            "RemoteDesk: compartilhar monitor",
+            &format!("Permitir que {client_label} veja o monitor {}?", stamp.name),
+            "Você pode retirar essa autorização ou encerrar a sessão na aba Agentes.",
+        ).await {
+            return Err("Autorização de monitor recusada no Windows.".into());
+        }
+    }
     let result = session.with_session(|s| {
         if authorized {
             let stamp = stamp.expect("validated monitor stamp");
@@ -272,19 +289,6 @@ pub async fn mcp_agent_set_duration(
     minutes: Option<u64>,
 ) -> Result<Option<AgentSessionSnapshot>, String> {
     state.set_duration_minutes(minutes)
-}
-
-#[tauri::command]
-pub async fn mcp_agent_restore_cached_permissions(
-    state: tauri::State<'_, LocalMcp>,
-    permissions: AgentPermissions,
-) -> Result<AgentSessionSnapshot, String> {
-    let (session, _) = state
-        .active_session()
-        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
-    let snap = session.set_permissions_direct(permissions, None, None)?;
-    session.sync_overlay();
-    Ok(snap)
 }
 
 #[tauri::command]

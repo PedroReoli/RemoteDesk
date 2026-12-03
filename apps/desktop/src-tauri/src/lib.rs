@@ -193,7 +193,6 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_grant_permissions,
                 mcp_agent_ipc::mcp_agent_set_monitor_authorization,
                 mcp_agent_ipc::mcp_agent_set_duration,
-                mcp_agent_ipc::mcp_agent_restore_cached_permissions,
                 mcp_agent_ipc::mcp_agent_control_bar_snapshot,
                 mcp_agent_ipc::mcp_agent_update_aura_settings,
                 mcp_agent_ipc::mcp_apps_list_catalog,
