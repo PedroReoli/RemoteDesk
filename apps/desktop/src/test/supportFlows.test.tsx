@@ -44,14 +44,19 @@ async function render() {
 const closed = { state: 'closed', role: '', requestId: '', deviceId: '', operatorId: '', scope: '', host: '', port: 3002, received: 0, lastKind: '', message: '' }
 const fixtureCode = `RD1.${'a'.repeat(59)}.${'b'.repeat(22)}`
 
-it('shows Agents by default with post-connection options disabled until active', async () => {
+it('prepares agent permissions and a monitor before pairing and applies them only on request', async () => {
   native()
   vi.useFakeTimers()
   let status = 'off'
+  const client = { clientName: 'Cliente de teste', mode: 'local' }
+  const permissions = { systemInfo: false, processesRead: false, processesManage: false, filesRead: false, filesWrite: false, screenView: false, inputControl: false, executeCatalog: false }
   vi.mocked(invoke).mockImplementation(async command => {
     if (command === 'mcp_local_status') return status
     if (command === 'mcp_pc_start') return (status = 'waiting')
     if (command === 'mcp_local_config') return { url: 'http://127.0.0.1:12345/mcp', key: 'masked-fixture' }
+    if (command === 'list_monitors') return [{ id: 17, name: 'Monitor de teste', width: 1920, height: 1080, is_primary: true }]
+    if (command === 'mcp_agent_session_snapshot') return { active: true, client, permissions, approvedMonitors: [], remainingSeconds: 1800 }
+    if (command === 'mcp_agent_grant_permissions') return { active: true, client, permissions, approvedMonitors: [], remainingSeconds: 1800 }
     if (command === 'export_mcp_file') return true
     if (command === 'mcp_local_stop') { status = 'off'; return }
     if (command === 'list_host_requests' || command === 'host_consent_status') return []
@@ -66,7 +71,15 @@ it('shows Agents by default with post-connection options disabled until active',
     const pauseBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Pausar controle')) as HTMLButtonElement
     expect(pauseBtn?.disabled).toBe(true)
     const fullBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Completo')) as HTMLButtonElement
-    expect(fullBtn?.disabled).toBe(true)
+    expect(fullBtn?.disabled).toBe(false)
+    await act(async () => fullBtn.click())
+    expect(fullBtn.getAttribute('aria-pressed')).toBe('true')
+    const applyButton = () => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Aplicar permissões')!
+    expect(applyButton().disabled).toBe(true)
+    await view.click('Monitores')
+    await view.click('Selecionar para autorização')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
+    await view.click('Permissões')
     await view.click('Iniciar no meu PC')
     expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
     expect(view.container.textContent).not.toContain('masked-fixture')
@@ -77,7 +90,19 @@ it('shows Agents by default with post-connection options disabled until active',
     await view.click('VS Code (.json)')
     expect(invoke).toHaveBeenCalledWith('export_mcp_file', { format: 'vs_code' })
     status = 'paired'
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    expect(applyButton().disabled).toBe(false)
+    await view.click('Monitores')
+    await view.click('Liberar monitor')
+    expect(invoke).toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', { monitorId: 17, authorized: true, select: true })
+    await view.click('Permissões')
+    await view.click('Aplicar permissões')
+    expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
+      permissions: expect.objectContaining({ screenView: true, inputControl: true, filesWrite: true }),
+      chooseDir: true,
+      monitorId: 17,
+    })
+    expect(view.container.querySelector('[aria-label="Popup de intenção Computer Use"]')).toBeNull()
     await view.click('Encerrar servidor MCP')
     expect(nav?.textContent).toContain('Agentes')
   } finally { await view.cleanup() }
@@ -126,7 +151,7 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
   const view = await render()
   try {
     await view.click('Agentes')
-    await view.click('Túnel da OpenAI')
+    await view.click('Configurar túnel da OpenAI')
     const web = view.container.querySelector('[aria-labelledby="mcp-web-title"]')!
     expect(web.textContent).not.toContain('127.0.0.1')
     await view.fill('#mcp-tunnel-id', id)

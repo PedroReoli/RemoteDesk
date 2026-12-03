@@ -276,8 +276,12 @@ impl LocalMcp {
     }
 
     pub(crate) fn active_session(&self) -> Option<(Arc<AgentSessionManager>, String)> {
+        self.session_for_ui(false)
+    }
+    pub(crate) fn session_for_ui(&self, require_client: bool) -> Option<(Arc<AgentSessionManager>, String)> {
         let current = self.inner.lock().ok()?;
         let endpoint = current.as_ref().filter(|value| value.state.valid())?;
+        if require_client && endpoint.status() != PairingStatus::Paired { return None; }
         let label = endpoint.state.session.identity_label();
         Some((endpoint.state.session.clone(), label))
     }

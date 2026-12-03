@@ -266,9 +266,9 @@ mod win32 {
                     if age < 1.0 {
                         let cx = p.x - mon.x;
                         let cy = p.y - mon.y;
-                        let radius = 12.0 + age * 18.0;
+                        let radius = if settings.animation { 12.0 + age * 18.0 } else { 14.0 };
                         let ring_rgb = if p.kind.contains("right") { (192, 132, 252) } else { rgb };
-                        let ring_alpha = (1.0 - age) * 230.0;
+                        let ring_alpha = if settings.animation { (1.0 - age) * 230.0 } else { 200.0 };
                         let r_max = (radius + 4.0) as i32;
                         for dy in -r_max..=r_max {
                             for dx in -r_max..=r_max {
@@ -431,6 +431,7 @@ mod win32 {
             });
 
             let has_pulse = active_pulse.is_some();
+            let animate_pulse = has_pulse && snapshot.settings.animation;
             let mut cursor = POINT { x: i32::MIN, y: i32::MIN };
             if !visible_ids.is_empty() && snapshot.settings.show_control_bar {
                 unsafe { GetCursorPos(&mut cursor) };
@@ -439,7 +440,7 @@ mod win32 {
                 .filter(|mon| visible_ids.contains(&mon.id) && snapshot.settings.show_control_bar)
                 .map(|mon| (mon.id, hud_position(mon, &snapshot.settings, cursor)))
                 .collect();
-            let needs_repaint = has_pulse || last_had_pulse || positions != last_positions
+            let needs_repaint = animate_pulse || has_pulse != last_had_pulse || positions != last_positions
                 || last_rendered.as_ref() != Some(&snapshot);
             if needs_repaint {
                 if let Some((color, label)) = meta {
@@ -478,7 +479,7 @@ mod win32 {
             }
             last_had_pulse = has_pulse;
 
-            let timeout_ms = if has_pulse { 60 } else if visible_ids.is_empty() { 1000 } else { 100 };
+            let timeout_ms = if animate_pulse { 60 } else if visible_ids.is_empty() { 1000 } else { 100 };
             unsafe {
                 let mut msg = std::mem::zeroed();
                 while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {

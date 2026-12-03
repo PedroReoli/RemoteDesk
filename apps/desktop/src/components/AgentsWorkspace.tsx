@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Activity, Check, Clock, Copy, FolderOpen, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, useMcpPairing } from '../hooks/useMcpPairing'
 import { AuthorizedAppsManager } from './AuthorizedAppsManager'
 import { AuraSettingsCard } from './AuraSettingsCard'
-import { DomusControlBar } from './DomusControlBar'
 import { MonitorLayoutPicker } from './MonitorLayoutPicker'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -30,16 +29,17 @@ function formatRemaining(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function detectPreset(p?: AgentPermissions): 'low' | 'full' | 'custom' {
-  if (!p) return 'custom'
+function detectPreset(p?: AgentPermissions): 'low' | 'full' | 'custom' | null {
+  if (!p || !Object.values(p).some(Boolean)) return null
   if (p.systemInfo && p.processesRead && p.processesManage && p.filesRead && p.filesWrite && p.screenView && p.inputControl && p.executeCatalog) return 'full'
-  if (p.systemInfo && p.processesRead && !p.processesManage && !p.filesWrite && !p.screenView && !p.inputControl && !p.executeCatalog) return 'low'
+  if (p.systemInfo && p.processesRead && !p.processesManage && !p.filesRead && !p.filesWrite && !p.screenView && !p.inputControl && !p.executeCatalog) return 'low'
   return 'custom'
 }
 
 export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing; connectionCard?: ReactNode }) {
   const session = pairing.agentSession
-  const effectivePerms = session?.active ? session.permissions : undefined
+  const connected = pairing.status === 'paired' && session?.active === true
+  const effectivePerms = connected ? session.permissions : undefined
   const [panel, setPanel] = useState<Panel>('permissions')
   const [customOpen, setCustomOpen] = useState(false)
   const [copiedTerminal, setCopiedTerminal] = useState(false)
@@ -47,24 +47,24 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null)
   const [draft, setDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
+  const [customDraft, setCustomDraft] = useState(draft)
+  const [preparedPreset, setPreparedPreset] = useState<'low' | 'full' | 'custom' | null>(null)
+  const [preparedMonitor, setPreparedMonitor] = useState<number | null>(null)
 
-  const serverPermsKey = effectivePerms ? JSON.stringify(effectivePerms) : ''
-  useEffect(() => {
-    if (effectivePerms) setDraft(effectivePerms)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverPermsKey])
-
-  const controlsDisabled = pairing.busy || !session?.active
+  const controlsDisabled = pairing.busy || !connected
   const activePreset = detectPreset(effectivePerms)
   const authorizedCount = Object.values(effectivePerms ?? {}).filter(Boolean).length
-  const activeMonitors = session?.active ? session.approvedMonitors : []
+  const activeMonitors = connected ? session.approvedMonitors : []
+  const selectedFolder = session?.workspaces?.find(folder => folder.path === session.authorizedDir)
+  const needsFolder = draft.filesRead && (!selectedFolder || (draft.filesWrite && selectedFolder.readOnly))
 
-  const applyPreset = (perms: AgentPermissions) => {
-    void pairing.grantAgentPermissions(perms, perms.filesRead && !session?.authorizedDir)
+  const preparePreset = (preset: 'low' | 'full' | 'custom', perms: AgentPermissions) => {
+    setDraft(perms)
+    setPreparedPreset(preset)
   }
 
   const toggle = (key: keyof AgentPermissions, checked: boolean) => {
-    setDraft(prev => {
+    setCustomDraft(prev => {
       const next = { ...prev, [key]: checked }
       if (key === 'inputControl' && checked) next.screenView = true
       if (key === 'screenView' && !checked) next.inputControl = false
@@ -87,7 +87,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
     } catch { /* ignore */ }
   }
 
-  const clientLabel = session?.active
+  const clientLabel = connected
     ? [session.client.clientName || 'Cliente MCP', session.client.mode === 'oauth' ? 'OAuth' : 'Local'].join(' · ')
     : pairing.status === 'off' ? 'Servidor desligado' : 'Aguardando cliente MCP'
 
@@ -103,13 +103,6 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   return (
     <div className="space-y-4">
       {connectionCard}
-      <DomusControlBar
-        snapshot={pairing.controlBar}
-        busy={pairing.busy}
-        onPause={() => void pairing.pauseAgentControl()}
-        onResume={() => void pairing.resumeAgentControl()}
-        onTerminate={() => void pairing.revokeAgentSession()}
-      />
 
       {/* Central de Sessão (sempre visível e compacta) */}
       <Card as="section" aria-labelledby="agents-session-title">
@@ -118,10 +111,10 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id="agents-session-title" className="text-base font-semibold text-domus-ink">
-                  {session?.client.clientName || 'Sessão de Agente MCP'}
+                  {connected ? session.client.clientName || 'Cliente MCP' : 'Sessão de agente'}
                 </h2>
-                <Badge variant={session?.active ? (session.controlPaused ? 'warning' : 'success') : session?.revoked ? 'danger' : 'neutral'}>
-                  {session?.revoked ? 'Revogada' : !session?.active ? 'Aguardando cliente' : session.controlPaused ? 'Controle pausado' : 'Ativo'}
+                <Badge variant={connected ? (session.controlPaused ? 'warning' : 'success') : session?.revoked ? 'danger' : 'neutral'}>
+                  {pairing.status === 'off' ? 'Desligada' : session?.revoked ? 'Revogada' : !connected ? 'Aguardando cliente' : session.controlPaused ? 'Controle pausado' : 'Conectada'}
                 </Badge>
               </div>
               <p className="text-xs text-domus-muted">{clientLabel}</p>
@@ -146,7 +139,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           <div className="grid grid-cols-3 gap-2 rounded-lg border border-domus-border/70 bg-domus-bg/40 px-3 py-2 text-xs">
             <div><span className="text-domus-muted">Permissões</span><p className="font-semibold text-domus-ink">{authorizedCount} concedida(s)</p></div>
             <div><span className="text-domus-muted">Monitores</span><p className="font-semibold text-domus-ink">{activeMonitors.length} liberado(s)</p></div>
-            <div><span className="text-domus-muted">Sessão</span><p className="font-semibold text-domus-ink">{session?.active ? (session.infinite ? '∞' : formatRemaining(session.remainingSeconds)) : '—'}</p></div>
+            <div><span className="text-domus-muted">Sessão</span><p className="font-semibold text-domus-ink">{connected ? (session.infinite ? '∞' : formatRemaining(session.remainingSeconds)) : '—'}</p></div>
           </div>
 
           {/* Atividade atual / última intenção */}
@@ -186,11 +179,14 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       </nav>
 
       {panel === 'monitors' && <Card as="section" aria-label="Monitores autorizados"><CardContent className="domus-motion-enter p-4">
-        {!session?.active && <p className="mb-3 text-sm text-domus-muted">Conecte um cliente MCP para autorizar monitores.</p>}
+        {!connected && <p className="mb-3 text-sm text-domus-muted">Escolha a tela para preparar o acesso. Conecte um cliente MCP para autorizar o compartilhamento.</p>}
         <MonitorLayoutPicker
           approvedMonitors={activeMonitors}
-          selectedMonitorId={session?.active ? session.selectedMonitor?.id : undefined}
-          busy={controlsDisabled || !effectivePerms?.screenView}
+          selectedMonitorId={connected ? session.selectedMonitor?.id : undefined}
+          preparedMonitorId={preparedMonitor}
+          connected={connected}
+          busy={pairing.busy}
+          onPrepareMonitor={setPreparedMonitor}
           onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
           onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}
         />
@@ -199,23 +195,30 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       {panel === 'permissions' && <Card as="section" aria-label="Permissões da sessão"><CardContent className="domus-motion-enter space-y-4 p-4">
         <div>
           <h2 className="text-base font-semibold">Permissões da sessão</h2>
-          <p className="text-sm text-domus-muted">{session?.active ? 'Escolha um perfil e confirme no Windows. A concessão vale para este cliente e esta sessão.' : 'Conecte um cliente MCP para conceder permissões.'}</p>
+          <p className="text-sm text-domus-muted">{connected ? 'Escolha um perfil, aplique e confirme no Windows para este cliente.' : 'Escolha um perfil agora. A autorização ficará disponível depois que o cliente MCP conectar.'}</p>
         </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button type="button" variant={activePreset === 'low' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyPreset(LOW_RISK_PERMS)}>
+            <Button type="button" aria-pressed={preparedPreset === 'low'} variant={preparedPreset === 'low' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => preparePreset('low', LOW_RISK_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Consulta de sistema e processos.</span>
             </Button>
-            <Button type="button" variant={activePreset === 'full' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => applyPreset(FULL_PERMS)}>
+            <Button type="button" aria-pressed={preparedPreset === 'full'} variant={preparedPreset === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => preparePreset('full', FULL_PERMS)}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Tela, mouse, teclado, processos, ações do catálogo e arquivos na pasta escolhida.</span>
             </Button>
-            <Button type="button" variant={activePreset === 'custom' ? 'default' : 'outline'} disabled={controlsDisabled} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => setCustomOpen(true)}>
+            <Button type="button" aria-pressed={preparedPreset === 'custom'} variant={preparedPreset === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(preparedPreset === 'custom' ? draft : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Escolha cada permissão.</span>
             </Button>
           </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" disabled={controlsDisabled || !preparedPreset} onClick={() => {
+              void pairing.grantAgentPermissions(draft, needsFolder, preparedMonitor ?? undefined)
+            }}>Aplicar permissões</Button>
+            <span role="status" className="text-domus-muted">{activePreset ? `Perfil ativo: ${activePreset === 'full' ? 'Completo' : activePreset === 'low' ? 'Baixo risco' : 'Personalizado'}` : 'Nenhuma permissão concedida.'}</span>
+          </div>
+          {preparedPreset && needsFolder && <p className="text-xs text-domus-muted">Ao aplicar, o Windows vai pedir a pasta que o agente poderá acessar.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="flex items-center gap-1 text-xs font-semibold text-domus-muted"><Clock className="size-3.5" aria-hidden="true" /> Duração:</span>
             {([[15, '15 min'], [30, '30 min'], [60, '1 hora'], [240, '4 horas'], [null, 'Infinito (∞)']] as const).map(([mins, label]) => (
@@ -358,14 +361,14 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                 ['executeCatalog', 'Catálogo administrativo'],
               ] as const).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-2 text-xs">
-                  <Checkbox disabled={pairing.busy} checked={draft[key]} onChange={e => toggle(key, e.target.checked)} />
+                  <Checkbox disabled={pairing.busy} checked={customDraft[key]} onChange={e => toggle(key, e.target.checked)} />
                   <span>{label}</span>
                 </label>
               ))}
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
-              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); applyPreset(draft) }}>Aplicar permissões</Button>
+              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); preparePreset('custom', customDraft) }}>Selecionar perfil</Button>
             </div>
           </div>
         </div>

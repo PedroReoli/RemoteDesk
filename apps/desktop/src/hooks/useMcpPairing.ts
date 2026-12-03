@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { hasNativeAgent } from '../services/agentPairing'
 import type { UiDiagnostic } from '../types/uiEvents'
@@ -150,7 +150,11 @@ export async function getApprovalCode() {
   return code
 }
 
-export function useMcpPairing(record: UiDiagnostic) {
+function restoreAppearance() {
+  void invoke('mcp_agent_update_aura_settings', { settings: readCachedAura() }).catch(() => null)
+}
+
+export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const available = hasNativeAgent()
   const [status, setStatus] = useState<Status>('off')
   const [busy, setBusy] = useState(false)
@@ -165,10 +169,6 @@ export function useMcpPairing(record: UiDiagnostic) {
   const [durationMinutes, setDurationMinutes] = useState<number | null>(30)
   const restoredForActiveRef = useRef(false)
 
-  function restoreAppearance() {
-    void invoke('mcp_agent_update_aura_settings', { settings: readCachedAura() }).catch(() => null)
-  }
-
   useEffect(() => {
     if (!available || busy) return
     let active = true
@@ -178,27 +178,28 @@ export function useMcpPairing(record: UiDiagnostic) {
     let lastAuditJson = ''
     let lastControlJson = ''
     async function poll() {
-      let nextDelay = 1500
+      let nextDelay = inspectAgents ? 1500 : 5000
       try {
         const next = await invoke<Status>('mcp_local_status')
         if (!active) return
         setStatus(prev => (prev === next ? prev : next))
         if (next === 'off') {
-          nextDelay = 2000
-          if (lastTunnelJson !== '') { lastTunnelJson = ''; setTunnel(null) }
+          nextDelay = inspectAgents ? 2000 : 5000
+          lastTunnelJson = lastSessionJson = lastAuditJson = lastControlJson = ''
+          setTunnel(null)
           setWebUrl(prev => (prev === null ? prev : null))
           setApprovalAvailable(prev => (prev ? false : prev))
-          if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
-          if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
-          if (lastControlJson !== '') { lastControlJson = ''; setControlBar(null) }
-        } else {
+          setAgentSession(null)
+          setAgentAudit(previous => previous.length ? [] : previous)
+          setControlBar(null)
+        } else if (inspectAgents) {
           const [transport, url, canApprove, sessionSnap, auditItems, ctrlSnap] = await Promise.all([
             invoke<TunnelStatus | null>('mcp_tunnel_status').catch(() => null),
             invoke<string | null>('mcp_pc_web_url').catch(() => null),
             invoke<boolean>('mcp_pc_approval_available').catch(() => false),
-            invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null),
-            invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []),
-            invoke<ControlBarSnapshot | null>('mcp_agent_control_bar_snapshot').catch(() => null),
+            next === 'paired' ? invoke<AgentSessionSnapshot | null>('mcp_agent_session_snapshot').catch(() => null) : null,
+            next === 'paired' ? invoke<AgentAuditEntry[]>('mcp_agent_audit_log').catch(() => []) : [],
+            next === 'paired' ? invoke<ControlBarSnapshot | null>('mcp_agent_control_bar_snapshot').catch(() => null) : null,
           ])
           if (!active) return
           const nextTunnel = typeof transport?.id === 'string' ? transport : null
@@ -213,7 +214,7 @@ export function useMcpPairing(record: UiDiagnostic) {
           setApprovalAvailable(prev => (prev === nextCanApprove ? prev : nextCanApprove))
           const nextSession = sessionSnap && typeof sessionSnap === 'object' ? sessionSnap : null
           const nextSessionJson = nextSession ? JSON.stringify(nextSession) : ''
-          if (nextSessionJson !== lastSessionJson) {
+          if (!nextSession || nextSessionJson !== lastSessionJson) {
             lastSessionJson = nextSessionJson
             setAgentSession(nextSession)
           }
@@ -225,19 +226,20 @@ export function useMcpPairing(record: UiDiagnostic) {
           }
           const nextCtrl = ctrlSnap && typeof ctrlSnap === 'object' ? ctrlSnap : null
           const nextCtrlJson = nextCtrl ? JSON.stringify(nextCtrl) : ''
-          if (nextCtrlJson !== lastControlJson) {
+          if (!nextCtrl || nextCtrlJson !== lastControlJson) {
             lastControlJson = nextCtrlJson
             setControlBar(nextCtrl)
           }
         }
       } catch {
         if (active) {
-          nextDelay = 2000
+          nextDelay = inspectAgents ? 2000 : 5000
           setStatus(prev => (prev === 'off' ? prev : 'off'))
           if (lastTunnelJson !== '') { lastTunnelJson = ''; setTunnel(null) }
           setWebUrl(prev => (prev === null ? prev : null))
           setApprovalAvailable(prev => (prev ? false : prev))
-          if (lastSessionJson !== '') { lastSessionJson = ''; setAgentSession(null) }
+          lastSessionJson = ''
+          setAgentSession(null)
           if (lastAuditJson !== '') { lastAuditJson = ''; setAgentAudit([]) }
           if (lastControlJson !== '') { lastControlJson = ''; setControlBar(null) }
         }
@@ -247,7 +249,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
     void poll()
     return () => { active = false; window.clearTimeout(timer) }
-  }, [available, busy])
+  }, [available, busy, inspectAgents])
 
   useEffect(() => {
     if (status === 'off') {
@@ -261,7 +263,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     }
   }, [status, record])
 
-  async function change(enable: boolean) {
+  const change = useCallback(async (enable: boolean) => {
     setBusy(true)
     setFeedback('')
     try {
@@ -275,6 +277,8 @@ export function useMcpPairing(record: UiDiagnostic) {
         setTunnel(null)
         setWebUrl(null)
         setApprovalAvailable(false)
+        setAgentSession(null)
+        setControlBar(null)
       }
       record('mcp_pairing', 'succeeded', { state: enable ? 'started' : 'stopped' })
     } catch (error) {
@@ -283,7 +287,7 @@ export function useMcpPairing(record: UiDiagnostic) {
     } finally {
       setBusy(false)
     }
-  }
+  }, [record])
 
   async function connectTunnel(id: string, apiKey: string) {
     setBusy(true)

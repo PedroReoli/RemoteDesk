@@ -10,7 +10,7 @@ type Pairing = ReturnType<typeof useMcpPairing>
 export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const running = pairing.status !== 'off'
   const [mode, setMode] = useState<'pc' | 'tunnel'>('pc')
-  const visibleMode = pairing.tunnel?.running ? 'tunnel' : running && pairing.webUrl ? 'pc' : mode
+  const visibleMode = running ? (pairing.tunnel || mode === 'tunnel' && !pairing.webUrl ? 'tunnel' : 'pc') : mode
   const keyInput = useRef<HTMLInputElement>(null)
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title">
@@ -18,22 +18,20 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         <CardTitle id="mcp-pairing-title" className="flex items-center gap-2">
           <Plug className="size-4 text-domus-cyan" aria-hidden="true" /> Pareamento MCP
         </CardTitle>
-        <CardDescription>Escolha como o ChatGPT Web acessará o diagnóstico do RemoteDesk.</CardDescription>
+        <CardDescription>Conecte o ChatGPT pelo endereço HTTPS ou configure um túnel da OpenAI.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <fieldset disabled={running || pairing.busy} className="flex flex-wrap gap-2">
+        {!running && <fieldset disabled={pairing.busy} className="flex flex-wrap gap-2">
           <legend className="sr-only">Modo de conexão MCP</legend>
-          <Button type="button" aria-pressed={visibleMode === 'pc'} variant={visibleMode === 'pc' ? 'default' : 'outline'} onClick={() => setMode('pc')}>Servidor HTTPS no PC</Button>
-          <Button type="button" aria-pressed={visibleMode === 'tunnel'} variant={visibleMode === 'tunnel' ? 'default' : 'outline'} onClick={() => setMode('tunnel')}>Túnel da OpenAI</Button>
-        </fieldset>
+          <Button type="button" onClick={() => { setMode('pc'); void pairing.change(true) }}>Iniciar no meu PC</Button>
+          <Button type="button" aria-expanded={visibleMode === 'tunnel'} aria-controls="mcp-tunnel-panel" variant="outline" onClick={() => setMode(current => current === 'tunnel' ? 'pc' : 'tunnel')}>Configurar túnel da OpenAI</Button>
+        </fieldset>}
         <p role="status" className="text-xs text-domus-muted">
           {pairing.status === 'paired' ? 'Ferramentas consultadas pelo cliente MCP.'
             : running ? 'Aguardando um cliente MCP.' : 'Servidor MCP desligado.'}
         </p>
-        {visibleMode === 'pc' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
-          <h3 id="mcp-pc-title" className="text-sm font-semibold">No meu PC</h3>
-          {!pairing.webUrl && <p className="text-xs leading-5 text-domus-muted">Inicie o diagnóstico neste Windows. O ChatGPT Web usa o endereço HTTPS e o OAuth da instalação.</p>}
-          {!running && <Button type="button" disabled={pairing.busy} onClick={() => void pairing.change(true)}>Iniciar no meu PC</Button>}
+        {running && visibleMode === 'pc' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-pc-title">
+          <h3 id="mcp-pc-title" className="text-sm font-semibold">{pairing.webUrl ? 'Endereço HTTPS para o ChatGPT Web' : 'Conexão local'}</h3>
           {pairing.webUrl && <>
             <code className="block break-all">{pairing.webUrl}</code>
             <div className="flex flex-wrap gap-2">
@@ -43,9 +41,9 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
             <p className="text-xs leading-5 text-domus-muted">Adicione um servidor MCP personalizado. Em Conexão, escolha <strong>URL do servidor</strong>, cole o endereço e selecione <strong>OAuth</strong>.</p>
             {pairing.approvalAvailable && <OAuthCode copy={pairing.copyApprovalCode} />}
           </>}
-          {running && !pairing.webUrl && !pairing.tunnel?.running && <p className="text-xs text-domus-muted">Instância local ativa. O endereço e a configuração ficam em Clientes locais.</p>}
+          {!pairing.webUrl && <p className="text-sm text-domus-muted">O endereço HTTPS ainda não foi configurado neste processo. Use Clientes locais para conectar neste Windows.</p>}
         </section>}
-        {visibleMode === 'tunnel' && <section className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-web-title">
+        {visibleMode === 'tunnel' && <section id="mcp-tunnel-panel" className="space-y-3 rounded-xl border border-domus-border p-4" aria-labelledby="mcp-web-title">
           <h3 id="mcp-web-title" className="text-sm font-semibold">Túnel da OpenAI para ChatGPT Web</h3>
           <p className="text-xs leading-5 text-domus-muted">Use um Secure MCP Tunnel da sua organização. O RemoteDesk inicia o cliente oficial da OpenAI no Windows e encaminha as consultas pelo túnel.</p>
           {pairing.tunnel?.running ? (
@@ -76,8 +74,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           <p className="text-xs leading-5 text-domus-muted">No ChatGPT, escolha <strong>Túnel</strong> em Conexão, cole o ID e selecione <strong>Sem autenticação</strong>. A autorização do túnel e a chave local continuam sendo exigidas.</p>
         </section>}
         {running && <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.change(false)}>Encerrar servidor MCP</Button>}
-        {pairing.feedback && <p role="status" className="text-xs text-domus-muted">{pairing.feedback}</p>}
-        {visibleMode === 'pc' && !pairing.webUrl && <details className="space-y-3 border-t border-domus-border pt-3">
+        {visibleMode === 'pc' && running && !pairing.webUrl && <details className="space-y-3 border-t border-domus-border pt-3">
           <summary className="cursor-pointer text-sm font-semibold">Clientes locais e exportação manual</summary>
           <p className="text-xs leading-5 text-domus-muted">O endereço 127.0.0.1 só funciona neste Windows. Use-o em um cliente local ou como destino do assistente manual do túnel.</p>
           {running && !pairing.webUrl && <PairingFields pairing={pairing} />}

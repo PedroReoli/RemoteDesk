@@ -10,7 +10,9 @@ O assistente `scripts/windows/mcp-web-pilot.mjs` cria uma URL HTTPS temporária 
 node scripts/windows/mcp-web-pilot.mjs 'C:\caminho\cloudflared.exe' "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
 ```
 
-No app, abra **Pareamento MCP → Servidor HTTPS no PC** e clique em **Iniciar no meu PC**, depois **Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
+No app, abra **Agentes** e clique em **Iniciar no meu PC**, depois **Copiar URL e abrir Plugins**. No ChatGPT Web, adicione um servidor MCP personalizado, selecione **URL do servidor** e **OAuth**, e cole a URL do app. Use o registro automático se for solicitado. Quando abrir a página **Conectar ao ChatGPT**, volte ao RemoteDesk e use **Copiar código OAuth**. Cole o código na página de autorização e confirme.
+
+Em **Permissões**, você pode preparar um perfil enquanto aguarda a conexão. Assim que o cliente consultar as ferramentas MCP, clique em **Aplicar permissões** e confirme no Windows. O perfil **Completo** pede uma pasta quando for necessário autorizar arquivos. Em **Monitores**, é possível selecionar uma tela antes da conexão e autorizar cada monitor após o pareamento.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
 
@@ -33,7 +35,7 @@ estável e o diagnóstico fica disponível enquanto a sessão local estiver ativ
 
 O Quick Tunnel gera um nome temporário a cada execução. Para usar um endereço fixo, configure um [túnel nomeado da Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) com o hostname de um domínio que você administra e o destino HTTP `http://127.0.0.1:40126`. Informe o hostname, sem protocolo ou caminho, em `REMOTEDESK_PILOT_PUBLIC_HOST` e injete o token do túnel em `REMOTEDESK_PILOT_TUNNEL_TOKEN` somente no ambiente do processo que executa o assistente. Não coloque o token em argumentos, arquivos versionados ou na configuração do ChatGPT. Cadastre a URL `https://<hostname>/mcp`. O endereço permanece o mesmo, mas será preciso autorizar novamente após reiniciar a sessão.
 
-Em **Configurações → Pareamento MCP → No meu PC**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
+Em **Agentes**, clique em **Iniciar no meu PC**. Sem configuração Web, o servidor atende em `127.0.0.1` e usa chave temporária. Abra **Clientes locais e exportação manual** para copiar a configuração. Esse modo funciona com clientes no mesmo Windows e não usa credenciais da OpenAI.
 
 ### URL HTTPS e OAuth para o ChatGPT Web
 
@@ -52,12 +54,12 @@ O proxy deve encaminhar apenas `/mcp` e `/.well-known/oauth-protected-resource/m
 
 O provedor deve suportar autorização por código com PKCE e publicar a descoberta OAuth. Configure o escopo `remotedesk:diagnostics` e a audiência igual à URL pública do MCP. A resposta de introspecção deve informar `active`, `iss`, `sub`, `aud` e `scope`. O RemoteDesk exige todos esses valores e encerra o servidor ao parar a sessão ou fechar a janela.
 
-Com essa configuração pronta, clique em **Iniciar no meu PC** e **Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. A ferramenta disponível é `remotedesk_status`. O app exibe a URL configurada, e a consulta pelo ChatGPT confirma a conectividade externa. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
+Com essa configuração pronta, clique em **Iniciar no meu PC** e **Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. Consulte `remotedesk_status` para confirmar a conectividade externa. As ferramentas operacionais exigem autorização separada na aba Agentes. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
 
 ## Túnel da OpenAI
 
 1. Crie ou selecione um **Secure MCP Tunnel** nas [configurações da OpenAI Platform](https://platform.openai.com/settings/organization/tunnels). Associe o túnel ao workspace do ChatGPT e obtenha uma chave de execução com permissão de uso. Consulte o [guia oficial do túnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) se precisar configurar as permissões.
-2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Configurações → Pareamento MCP → ChatGPT Web**, informe o ID e a chave de execução e clique em **Iniciar e abrir ChatGPT**. A chave é passada ao cliente em memória durante a execução.
+2. Instale o [cliente oficial](https://github.com/openai/tunnel-client/releases) para Windows. O RemoteDesk procura `tunnel-client-runtime.exe` em `%LOCALAPPDATA%\Programs\OpenAI\tunnel-client` ou `tunnel-client.exe` no PATH. Em **Agentes → Configurar túnel da OpenAI**, informe o ID e a chave de execução e clique em **Iniciar e abrir ChatGPT**. A chave é passada ao cliente em memória durante a execução.
 3. O RemoteDesk copia o ID e abre **Plugins** no navegador padrão. No ChatGPT Web, clique em **Adicionar servidor MCP personalizado**, escolha **Túnel** e cole o ID que começa com `tunnel_`. Em **Autenticação**, selecione **Sem autenticação**. A autorização do túnel no workspace e a autenticação do trecho local já são tratadas pelo cliente.
 4. Peça ao plugin para consultar o estado do RemoteDesk. O processo do túnel iniciado, por si só, não confirma a conexão. Valide pela chamada à ferramenta `remotedesk_status`.
 

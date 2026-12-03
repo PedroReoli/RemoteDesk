@@ -48,13 +48,17 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
   const demoColor = demoState === 'paused' ? '#FACC15' : settings.colorHex
 
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-sm">
+      <div>
+        <h2 className="text-base font-semibold">Aura e atalhos</h2>
+        <p className="mt-1 text-sm text-domus-muted">Ajuste o aviso que aparece nos monitores durante o controle e confira as teclas de emergência.</p>
+      </div>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
           <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
           <div>
-            <p className="font-semibold text-domus-ink">Exibir Aura 2.0 nos monitores</p>
-            <p className="text-[11px] text-domus-muted">Camada transparente click-through excluída das capturas.</p>
+            <p className="font-semibold text-domus-ink">Realçar monitores compartilhados</p>
+            <p className="text-xs text-domus-muted">A borda indica o estado do controle e deixa os cliques passarem.</p>
           </div>
         </label>
 
@@ -82,7 +86,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
           <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
           <div>
-            <p className="font-semibold text-domus-ink">Central flutuante de intenção</p>
+            <p className="font-semibold text-domus-ink">Mostrar atividade sobre a tela</p>
             <p className="text-[11px] text-domus-muted">Exibe a atividade do agente e muda de lado quando o ponteiro se aproxima.</p>
           </div>
         </label>
@@ -90,19 +94,20 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
 
       <div className="space-y-1.5">
         <span className="font-semibold text-domus-muted">Controle humano</span>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {PRIORITY_MODES.map(m => (
             <Button
               key={m.id}
               type="button"
               size="sm"
-              variant={settings.priorityPolicy === m.id ? 'default' : 'outline'}
+              aria-pressed={m.id === 'human_priority' ? settings.humanPriorityMode : !settings.humanPriorityMode}
+              variant={(m.id === 'human_priority') === settings.humanPriorityMode ? 'secondary' : 'outline'}
               disabled={busy}
               className="h-auto w-full min-w-0 flex-col items-start gap-0.5 whitespace-normal p-2.5 text-left"
               onClick={() => patch({ priorityPolicy: m.id, humanPriorityMode: m.id === 'human_priority' })}
             >
               <span className="font-semibold">{m.label}</span>
-              <span className="text-[10px] font-normal opacity-80">{m.desc}</span>
+              <span className="text-xs font-normal opacity-80">{m.desc}</span>
             </Button>
           ))}
         </div>
@@ -139,7 +144,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         <div className="flex items-end">
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox checked={settings.animation} disabled={busy} onChange={e => patch({ animation: e.target.checked })} />
-            <span>Animação suave</span>
+            <span>Animar indicador do cursor</span>
           </label>
         </div>
       </div>
@@ -182,7 +187,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
                       : 'left-1/2 top-2 -translate-x-1/2'
               }`}
             >
-              DOMUS · {demoState === 'paused' ? 'Pausado' : 'Abrindo o OpenBot...'}
+              {demoState === 'paused' ? 'Controle pausado' : 'Controle ativo'}
             </div>
           )}
           <span className="absolute bottom-2 left-3 text-[10px] text-slate-400">

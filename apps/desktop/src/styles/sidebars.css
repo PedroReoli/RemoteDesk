@@ -89,6 +89,14 @@
   font-weight: 700;
 }
 
+@media (forced-colors: active) {
+  .domus-coachmark {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
 [data-tutorial-highlight] {
   outline: 3px solid hsl(var(--domus-accent));
   outline-offset: 3px;

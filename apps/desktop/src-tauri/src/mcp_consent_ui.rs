@@ -86,12 +86,22 @@ pub async fn request_styled_consent(
         .focused(true)
         .build();
 
-    if built.is_err() {
-        if let Ok(mut map) = mgr.pending.lock() {
-            map.remove(&id);
+    let window = match built {
+        Ok(window) => window,
+        Err(_) => {
+            if let Ok(mut map) = mgr.pending.lock() { map.remove(&id); }
+            return fallback_dialog(title, summary, details).await;
         }
-        return fallback_dialog(title, summary, details).await;
-    }
+    };
+    let pending_manager = mgr.clone();
+    let prompt_id = id.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
+            if let Ok(mut pending) = pending_manager.pending.lock() {
+                pending.remove(&prompt_id);
+            }
+        }
+    });
 
     let approved = match tokio::time::timeout(CONSENT_TIMEOUT, rx).await {
         Ok(Ok(val)) => val,
@@ -124,8 +134,10 @@ async fn fallback_dialog(title: &str, summary: &str, details: &str) -> bool {
 #[tauri::command]
 pub fn get_consent_prompt(
     state: tauri::State<'_, Arc<ConsentPromptManager>>,
+    window: tauri::WebviewWindow,
     id: String,
 ) -> Option<ConsentPromptData> {
+    if window.label().strip_prefix("consent-") != Some(id.as_str()) { return None; }
     state
         .pending
         .lock()
@@ -137,18 +149,15 @@ pub fn get_consent_prompt(
 #[tauri::command]
 pub fn resolve_consent_prompt(
     state: tauri::State<'_, Arc<ConsentPromptManager>>,
-    app: AppHandle,
+    window: tauri::WebviewWindow,
     id: String,
     approved: bool,
 ) {
+    if window.label().strip_prefix("consent-") != Some(id.as_str()) { return; }
     if let Ok(mut map) = state.pending.lock() {
         if let Some(entry) = map.remove(&id) {
             let _ = entry.tx.send(approved);
         }
-    }
-    let label = format!("consent-{id}");
-    if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.close();
     }
 }
 

@@ -15,11 +15,12 @@ export function ConsentPromptWindow({ id }: { id: string }) {
   useColorTheme()
   const [prompt, setPrompt] = useState<ConsentPromptData | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
 
   useEffect(() => {
     void invoke<ConsentPromptData | null>('get_consent_prompt', { id })
-      .then(data => setPrompt(data))
-      .catch(() => {})
+      .then(data => { setPrompt(data); if (!data) setUnavailable(true) })
+      .catch(() => setUnavailable(true))
   }, [id])
 
   const decide = async (approved: boolean) => {
@@ -49,7 +50,7 @@ export function ConsentPromptWindow({ id }: { id: string }) {
           <ShieldAlert className="size-5 shrink-0 text-domus-warning" aria-hidden="true" />
           <h1 className="text-sm font-bold leading-tight">{prompt?.title ?? 'Autorização do Domus RemoteDesk'}</h1>
         </header>
-        <p className="text-xs leading-5 text-domus-ink">{prompt?.summary ?? 'Carregando detalhes da solicitação…'}</p>
+        <p role="status" className="text-sm leading-6 text-domus-ink">{prompt?.summary ?? (unavailable ? 'Esta solicitação ficou indisponível. Feche a janela e tente novamente em Agentes.' : 'Carregando detalhes da solicitação…')}</p>
         {prompt?.details && (
           <pre className="domus-scroll max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-domus-border bg-domus-surface p-3 font-mono text-[11px] leading-5 text-domus-muted">
             {prompt.details}

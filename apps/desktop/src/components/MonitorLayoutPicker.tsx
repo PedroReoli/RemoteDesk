@@ -8,7 +8,10 @@ import { listMonitors, type DisplayInfo } from '../services/tauriIpc'
 interface Props {
   approvedMonitors: number[]
   selectedMonitorId?: number | null
+  preparedMonitorId: number | null
+  connected: boolean
   busy: boolean
+  onPrepareMonitor: (monitorId: number) => void
   onToggleMonitor: (monitorId: number, authorize: boolean, select?: boolean) => void
   onSelectMonitor: (monitorId: number) => void
 }
@@ -21,7 +24,10 @@ function shortMonitorName(name: string, index: number): string {
 export function MonitorLayoutPicker({
   approvedMonitors,
   selectedMonitorId,
+  preparedMonitorId,
+  connected,
   busy,
+  onPrepareMonitor,
   onToggleMonitor,
   onSelectMonitor,
 }: Props) {
@@ -84,6 +90,7 @@ export function MonitorLayoutPicker({
           {ordered.map((mon, idx) => {
             const authorized = approvedMonitors.includes(mon.id)
             const selected = selectedMonitorId === mon.id
+            const prepared = preparedMonitorId === mon.id
             const label = shortMonitorName(mon.name, idx)
 
             return (
@@ -146,7 +153,11 @@ export function MonitorLayoutPicker({
 
                 {/* Action buttons underneath the monitor */}
                 <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-2">
-                  {authorized ? (
+                  {!connected ? (
+                    <Button type="button" size="sm" variant={prepared ? 'secondary' : 'outline'} aria-pressed={prepared} disabled={busy} onClick={() => onPrepareMonitor(mon.id)}>
+                      {prepared ? 'Selecionado para autorização' : 'Selecionar para autorização'}
+                    </Button>
+                  ) : authorized ? (
                     <>
                       <Button
                         type="button"

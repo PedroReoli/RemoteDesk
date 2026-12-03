@@ -35,7 +35,7 @@ import type { NavPage } from './components/LeftSidebar'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
-const APP_VERSION = '0.1.29'
+const APP_VERSION = '0.1.30'
 type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }
@@ -73,7 +73,8 @@ export default function SupportApp() {
   const shellEvent = useCallback((action: UiAction, outcome: UiOutcome, detail?: Record<string, string | number | boolean | null>) => {
     record({ screen: pageRef.current, action, outcome, detail })
   }, [record])
-  const pairing = useMcpPairing(shellEvent)
+  const pairing = useMcpPairing(shellEvent, page === 'agents')
+  const changeMcp = pairing.change
   const mcpAutoStarted = useRef(false)
   useEffect(() => {
     if (!hasNativeAgent()) return
@@ -81,11 +82,10 @@ export default function SupportApp() {
   }, [])
   useEffect(() => {
     if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current || pairing.status !== 'off') return
-    mcpAutoStarted.current = true
     const delay = import.meta.env.VITEST ? 0 : 1200
-    const timer = window.setTimeout(() => { void pairing.change(true) }, delay)
+    const timer = window.setTimeout(() => { mcpAutoStarted.current = true; void changeMcp(true) }, delay)
     return () => window.clearTimeout(timer)
-  }, [alwaysOnMcp, pairing])
+  }, [alwaysOnMcp, changeMcp, pairing.status])
   const mcpPaired = pairing.status === 'paired'
   const visiblePage = page
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
@@ -258,14 +258,10 @@ export default function SupportApp() {
     setPage(destination); setError(''); setNotice(''); setFailedRequestId(undefined)
   }, [shellEvent, page])
   const copyDiagnostics = (requestId?: string) => {
-    const payload = JSON.stringify({
-      version: APP_VERSION,
-      requestId: diagnosticRequestId(requestId),
-      events,
-      mcpAgentAudit: pairing.agentAudit,
-    }, null, 2)
     void (async () => {
       try {
+        const mcpAgentAudit = hasNativeAgent() ? await invoke('mcp_agent_audit_log').catch(() => []) : []
+        const payload = JSON.stringify({ version: APP_VERSION, requestId: diagnosticRequestId(requestId), events, mcpAgentAudit }, null, 2)
         await navigator.clipboard.writeText(payload)
         setNotice('Diagnóstico copiado.')
       } catch {

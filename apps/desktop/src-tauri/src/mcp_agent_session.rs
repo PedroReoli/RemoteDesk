@@ -507,9 +507,9 @@ impl AgentSessionManager {
         session.permissions = permissions;
         if let Some(dir) = authorized_dir {
             session.authorized_dir = Some(dir.clone());
-            if !session.workspaces.iter().any(|(_, p, _)| p == &dir) {
-                session.workspaces.push((random_token_id("ws_"), dir, !permissions.files_write));
-            }
+            let id = session.workspaces.iter().position(|(_, path, _)| path == &dir)
+                .map_or_else(|| random_token_id("ws_"), |index| session.workspaces.remove(index).0);
+            session.workspaces.insert(0, (id, dir, !permissions.files_write));
         }
         if !permissions.files_read && !permissions.files_write {
             session.authorized_dir = None;

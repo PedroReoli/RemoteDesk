@@ -79,16 +79,14 @@
 }
 
 @supports (backdrop-filter: blur(8px)) {
-  .domus-shell__header,
-  .domus-coachmark {
+  .domus-shell__header {
     background-color: hsl(var(--domus-surface) / 0.9);
     backdrop-filter: blur(8px);
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .domus-shell__header,
-  .domus-coachmark {
+  .domus-shell__header {
     background-color: hsl(var(--domus-surface));
     backdrop-filter: none;
   }

@@ -32,8 +32,8 @@ pub async fn mcp_agent_add_workspace(
     read_only: bool,
 ) -> Result<AgentSessionSnapshot, String> {
     let (session, _) = state
-        .active_session()
-        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+        .session_for_ui(true)
+        .ok_or_else(|| "Conecte um cliente MCP antes de autorizar uma pasta.".to_owned())?;
     let picked = tokio::task::spawn_blocking(move || {
         rfd::FileDialog::new()
             .set_parent(&window)
@@ -104,8 +104,8 @@ pub async fn mcp_agent_grant_permissions(
     monitor_id: Option<u32>,
 ) -> Result<AgentSessionSnapshot, String> {
     let (session, client_label): (Arc<AgentSessionManager>, String) = state
-        .active_session()
-        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
+        .session_for_ui(true)
+        .ok_or_else(|| "Conecte um cliente MCP antes de aplicar o perfil.".to_owned())?;
 
     let chosen_dir = if choose_dir {
         let picked = tokio::task::spawn_blocking(move || {
@@ -124,20 +124,19 @@ pub async fn mcp_agent_grant_permissions(
         None
     };
 
-    let monitor_stamp = if let Some(id) = monitor_id.filter(|_| permissions.screen_view) {
-        Some(exact_monitor(id)?.1)
-    } else if permissions.screen_view {
-        let current_selected = session.snapshot().and_then(|s| s.selected_monitor);
-        if let Some(stamp) = current_selected {
-            Some(exact_monitor(stamp.id)?.1)
-        } else {
-            let first = xcap::Monitor::all()
-                .map_err(|_| "Não foi possível enumerar monitores.")?
-                .into_iter()
-                .find_map(|m| m.id().ok())
-                .ok_or("Nenhum monitor disponível.")?;
-            Some(exact_monitor(first)?.1)
-        }
+    let monitor_stamp = if permissions.screen_view {
+        let selected = monitor_id.or_else(|| session.snapshot().and_then(|s| s.selected_monitor.map(|m| m.id)));
+        Some(tokio::task::spawn_blocking(move || {
+            let id = match selected {
+                Some(id) => id,
+                None => xcap::Monitor::all()
+                    .map_err(|_| "Não foi possível enumerar monitores.")?
+                    .into_iter()
+                    .find_map(|monitor| monitor.id().ok())
+                    .ok_or("Nenhum monitor disponível.")?,
+            };
+            exact_monitor(id).map(|(_, stamp)| stamp)
+        }).await.map_err(|_| "Falha ao validar monitor.")??)
     } else {
         None
     };
@@ -202,7 +201,18 @@ pub async fn mcp_agent_grant_permissions(
         }
     }
 
-    session.set_permissions_direct(permissions, chosen_dir, monitor_stamp)
+    if let Some(stamp) = &monitor_stamp {
+        validate_selected_monitor(stamp.clone()).await?;
+    }
+    let result = session.set_permissions_direct(permissions, chosen_dir, monitor_stamp);
+    if result.is_ok() { session.sync_overlay(); }
+    result
+}
+
+async fn validate_selected_monitor(stamp: crate::native_lease::MonitorStamp) -> Result<(), String> {
+    let same = tokio::task::spawn_blocking(move || exact_monitor(stamp.id).map(|(_, current)| current == stamp))
+        .await.map_err(|_| "Falha ao validar monitor.")??;
+    if same { Ok(()) } else { Err("Monitor mudou durante a confirmação. Selecione novamente.".into()) }
 }
 
 #[tauri::command]
@@ -213,9 +223,10 @@ pub async fn mcp_agent_set_monitor_authorization(
     select: Option<bool>,
 ) -> Result<AgentSessionSnapshot, String> {
     let (session, client_label) = state
-        .active_session()
-        .ok_or_else(|| "Servidor MCP inativo.".to_owned())?;
-    let already_approved = session.with_session(|s| Ok(s.approved_monitors.contains(&monitor_id)))?;
+        .session_for_ui(true)
+        .ok_or_else(|| "Conecte um cliente MCP antes de autorizar monitores.".to_owned())?;
+    let (already_approved, allows_input) =
+        session.with_session(|s| Ok((s.approved_monitors.contains(&monitor_id), s.permissions.input_control)))?;
     let stamp = if authorized {
         let st = tokio::task::spawn_blocking(move || exact_monitor(monitor_id).map(|(_, st)| st))
             .await
@@ -225,17 +236,22 @@ pub async fn mcp_agent_set_monitor_authorization(
         None
     };
     if let Some(stamp) = &stamp {
+        let scope = if allows_input { "veja e controle" } else { "veja" };
         if !already_approved && !session.confirm(
             "RemoteDesk: compartilhar monitor",
-            &format!("Permitir que {client_label} veja o monitor {}?", stamp.name),
+            &format!("Permitir que {client_label} {scope} o monitor {}?", stamp.name),
             "Você pode retirar essa autorização ou encerrar a sessão na aba Agentes.",
         ).await {
             return Err("Autorização de monitor recusada no Windows.".into());
         }
+        if !already_approved { validate_selected_monitor(stamp.clone()).await?; }
     }
     let result = session.with_session(|s| {
         if authorized {
-            let stamp = stamp.expect("validated monitor stamp");
+            let stamp = stamp.ok_or("Monitor indisponível.")?;
+            if s.permissions.input_control != allows_input {
+                return Err("As permissões mudaram. Selecione o monitor novamente.".into());
+            }
             s.permissions.screen_view = true;
             if !s.approved_monitors.contains(&monitor_id) {
                 s.approved_monitors.push(monitor_id);
@@ -290,6 +306,9 @@ pub async fn mcp_agent_set_duration(
     state: tauri::State<'_, LocalMcp>,
     minutes: Option<u64>,
 ) -> Result<Option<AgentSessionSnapshot>, String> {
+    if minutes.is_some_and(|value| !(1..=240).contains(&value)) {
+        return Err("Escolha uma duração entre 1 e 240 minutos.".into());
+    }
     state.set_duration_minutes(minutes)
 }
 
