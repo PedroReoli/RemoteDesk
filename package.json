@@ -1,6 +1,6 @@
 {
   "name": "domus-remotedesk-monorepo",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "private": true,
   "description": "Domus RemoteDesk — Plataforma corporativa de suporte remoto e helpdesk",
   "type": "module",
