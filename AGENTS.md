@@ -9,11 +9,18 @@ históricos não substituem verificação.
 - Preserve alterações existentes. Não use `git clean`, `reset`, `checkout`,
   `rebase`, `stash` ou exclusões sem autorização específica.
 - Use Conventional Commits e faça commits pequenos e coerentes depois de validar
-  cada incremento. Não faça push ou deploy sem autorização expressa.
+  cada incremento. Push exige autorização expressa.
 - Ao preparar um novo instalador, incremente a versão antes de compilar. Use
   `pnpm bump:patch` por padrão, respeite o incremento pedido pelo usuário e
   confirme a consistência com `pnpm check:versions`. Reinstalar um artefato já
   gerado conserva a versão desse artefato.
+- Ao entregar uma nova versão do RemoteDesk para teste, o proprietário autoriza
+  como rotina instalar o NSIS verificado neste Windows e publicar a API e o
+  instalador assinado na VPS oficial pelos scripts de operações do projeto.
+  Confirme a versão local, `/readyz`, as versões no Swagger e em
+  `/download/info` e o SHA-256 do download público. Use terminal e HTTP,
+  sem Computer Use, e mantenha o GitHub Actions desativado. Limitações
+  explícitas do pedido atual prevalecem. Outros deploys exigem autorização.
 - Nunca trate mocks, dois processos locais, build verde ou sinalização pronta como
   prova de acesso remoto real.
 - Captura e entrada exigem pedido válido, identidade conferida, consentimento humano
