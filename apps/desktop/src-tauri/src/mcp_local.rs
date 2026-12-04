@@ -41,6 +41,7 @@ pub struct LocalMcp {
     custom_duration_minutes: Mutex<Option<Option<u64>>>,
     overlay: crate::mcp_aura_overlay::AuraOverlayHandle,
     pub(crate) hotkeys: crate::mcp_hotkeys::HotkeyController,
+    pub(crate) diagnostics: Arc<crate::mcp_diagnostics::Diagnostics>,
 }
 
 impl LocalMcp {
@@ -51,6 +52,7 @@ impl LocalMcp {
             custom_duration_minutes: Mutex::new(None),
             overlay: crate::mcp_aura_overlay::AuraOverlayHandle::start(),
             hotkeys: crate::mcp_hotkeys::HotkeyController::start(),
+            diagnostics: Arc::new(crate::mcp_diagnostics::Diagnostics::for_current_user()),
         }
     }
 
@@ -218,7 +220,7 @@ impl LocalMcp {
             stopped: AtomicBool::new(false),
             initialized: OnceLock::new(),
             session,
-            audit: Arc::new(AuditLog::default()),
+            audit: Arc::new(AuditLog::with_diagnostics(self.diagnostics.clone())),
         });
         let app = Router::new().route("/mcp", post(rpc));
         let app = if state.web.is_some() {
@@ -450,6 +452,7 @@ async fn rpc(
     if let Err(status) = validate_request(&access, &headers) {
         return status.into_response();
     }
+    let auth_started = Instant::now();
     let principal: Option<OAuthPrincipal> = if let Some(web) = &access.web {
         let Some(p) = web.authorizes(&headers).await else {
             return web.challenge();
@@ -468,6 +471,7 @@ async fn rpc(
         }
         None
     };
+    let authorization_ms = auth_started.elapsed().as_millis() as u64;
     let method = request["method"].as_str().unwrap_or_default();
     let id = request.get("id");
     if request["jsonrpc"] != "2.0"
@@ -536,7 +540,7 @@ async fn rpc(
             let tool_name = request["params"]["name"].as_str().unwrap_or_default();
             let args = request["params"]["arguments"].clone();
             let args = if args.is_null() { json!({}) } else { args };
-            dispatch_tool_call(&access.session, &access.audit, tool_name, args).await
+            dispatch_tool_call(&access.session, &access.audit, tool_name, args, authorization_ms).await
         }
         _ => Err((-32601, "Method not found")),
     };

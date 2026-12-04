@@ -88,9 +88,14 @@ pub async fn dispatch_tool_call(
     audit: &AuditLog,
     name: &str,
     args: Value,
+    authorization_ms: u64,
 ) -> Result<Value, (i32, &'static str)> {
+    let started = std::time::Instant::now();
     let corr = new_correlation_id();
     let identity = session.identity_label();
+    let diagnose = |code: &str| audit.diagnostics.record(
+        &corr, name, code, authorization_ms, started.elapsed().as_millis() as u64,
+    );
 
     if name == "remotedesk_status" {
         let snap = session.snapshot();
@@ -114,6 +119,7 @@ pub async fn dispatch_tool_call(
             ),
         };
         audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "status");
+        diagnose("OK");
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
 
@@ -141,6 +147,7 @@ pub async fn dispatch_tool_call(
             None => json!({ "oauthActive": false, "sessionActive": false, "authorizationState": "session_inactive", "readiness": summary }),
         };
         audit.record(&corr, name, AuditOutcome::Succeeded, &identity, "permissions");
+        diagnose("OK");
         return Ok(text_result(payload));
     }
 
@@ -163,6 +170,7 @@ pub async fn dispatch_tool_call(
         {
             let msg = "Controle pausado pelo usuário no RemoteDesk. Aguarde a retomada e capture uma nova tela.".to_owned();
             audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
+            diagnose(classify_error(true, &msg).0);
             return Ok(error_result(&corr, true, &msg));
         }
         match crate::mcp_intent::validate_and_extract_intent(&args) {
@@ -174,6 +182,7 @@ pub async fn dispatch_tool_call(
             }
             Err(msg) => {
                 audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
+                diagnose(classify_error(false, &msg).0);
                 return Ok(error_result(&corr, false, &msg));
             }
         }
@@ -524,6 +533,7 @@ pub async fn dispatch_tool_call(
     let elapsed_ms = op_started.elapsed().as_millis() as u64;
     match outcome {
         Ok(result) => {
+            diagnose("OK");
             audit.record_detailed(
                 &corr,
                 name,
@@ -538,6 +548,7 @@ pub async fn dispatch_tool_call(
             Ok(result)
         }
         Err((denied, message)) => {
+            diagnose(classify_error(denied, &message).0);
             audit.record_detailed(
                 &corr,
                 name,

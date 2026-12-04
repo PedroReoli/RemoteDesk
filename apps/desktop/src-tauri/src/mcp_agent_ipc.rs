@@ -26,6 +26,25 @@ pub fn mcp_agent_clear_audit(state: tauri::State<'_, LocalMcp>) {
 }
 
 #[tauri::command]
+pub fn mcp_agent_diagnostics(
+    state: tauri::State<'_, LocalMcp>,
+    window: tauri::WebviewWindow,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Abra o diagnóstico na aba Agentes.");
+    }
+    let session = state.session_for_ui(true).and_then(|(session, _)| session.snapshot());
+    Ok(serde_json::json!({
+        "appVersion": env!("CARGO_PKG_VERSION"),
+        "sessionActive": session.as_ref().is_some_and(|session| session.active),
+        "controlPaused": session.as_ref().is_some_and(|session| session.control_paused),
+        "approvedMonitorCount": session.as_ref().filter(|session| session.active)
+            .map_or(0, |session| session.approved_monitors.len()),
+        "events": state.diagnostics.snapshot(),
+    }))
+}
+
+#[tauri::command]
 pub async fn mcp_agent_add_workspace(
     state: tauri::State<'_, LocalMcp>,
     window: tauri::Window,

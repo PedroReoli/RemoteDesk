@@ -2,7 +2,7 @@ use rand_core::{OsRng, RngCore};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -39,6 +39,7 @@ pub struct AuditEntry {
 #[derive(Default)]
 pub struct AuditLog {
     entries: Mutex<VecDeque<AuditEntry>>,
+    pub(crate) diagnostics: Arc<crate::mcp_diagnostics::Diagnostics>,
 }
 
 pub fn new_correlation_id() -> String {
@@ -70,6 +71,10 @@ fn sanitize_summary(raw: &str) -> String {
 }
 
 impl AuditLog {
+    pub fn with_diagnostics(diagnostics: Arc<crate::mcp_diagnostics::Diagnostics>) -> Self {
+        Self { diagnostics, ..Self::default() }
+    }
+
     pub fn record(
         &self,
         correlation_id: &str,

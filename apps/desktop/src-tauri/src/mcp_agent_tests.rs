@@ -316,7 +316,13 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
         "name": "remotedesk_select_monitor",
         "arguments": { "monitorId": 20 }
     })).await;
-    assert!(unauthorized_monitor["result"]["content"][0]["text"].as_str().unwrap().contains("MONITOR_NOT_AUTHORIZED"));
+    let denied: Value = serde_json::from_str(unauthorized_monitor["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(denied["code"], "MONITOR_NOT_AUTHORIZED");
+    let diagnostics = serde_json::to_value(server.diagnostics.snapshot()).unwrap();
+    let event = diagnostics.as_array().unwrap().iter().find(|event| event["correlationId"] == denied["correlationId"]).unwrap();
+    assert_eq!(event["code"], "MONITOR_NOT_AUTHORIZED");
+    assert!(event["executionMs"].is_u64() && event["authorizationMs"].is_u64());
+    assert!(event["identity"].is_null() && event["summary"].is_null());
     assert_eq!(session.snapshot().unwrap().approved_monitors, vec![17, 19]);
 
     for name in ["remotedesk_system_info", "remotedesk_processes", "remotedesk_list_apps"] {

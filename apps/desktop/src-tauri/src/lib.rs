@@ -13,6 +13,7 @@ mod mcp_builtin_oauth;
 mod mcp_consent_ui;
 mod mcp_control_bridge;
 mod mcp_control_state;
+mod mcp_diagnostics;
 mod mcp_hotkeys;
 mod mcp_intent;
 mod mcp_local;
@@ -185,6 +186,7 @@ pub fn run() {
                 mcp_agent_ipc::mcp_agent_session_snapshot,
                 mcp_agent_ipc::mcp_agent_audit_log,
                 mcp_agent_ipc::mcp_agent_clear_audit,
+                mcp_agent_ipc::mcp_agent_diagnostics,
                 mcp_agent_ipc::mcp_agent_add_workspace,
                 mcp_agent_ipc::mcp_agent_remove_workspace,
                 mcp_agent_ipc::mcp_agent_pause_control,
