@@ -44,18 +44,28 @@ pub async fn get_startup_status(state: tauri::State<'_, StartupState>) -> Result
 }
 
 #[tauri::command]
-pub fn mark_main_view_ready(window: tauri::WebviewWindow) {
+pub async fn mark_main_view_ready(
+    window: tauri::WebviewWindow,
+    view_commit_ms: u32,
+    view_paint_ms: u32,
+) {
     static REPORTED: OnceLock<()> = OnceLock::new();
-    if window.label() == "main" && REPORTED.set(()).is_ok() {
-        marker("main-view-painted");
+    if window.label() == "main" && view_commit_ms <= view_paint_ms && REPORTED.set(()).is_ok() {
+        eprintln!(
+            "[startup] main-view-paint-reported elapsed_ms={} webview_commit_ms={} webview_paint_ms={}",
+            elapsed_ms(), view_commit_ms, view_paint_ms,
+        );
     }
 }
 
 pub fn marker(stage: &'static str) {
     // Deliberately no paths, IPC arguments, identities, tokens or captured content.
+    eprintln!("[startup] {stage} elapsed_ms={}", elapsed_ms());
+}
+
+fn elapsed_ms() -> u128 {
     static FIRST_MARKER: OnceLock<Instant> = OnceLock::new();
-    let elapsed = FIRST_MARKER.get_or_init(Instant::now).elapsed().as_millis();
-    eprintln!("[startup] {stage} elapsed_ms={elapsed}");
+    FIRST_MARKER.get_or_init(Instant::now).elapsed().as_millis()
 }
 
 pub fn initialize(app: &tauri::AppHandle, root: std::path::PathBuf) {

@@ -163,22 +163,56 @@ pub fn resolve_consent_prompt(
 
 #[cfg(windows)]
 #[tauri::command]
-pub fn get_windows_autostart() -> bool {
-    let out = std::process::Command::new("reg.exe")
-        .args(["query", AUTOSTART_REG_KEY, "/v", AUTOSTART_VALUE_NAME])
-        .output();
-    out.is_ok_and(|o| o.status.success())
+pub async fn get_windows_autostart() -> Result<bool, String> {
+    tokio::task::spawn_blocking(|| {
+        use std::ptr::null_mut;
+        use windows_sys::Win32::{
+            Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS},
+            System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_NOEXPAND, RRF_RT_ANY},
+        };
+        let subkey: Vec<_> = AUTOSTART_REG_KEY.trim_start_matches("HKCU\\")
+            .encode_utf16()
+            .chain([0])
+            .collect();
+        let value: Vec<_> = AUTOSTART_VALUE_NAME.encode_utf16().chain([0]).collect();
+        let mut size = 0;
+        let result = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_ANY | RRF_NOEXPAND,
+                null_mut(),
+                null_mut(),
+                &mut size,
+            )
+        };
+        match result {
+            ERROR_SUCCESS => Ok(true),
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(false),
+            _ => Err("Não foi possível consultar a inicialização automática do Windows.".to_owned()),
+        }
+    })
+    .await
+    .map_err(|_| "Falha ao consultar a inicialização automática.".to_owned())?
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn get_windows_autostart() -> bool {
-    false
+pub async fn get_windows_autostart() -> Result<bool, String> {
+    Ok(false)
 }
 
 #[cfg(windows)]
 #[tauri::command]
-pub fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
+pub async fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || write_windows_autostart(enabled))
+        .await
+        .map_err(|_| "Falha ao alterar a inicialização automática.".to_owned())?
+}
+
+#[cfg(windows)]
+fn write_windows_autostart(enabled: bool) -> Result<bool, String> {
     if enabled {
         let exe = std::env::current_exe()
             .map_err(|_| "Não foi possível localizar o executável do RemoteDesk.".to_owned())?;
@@ -202,15 +236,20 @@ pub fn set_windows_autostart(enabled: bool) -> Result<bool, String> {
         }
         Ok(true)
     } else {
-        let _ = std::process::Command::new("reg.exe")
+        let status = std::process::Command::new("reg.exe")
             .args(["delete", AUTOSTART_REG_KEY, "/v", AUTOSTART_VALUE_NAME, "/f"])
-            .status();
-        Ok(false)
+            .status()
+            .map_err(|_| "Falha ao desativar a inicialização automática no Windows.".to_owned())?;
+        if status.success() {
+            Ok(false)
+        } else {
+            Err("Windows recusou desativar a inicialização automática.".to_owned())
+        }
     }
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn set_windows_autostart(_enabled: bool) -> Result<bool, String> {
+pub async fn set_windows_autostart(_enabled: bool) -> Result<bool, String> {
     Err("Inicialização automática exige Windows.".to_owned())
 }

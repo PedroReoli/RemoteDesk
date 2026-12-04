@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { Inbox, Link2 } from 'lucide-react'
@@ -59,7 +59,6 @@ export default function SupportApp() {
   const [fullWidth, setFullWidth] = useState(() => preference('remotedesk.fullWidth') === 'true')
   const [animateViews, setAnimateViews] = useState(() => preference('remotedesk.animateViews') !== 'false')
   const [startPage, setStartPage] = useState(initialPage)
-  const [autostart, setAutostart] = useState(false)
   const [alwaysOnMcp, setAlwaysOnMcp] = useState(() => preference('remotedesk.alwaysOnMcp') === 'true')
   const [keepMcpInTray, setKeepMcpInTray] = useState(() => preference('remotedesk.keepMcpInTray') !== 'false')
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
@@ -89,11 +88,12 @@ export default function SupportApp() {
   const changeMcp = pairing.change
   const mcpAutoStarted = useRef(false)
   const view = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const viewCommitMs = Math.round(performance.mark('remotedesk:main-view-committed').startTime)
     let frame = window.requestAnimationFrame(() => {
       frame = window.requestAnimationFrame(() => {
-        performance.mark('remotedesk:first-view-painted')
-        if (hasNativeAgent()) void invoke('mark_main_view_ready').catch(() => {})
+        const viewPaintMs = Math.round(performance.mark('remotedesk:first-view-painted').startTime)
+        if (hasNativeAgent()) void invoke('mark_main_view_ready', { viewCommitMs, viewPaintMs }).catch(() => {})
       })
     })
     return () => window.cancelAnimationFrame(frame)
@@ -105,10 +105,6 @@ export default function SupportApp() {
     void animation.finished.catch(() => { /* Navigation can cancel the transition. */ })
     return () => animation.cancel()
   }, [page, animateViews])
-  useEffect(() => {
-    if (!hasNativeAgent()) return
-    void invoke<boolean>('get_windows_autostart').then(v => setAutostart(v === true)).catch(() => {})
-  }, [])
   useEffect(() => {
     if (!hasNativeAgent() || preference('remotedesk.keepMcpInTray') !== 'false') return
     void invoke('mcp_set_keep_in_tray', { enabled: false }).catch(err => setError(errorMessage(err)))
@@ -367,12 +363,6 @@ export default function SupportApp() {
             eventCount={events.length}
             theme={theme}
             onThemeChange={setTheme}
-            autostart={autostart}
-            onToggleAutostart={enabled => {
-              void invoke<boolean>('set_windows_autostart', { enabled })
-                .then(val => { setAutostart(val); setNotice(val ? 'Inicialização com o Windows ativada.' : 'Inicialização com o Windows desativada.') })
-                .catch(err => setError(errorMessage(err)))
-            }}
             alwaysOnMcp={alwaysOnMcp}
             onToggleAlwaysOnMcp={toggleAlwaysOnMcp}
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}

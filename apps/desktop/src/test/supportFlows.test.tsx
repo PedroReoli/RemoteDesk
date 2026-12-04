@@ -397,6 +397,35 @@ it('defaults to receiving support without account fields and hides provider tool
   } finally { await view.cleanup() }
 })
 
+it('only reads Windows autostart when its settings section is opened', async () => {
+  native()
+  let completeRead!: (value: boolean) => void
+  const registryRead = new Promise<boolean>(resolve => { completeRead = resolve })
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'get_windows_autostart') return registryRead
+    if (command === 'set_windows_autostart') return false
+    return null
+  })
+  const view = await render()
+  try {
+    expect(invoke).not.toHaveBeenCalledWith('get_windows_autostart')
+    await view.click('Configurações')
+    expect(invoke).not.toHaveBeenCalledWith('get_windows_autostart')
+    await view.click('Atendimento e inicialização')
+    expect(invoke).toHaveBeenCalledWith('get_windows_autostart')
+    const toggle = [...view.container.querySelectorAll('label')]
+      .find(label => label.textContent?.includes('Iniciar junto com o Windows'))
+      ?.querySelector<HTMLInputElement>('input')
+    expect(toggle?.disabled).toBe(true)
+    await act(async () => completeRead(true))
+    expect(toggle?.checked).toBe(true)
+    expect(toggle?.disabled).toBe(false)
+    await act(async () => toggle?.click())
+    expect(invoke).toHaveBeenCalledWith('set_windows_autostart', { enabled: false })
+    expect(toggle?.checked).toBe(false)
+  } finally { await view.cleanup() }
+})
+
 it('persists the chosen appearance and opens the new invite flow from its section', async () => {
   const view = await render()
   try {

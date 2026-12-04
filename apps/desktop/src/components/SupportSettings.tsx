@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { Check, Download, ShieldCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
 import { AgentDiagnostics } from './AgentDiagnostics'
@@ -37,15 +38,13 @@ interface SupportSettingsProps {
   onAnimateViews: (enabled: boolean) => void
   startPage: StartPage
   onStartPage: (page: StartPage) => void
-  autostart: boolean
-  onToggleAutostart: (enabled: boolean) => void
   alwaysOnMcp: boolean
   onToggleAlwaysOnMcp: (enabled: boolean) => void
 }
 
 export function SupportSettings(props: SupportSettingsProps) {
   const [section, setSection] = useState<typeof sections[number][0]>('theme')
-  const { apiUrl, version, provider, busy, theme, autostart, alwaysOnMcp } = props
+  const { apiUrl, version, provider, busy, theme, alwaysOnMcp } = props
   return (
     <div className="domus-settings-layout domus-motion-enter">
       <nav aria-label="Seções de configurações" className="flex flex-wrap gap-2 border-b border-domus-border pb-3">
@@ -78,7 +77,7 @@ export function SupportSettings(props: SupportSettingsProps) {
           <CardContent className="space-y-4">
             <Label className="flex items-center gap-3"><Checkbox checked={provider} disabled={busy} aria-describedby="provider-mode-help" onChange={event => props.onToggleProvider(event.target.checked)} /> Modo prestador de suporte</Label>
             <p id="provider-mode-help" className="text-xs text-domus-muted">{provider ? 'Desativar encerra o atendimento local e sai da conta de prestador.' : 'Ative para entrar com sua conta e atender outras pessoas.'}</p>
-            <Label className="flex items-center gap-3"><Checkbox checked={autostart} disabled={busy} onChange={event => props.onToggleAutostart(event.target.checked)} /> Iniciar junto com o Windows</Label>
+            <WindowsAutostart disabled={busy} />
             <Label className="flex items-center gap-3"><Checkbox checked={alwaysOnMcp} disabled={busy} onChange={event => props.onToggleAlwaysOnMcp(event.target.checked)} /> Iniciar servidor MCP ao abrir o RemoteDesk</Label>
             <fieldset className="flex flex-wrap gap-2 border-t border-domus-border pt-2">
               <legend className="text-sm font-semibold">Tela ao abrir o RemoteDesk</legend>
@@ -112,4 +111,40 @@ export function SupportSettings(props: SupportSettingsProps) {
       </Card>
     </div>
   )
+}
+
+function WindowsAutostart({ disabled }: { disabled: boolean }) {
+  const native = hasNativeAgent()
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!native) return
+    let active = true
+    void invoke<boolean>('get_windows_autostart')
+      .then(value => { if (active) setEnabled(value === true) })
+      .catch(() => { if (active) setError('Não foi possível consultar a inicialização do Windows.') })
+    return () => { active = false }
+  }, [native])
+
+  async function change(value: boolean) {
+    setSaving(true)
+    setError('')
+    try {
+      setEnabled(await invoke<boolean>('set_windows_autostart', { enabled: value }))
+    } catch {
+      setError('Não foi possível alterar a inicialização do Windows.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <div aria-busy={native && (saving || enabled === null && !error)}>
+    <Label className="flex items-center gap-3">
+      <Checkbox checked={enabled === true} disabled={disabled || !native || enabled === null || saving}
+        onChange={event => void change(event.target.checked)} />
+      Iniciar junto com o Windows
+    </Label>
+    {error && <p className="mt-1 text-xs text-domus-muted" role="status">{error}</p>}
+  </div>
 }

@@ -9,9 +9,19 @@ estado nativo. O polling de 500 ms continua como fallback. Só a resposta do
 estado nativo libera o aplicativo.
 
 A leitura do histórico diagnóstico do MCP roda no worker de persistência.
-O marcador `main-view-painted` registra a primeira renderização do conteúdo
-principal após a proteção, pelo relógio nativo. Ele distingue a criação do
-WebView da montagem da interface e não mede o tempo de uma conexão de suporte.
+Na versão 0.1.49, `main-view-painted` era o horário em que o processo nativo
+recebia o IPC. O valor incluía o tempo até o processamento desse IPC. O
+marcador `main-view-paint-reported` separa a recepção nativa (`elapsed_ms`)
+da montagem e da pintura observadas no WebView (`webview_commit_ms` e
+`webview_paint_ms`, desde o início da navegação). Compare durações dentro
+do mesmo relógio.
+
+A leitura de **Iniciar junto com o Windows** ocorre ao abrir
+**Configurações → Atendimento e inicialização**. Ela consulta o Registro
+diretamente em um worker. A versão anterior executava e aguardava `reg.exe`
+em um comando síncrono assim que a tela principal montava. Esse caminho
+podia bloquear o processamento de mensagens da janela, embora o ensaio de
+6,8 segundos não tenha registrado a duração individual desse comando.
 
 ## O que foi confirmado no código
 
