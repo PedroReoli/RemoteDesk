@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const capability = readJson('apps/desktop/src-tauri/capabilities/default.json')
+const consentCapability = readJson('apps/desktop/src-tauri/capabilities/consent.json')
 const config = readJson('apps/desktop/src-tauri/tauri.conf.json')
 const opsSource = readFileSync(join(root, 'scripts/ops.js'), 'utf8')
 
@@ -18,12 +19,25 @@ if (!opsSource.includes(lockedBuild)) {
 }
 
 const expectedWindows = ['main']
-const expectedPermissions = ['core:event:allow-listen', 'core:event:allow-unlisten']
+const eventPermissions = ['core:event:allow-listen', 'core:event:allow-unlisten']
+const expectedPermissions = [
+  ...eventPermissions,
+  'core:window:allow-close', 'core:window:allow-internal-toggle-maximize',
+  'core:window:allow-is-maximized', 'core:window:allow-minimize',
+  'core:window:allow-start-dragging', 'core:window:allow-toggle-maximize',
+]
 if (JSON.stringify(capability.windows) !== JSON.stringify(expectedWindows)) {
   throw new Error('A capability padrão deve permanecer limitada à janela main.')
 }
 if (JSON.stringify([...capability.permissions].sort()) !== JSON.stringify([...expectedPermissions].sort())) {
   throw new Error(`Permissões Tauri divergentes do mínimo necessário: ${capability.permissions.join(', ')}`)
+}
+if (JSON.stringify(consentCapability.windows) !== '["consent-*"]' ||
+    JSON.stringify([...consentCapability.permissions].sort()) !== JSON.stringify([...eventPermissions].sort())) {
+  throw new Error('A janela de consentimento deve receber somente permissões de evento.')
+}
+if (config.app?.windows?.find(window => window.label === 'main')?.decorations !== false) {
+  throw new Error('A barra de título personalizada exige desativar as decorações da janela principal.')
 }
 
 const csp = config.app?.security?.csp

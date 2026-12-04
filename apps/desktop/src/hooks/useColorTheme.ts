@@ -4,6 +4,9 @@ export const COLOR_THEMES = [
   ['light', 'Claro'],
   ['nexus', 'Nexus'],
   ['dark', 'Escuro'],
+  ['coral', 'Coral'],
+  ['carbon', 'Carbono'],
+  ['steel', 'Aço'],
 ] as const
 
 export type ColorTheme = typeof COLOR_THEMES[number][0]
@@ -14,7 +17,8 @@ export function useColorTheme() {
       const saved = localStorage.getItem('remotedesk.theme')
       if (saved === 'light' || saved === 'clean-light') return 'light'
       if (saved === 'system') return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-      return saved === 'nexus' || saved === null ? 'nexus' : 'dark'
+      const known = COLOR_THEMES.find(([value]) => value === saved)
+      return known?.[0] ?? (saved === null ? 'nexus' : 'dark')
     } catch {
       return 'nexus'
     }

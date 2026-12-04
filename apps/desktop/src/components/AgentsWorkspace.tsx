@@ -174,7 +174,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       </Card>
       </div>
 
-      <div className={`domus-agent-config${panel === 'aura' ? ' domus-agent-config--aura' : ''}`}>
+      <div className="domus-agent-config">
       <nav aria-label="Configuração dos agentes" className="domus-agent-navigation">
         {PANELS.map(([key, label, Icon]) => (
           <Button key={key} type="button" variant={panel === key ? 'secondary' : 'ghost'} aria-pressed={panel === key} onClick={() => { setCustomOpen(false); setPanel(key) }}>
@@ -275,7 +275,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
         </details>
       </CardContent></Card>}
 
-      {panel === 'aura' && <Card as="section" aria-label="Aura e controle humano"><CardContent className="domus-motion-enter p-4">
+      {panel === 'aura' && <Card as="section" aria-label="Aura e controle humano" className="domus-aura-panel"><CardContent className="domus-motion-enter p-4">
         <AuraSettingsCard settings={pairing.auraSettings} busy={pairing.busy} onChange={next => void pairing.updateAuraSettings(next)} />
       </CardContent></Card>}
       </div>

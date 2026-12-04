@@ -3,6 +3,7 @@
 @import './controls.css';
 @import './sidebars.css';
 @import './toasts.css';
+@import './desktop-chrome.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -34,7 +35,8 @@
   accent-color: hsl(var(--domus-accent));
   scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
 }
-:root[data-theme='light'], .domus-theme-preview[data-preview-theme='light'] {
+:root:is([data-theme='light'], [data-theme='coral']),
+.domus-theme-preview:is([data-preview-theme='light'], [data-preview-theme='coral']) {
   color-scheme: light;
   --color-bg: #F0F4F4;
   --domus-bg: 180 15% 95%;
@@ -76,6 +78,51 @@
   --domus-on-accent: 221 39% 11%;
   --domus-cyan: 188 80% 72%;
   --domus-graphite: 208 36% 18.4%;
+}
+
+:root[data-theme='coral'], .domus-theme-preview[data-preview-theme='coral'] {
+  --color-bg: #F6F5F5;
+  --domus-bg: 0 7% 96%;
+  --domus-paper: 0 12% 92%;
+  --domus-border: 0 9% 76%;
+  --domus-ink: 0 14% 15%;
+  --domus-muted: 0 8% 35%;
+  --domus-accent: 0 71% 41%;
+  --domus-accent-strong: 0 73% 35%;
+  --domus-accent-soft: 2 65% 93%;
+  --domus-graphite: 0 12% 91%;
+}
+
+:root[data-theme='carbon'], .domus-theme-preview[data-preview-theme='carbon'] {
+  --color-bg: #0A0A0A;
+  --domus-bg: 0 0% 4%;
+  --domus-surface: 0 0% 8%;
+  --domus-paper: 0 0% 13%;
+  --domus-border: 0 0% 26%;
+  --domus-ink: 0 0% 94%;
+  --domus-muted: 0 0% 68%;
+  --domus-accent: 0 0% 93%;
+  --domus-accent-strong: 0 0% 81%;
+  --domus-accent-soft: 0 0% 20%;
+  --domus-on-accent: 0 0% 7%;
+  --domus-graphite: 0 0% 6%;
+  --domus-cyan: 0 0% 82%;
+}
+
+:root[data-theme='steel'], .domus-theme-preview[data-preview-theme='steel'] {
+  --color-bg: #0E1621;
+  --domus-bg: 215 40% 9%;
+  --domus-surface: 214 31% 13%;
+  --domus-paper: 214 26% 18%;
+  --domus-border: 213 23% 31%;
+  --domus-ink: 211 39% 94%;
+  --domus-muted: 213 23% 72%;
+  --domus-accent: 212 95% 72%;
+  --domus-accent-strong: 211 90% 65%;
+  --domus-accent-soft: 213 37% 23%;
+  --domus-on-accent: 216 52% 10%;
+  --domus-graphite: 215 39% 7%;
+  --domus-cyan: 203 88% 75%;
 }
 
 .domus-shell__header {
@@ -181,8 +228,11 @@
 }
 .domus-agent-config > section, .domus-agents-workspace > section { box-shadow: none; }
 .domus-agent-status { border-inline-start: 3px solid hsl(var(--domus-border)); }
-.domus-agent-config--aura { max-width: 68rem; }
-.domus-agent-config--aura .domus-aura-layout { gap: 0.7rem; }
+.domus-aura-panel { container-type: inline-size; min-width: 0; }
+.domus-aura-layout { gap: 0.875rem; }
+.domus-aura-indicators { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.domus-aura-indicators label { border: 1px solid hsl(var(--domus-border)); border-radius: 0.55rem; background: hsl(var(--domus-bg) / 0.4); }
+.domus-aura-demo { min-height: 8rem; }
 .domus-theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.75rem; }
 .domus-theme-grid .domus-theme-option { display: grid; gap: 0; height: auto; min-width: 0; padding: 0.3rem; text-align: start; }
 .domus-theme-option[aria-pressed='true'] { border-color: hsl(var(--domus-accent)); background: hsl(var(--domus-accent-soft)); }
@@ -240,9 +290,10 @@
   .domus-agent-config { grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr); }
   .domus-agent-navigation { flex-direction: column; }
 }
-@media (min-width: 1240px) {
-  .domus-aura-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+@container (min-width: 45rem) {
+  .domus-aura-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .domus-aura-layout > :first-child { grid-column: 1 / -1; }
+  .domus-aura-demo { min-height: 10rem; }
 }
 @media (max-width: 559px) {
   .domus-invite-popover { position: relative; inset: auto; width: auto; margin: 0.7rem; }

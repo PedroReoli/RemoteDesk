@@ -359,14 +359,19 @@ it('persists the chosen appearance and opens the new invite flow from its sectio
     expect(view.container.querySelector('#support-kind')).not.toBeNull()
     await view.click('Configurações')
     const previews = view.container.querySelectorAll('[data-preview-theme]')
-    expect(Array.from(previews, preview => preview.getAttribute('data-preview-theme'))).toEqual(['light', 'nexus', 'dark'])
+    expect(Array.from(previews, preview => preview.getAttribute('data-preview-theme'))).toEqual(['light', 'nexus', 'dark', 'coral', 'carbon', 'steel'])
     await view.click('Claro')
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(localStorage.getItem('remotedesk.theme')).toBe('light')
+    for (const [label, value] of [['Coral', 'coral'], ['Carbono', 'carbon'], ['Aço', 'steel']]) {
+      await view.click(label)
+      expect(document.documentElement.dataset.theme).toBe(value)
+      expect(localStorage.getItem('remotedesk.theme')).toBe(value)
+    }
   } finally { await view.cleanup() }
   const reopened = await render()
   try {
-    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('steel')
   } finally { await reopened.cleanup() }
 })
 

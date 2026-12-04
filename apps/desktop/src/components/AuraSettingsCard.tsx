@@ -55,8 +55,8 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         <p className="mt-1 text-sm text-domus-muted">Ajuste os sinais na tela e a prioridade do controle local.</p>
       </div>
       <div className="domus-aura-controls">
-      <fieldset className="domus-aura-section grid divide-y divide-domus-border">
-        <legend className="mb-1 font-semibold">Indicadores na tela</legend>
+      <fieldset className="domus-aura-indicators">
+        <legend className="mb-2 font-semibold">Indicadores na tela</legend>
         <label className="flex cursor-pointer items-start gap-3 px-3 py-2">
           <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
           <div>
@@ -164,7 +164,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </div>
         <div
-          className="relative min-h-24 w-full overflow-hidden rounded-md bg-[#080d17]"
+          className="domus-aura-demo relative w-full overflow-hidden rounded-md bg-[#080d17]"
           style={{
             boxShadow: demoState !== 'off' && settings.enabled ? `inset 0 0 0 ${Math.min(settings.thicknessPx, 8)}px ${demoColor}` : undefined,
             opacity: demoState !== 'off' ? settings.opacity : 0.75,
