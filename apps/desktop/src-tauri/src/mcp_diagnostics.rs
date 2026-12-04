@@ -70,21 +70,27 @@ impl Diagnostics {
     }
 
     fn open(path: PathBuf) -> Self {
-        let had_history = path.is_file();
-        let events = Arc::new(Mutex::new(load(&path)));
+        let events = Arc::new(Mutex::new(VecDeque::new()));
         let (writer, pending) = mpsc::sync_channel(1);
         let shared = Arc::clone(&events);
         let worker = std::thread::Builder::new().name("domus-mcp-diagnostics".into()).spawn(move || {
+            let had_history = path.is_file();
+            let mut history = load(&path);
+            if let Ok(mut live) = shared.lock() {
+                // Commands can already have recorded events while disk history was loading.
+                history.append(&mut live);
+                history.drain(..history.len().saturating_sub(MAX_EVENTS));
+                *live = history;
+            }
+            if had_history {
+                let _ = save(&path, &entries(&shared));
+            }
             while pending.recv().is_ok() {
                 let snapshot = entries(&shared);
                 let _ = save(&path, &snapshot);
             }
         });
-        let log = Self { events, writer: worker.ok().map(|_| writer) };
-        if had_history {
-            if let Some(writer) = &log.writer { let _ = writer.try_send(()); }
-        }
-        log
+        Self { events, writer: worker.ok().map(|_| writer) }
     }
 
     pub fn record(&self, correlation_id: &str, tool: &str, code: &str, authorization_ms: u64, execution_ms: u64) {
@@ -191,6 +197,16 @@ mod tests {
         assert_eq!(loaded[1].code, "OPERATION_FAILED");
         let text = fs::read_to_string(&path).unwrap();
         assert!(!text.contains("user-provided message") && !text.contains("unknown-with-input"));
-        assert_eq!(Diagnostics::open(path).snapshot().len(), 2);
+        let reopened = Diagnostics::open(path);
+        let newest = new_correlation_id();
+        reopened.record(&newest, "remotedesk_system_info", "OK", 1, 1);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while reopened.snapshot().len() < 3 && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let history = reopened.snapshot();
+        assert_eq!(history.len(), 3);
+        assert_eq!(history[0].correlation_id, correlation);
+        assert_eq!(history[2].correlation_id, newest);
     }
 }

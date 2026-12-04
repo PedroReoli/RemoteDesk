@@ -14,11 +14,7 @@ import { SupportConnections } from './components/SupportConnections'
 import { SupportWorkspace } from './components/SupportWorkspace'
 import { SupportConnectionDiagram } from './components/SupportComputer'
 import { diagnosticRequestId, SupportFailure } from './components/SupportFailure'
-import { SupportHistory } from './components/SupportHistory'
-import { SupportSettings, type StartPage } from './components/SupportSettings'
-import { AboutRemoteDesk } from './components/AboutRemoteDesk'
-import { McpPairingCard } from './components/McpPairingCard'
-import { AgentsWorkspace } from './components/AgentsWorkspace'
+import type { StartPage } from './components/SupportSettings'
 import { UpdateNotification } from './components/UpdateNotification'
 import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
@@ -38,6 +34,11 @@ import type { NavPage } from './components/LeftSidebar'
 
 // Compatibility tooling is loaded only on explicit request in provider mode.
 const AdvancedTools = lazy(() => import('./App'))
+const SupportHistory = lazy(() => import('./components/SupportHistory').then(module => ({ default: module.SupportHistory })))
+const SupportSettings = lazy(() => import('./components/SupportSettings').then(module => ({ default: module.SupportSettings })))
+const AboutRemoteDesk = lazy(() => import('./components/AboutRemoteDesk').then(module => ({ default: module.AboutRemoteDesk })))
+const McpPairingCard = lazy(() => import('./components/McpPairingCard').then(module => ({ default: module.McpPairingCard })))
+const AgentsWorkspace = lazy(() => import('./components/AgentsWorkspace').then(module => ({ default: module.AgentsWorkspace })))
 const APP_VERSION = '0.1.48'
 type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
@@ -88,6 +89,15 @@ export default function SupportApp() {
   const changeMcp = pairing.change
   const mcpAutoStarted = useRef(false)
   const view = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        performance.mark('remotedesk:first-view-painted')
+        if (hasNativeAgent()) void invoke('mark_main_view_ready').catch(() => {})
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [])
   useEffect(() => {
     const node = view.current
     if (!animateViews || !node?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
@@ -331,6 +341,7 @@ export default function SupportApp() {
         </div>}
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
+        <Suspense fallback={<p role="status" data-route-loading>Carregando esta tela…</p>}>
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
         {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} keepInTray={keepMcpInTray} onKeepInTrayChange={toggleKeepMcpInTray} alwaysOn={alwaysOnMcp} onAlwaysOnChange={toggleAlwaysOnMcp} /> : null} />}
         {page === 'about' && <AboutRemoteDesk version={APP_VERSION} onConnection={() => navigate('receive')} onTutorial={() => {
@@ -367,6 +378,7 @@ export default function SupportApp() {
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
           />
         )}
+        </Suspense>
       </main>
   </AppShell>
 }

@@ -591,7 +591,7 @@ pub async fn connect_operator_mutual_relay(
     .await
 }
 #[tauri::command]
-pub fn relay_status(state: State<'_, RelayState>) -> Result<RelayStatus, String> {
+pub async fn relay_status(state: State<'_, RelayState>) -> Result<RelayStatus, String> {
     state.status()
 }
 #[tauri::command]

@@ -49,7 +49,7 @@ export function UpdateNotification({
     }
     const timer = window.setTimeout(() => { void check() }, 1500)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [apiUrl, checkKey, currentVersion, onStatusChange])
+  }, [apiUrl, checkKey, currentVersion, manualTrigger, onStatusChange])
 
   if (!updateInfo?.updateAvailable || dismissedKey === checkKey) {
     if (!showManualFeedback || manualTrigger === 0 || dismissedKey === checkKey) return null

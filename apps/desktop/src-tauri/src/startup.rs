@@ -1,7 +1,9 @@
 //! Startup is observable, and IPC remains closed until both durable stores are loaded.
 use serde::Serialize;
 use std::{sync::{OnceLock, atomic::{AtomicU8, Ordering}}, time::Instant};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+
+const STATUS_EVENT: &str = "remotedesk-startup-status";
 
 #[derive(Default)]
 pub struct StartupState(AtomicU8);
@@ -41,6 +43,14 @@ pub async fn get_startup_status(state: tauri::State<'_, StartupState>) -> Result
     Ok(state.status())
 }
 
+#[tauri::command]
+pub fn mark_main_view_ready(window: tauri::WebviewWindow) {
+    static REPORTED: OnceLock<()> = OnceLock::new();
+    if window.label() == "main" && REPORTED.set(()).is_ok() {
+        marker("main-view-painted");
+    }
+}
+
 pub fn marker(stage: &'static str) {
     // Deliberately no paths, IPC arguments, identities, tokens or captured content.
     static FIRST_MARKER: OnceLock<Instant> = OnceLock::new();
@@ -69,6 +79,7 @@ pub fn initialize(app: &tauri::AppHandle, root: std::path::PathBuf) {
         } else {
             "protection-blocked"
         });
+        let _ = handle.emit_to("main", STATUS_EVENT, ());
     });
 }
 

@@ -1,5 +1,18 @@
 # Inicialização da janela — diagnóstico de 18/11/2026
 
+## Abertura e interação na 0.1.49
+
+O WebView usa fundo escuro desde a criação da janela. O bundle principal começa
+a carregar em paralelo com a proteção e as telas secundárias carregam ao serem
+abertas. O evento `remotedesk-startup-status` solicita uma nova consulta ao
+estado nativo. O polling de 500 ms continua como fallback. Só a resposta do
+estado nativo libera o aplicativo.
+
+A leitura do histórico diagnóstico do MCP roda no worker de persistência.
+O marcador `main-view-painted` registra a primeira renderização do conteúdo
+principal após a proteção, pelo relógio nativo. Ele distingue a criação do
+WebView da montagem da interface e não mede o tempo de uma conexão de suporte.
+
 ## O que foi confirmado no código
 
 Na versão instalada do Tauri, `tauri-2.12.5/src/app.rs::setup` cria as janelas

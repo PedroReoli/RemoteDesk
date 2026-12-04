@@ -5,6 +5,11 @@ import { relayStatus, closeRelay, type RelayStatus } from '../services/relay'
 import { Alert } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+
+function visualState(status: RelayStatus) {
+  return JSON.stringify([status.state, status.nativeError, status.nativeActive, status.viewOpen, status.live, status.operatorId, status.scope])
+}
+
 export function NativeSessionIndicator() {
   const [status, setStatus] = useState<RelayStatus | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -13,7 +18,13 @@ export function NativeSessionIndicator() {
     let mounted = true, pending = false
     const poll = async () => {
       if (pending) return; pending = true
-      try { const s = await relayStatus(); if (mounted) { setStatus(s); setUnavailable(false) } }
+      try {
+        const s = await relayStatus()
+        if (mounted) {
+          setStatus(previous => previous && visualState(previous) === visualState(s) ? previous : s)
+          setUnavailable(false)
+        }
+      }
       catch { if (mounted) setUnavailable(true) }
       finally { pending = false }
     }

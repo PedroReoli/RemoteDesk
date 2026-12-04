@@ -29,6 +29,7 @@
         "title": "Domus RemoteDesk",
         "width": 860,
         "height": 580,
+        "backgroundColor": "#181d24",
         "resizable": true,
         "decorations": false,
         "fullscreen": false,

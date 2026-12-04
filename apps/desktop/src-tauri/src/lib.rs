@@ -163,6 +163,7 @@ pub fn run() {
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 startup::get_startup_status,
+                startup::mark_main_view_ready,
                 commands::get_system_status,
                 commands::list_monitors,
                 commands::stop_capture,

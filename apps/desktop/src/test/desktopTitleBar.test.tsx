@@ -8,6 +8,7 @@ it('routes window actions through Tauri and tracks the maximize label', async ()
   const windowHandle = {
     isMaximized: vi.fn(async () => maximized),
     minimize: vi.fn(async () => {}),
+    startDragging: vi.fn(async () => {}),
     toggleMaximize: vi.fn(async () => {
       maximized = !maximized
       window.dispatchEvent(new Event('resize'))
@@ -23,13 +24,21 @@ it('routes window actions through Tauri and tracks the maximize label', async ()
   }
   try {
     await act(async () => root.render(<DesktopTitleBar windowHandle={windowHandle} />))
-    expect(container.querySelector('[data-tauri-drag-region]')).not.toBeNull()
+    const title = container.querySelector('.domus-titlebar__label span')!
+    await act(async () => title.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })))
+    expect(windowHandle.startDragging).not.toHaveBeenCalled()
+    await act(async () => title.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true })))
+    expect(windowHandle.startDragging).toHaveBeenCalledOnce()
+    await act(async () => title.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 2, bubbles: true })))
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Restaurar janela"]')).not.toBeNull())
     await click('Minimizar janela')
-    await click('Maximizar janela')
     await click('Restaurar janela')
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Maximizar janela"]')).not.toBeNull())
+    await click('Maximizar janela')
     await click('Fechar janela')
     expect(windowHandle.minimize).toHaveBeenCalledOnce()
-    expect(windowHandle.toggleMaximize).toHaveBeenCalledTimes(2)
+    expect(windowHandle.toggleMaximize).toHaveBeenCalledTimes(3)
+    expect(windowHandle.startDragging).toHaveBeenCalledOnce()
     expect(windowHandle.close).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())

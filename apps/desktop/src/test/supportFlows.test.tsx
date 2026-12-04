@@ -32,7 +32,12 @@ async function render() {
   const click = async (label: string) => {
     const buttons = [...container.querySelectorAll('button'), ...document.querySelectorAll<HTMLButtonElement>('.domus-agent-drawer button, .domus-mcp-options button')]
     const button = buttons.find(b => !b.closest('[hidden]') && (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)
-    expect(button).toBeDefined(); await act(async () => button!.click())
+    expect(button).toBeDefined()
+    await act(async () => button!.click())
+    for (let attempt = 0; attempt < 3 && container.querySelector('[data-route-loading]'); attempt += 1) {
+      await act(async () => { await vi.dynamicImportSettled() })
+    }
+    expect(container.querySelector('[data-route-loading]')).toBeNull()
   }
   const fill = async (id: string, value: string) => {
     const input = document.querySelector(id) as HTMLInputElement

@@ -47,7 +47,16 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   const [clock, setClock] = useState(Date.now)
   const generation = useRef(0)
   const native = hasNativeAgent()
-  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => {
+    if (!code?.expiresAt || view !== 'receive') return
+    const expires = Date.parse(code.expiresAt)
+    const timer = window.setInterval(() => {
+      const now = Date.now()
+      setClock(now)
+      if (now >= expires) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [code?.expiresAt, view])
   useEffect(() => {
     generation.current++; setCode(null); setSnapshot(null); setError(''); setNotice(''); setCopied(false)
     setRequestsError(false); setSnapshotError(false)
@@ -116,7 +125,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     try {
       if (!prepared) { await prepareSupportHost(apiUrl); if (attempt !== generation.current) return; setPrepared(true) }
       const created = await hostCall<SupportCode>(apiUrl, 'create', { mode, scope, acknowledged })
-      if (attempt === generation.current) { setCode(created); setAcknowledged(false); setInviteHelpOpen(false); onDiagnostic('code_generate', 'succeeded', { mode, scope }) }
+      if (attempt === generation.current) { setClock(Date.now()); setCode(created); setAcknowledged(false); setInviteHelpOpen(false); onDiagnostic('code_generate', 'succeeded', { mode, scope }) }
     } catch (error) { if (attempt === generation.current) { setError(errorMessage(error)); onDiagnostic('code_generate', 'failed', { mode, scope }) } }
     finally { setBusy(false) }
   }

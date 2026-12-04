@@ -39,7 +39,12 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   const contextPanel = useRef<HTMLElement>(null)
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
-  useEffect(() => { heading.current?.focus() }, [page])
+  const previousPage = useRef(page)
+  useEffect(() => {
+    if (previousPage.current === page) return
+    previousPage.current = page
+    heading.current?.focus({ preventScroll: true })
+  }, [page])
   useEffect(() => {
     if (!focusContext.current) return
     focusContext.current = false
