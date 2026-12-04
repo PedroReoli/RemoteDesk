@@ -1,5 +1,12 @@
 const releases = [
   {
+    version: '0.1.48',
+    changes: [
+      'Opcionalmente, o mesmo cliente OAuth pode retomar a autorização depois de Sair com segurança, dentro da validade da sessão.',
+      'O catálogo MCP ganhou ferramentas de leitura do histórico e do resumo de alterações do Git em pastas autorizadas.',
+    ],
+  },
+  {
     version: '0.1.47',
     changes: [
       'Fechar e reabrir a janela mantém o MCP e a autorização vigente do mesmo cliente enquanto o RemoteDesk estiver na bandeja.',
