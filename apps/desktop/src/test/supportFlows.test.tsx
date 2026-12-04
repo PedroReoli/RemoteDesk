@@ -70,7 +70,7 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
   })
   const view = await render()
   try {
-    const nav = view.container.querySelector('nav')
+    const nav = view.container.querySelector('[aria-label="Áreas do aplicativo"]')
     expect(nav?.textContent).toContain('Agentes')
     await view.click('Agentes')
     expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
@@ -116,7 +116,7 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     await view.click('Permissões')
     expect(view.container.textContent).toContain('Perfil ativo: Completo')
     expect(header.querySelector('[aria-label="Resumo da sessão do agente"]')?.textContent)
-      .toContain('Monitores autorizados2Monitor em focoMonitor principal')
+      .toContain('Monitores2 autorizadosMonitor em focoMonitor principal')
     expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
       permissions: expect.objectContaining({ systemInfo: true, processesRead: true, processesManage: true, screenView: true, inputControl: true, filesWrite: true, executeCatalog: true }),
       allMonitors: true,
@@ -268,29 +268,26 @@ it('keeps the tutorial active across navigation and closes it with Escape', asyn
     await view.click('Abrir tutorial guiado')
     expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).not.toBeNull()
     await view.click('Configurações')
-    await view.click('Receber suporte')
+    await view.click('Conexão')
     expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).not.toBeNull()
     await act(async () => document.querySelector('[aria-label="Tutorial guiado"] h2')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(document.body.querySelector('[aria-label="Tutorial guiado"]')).toBeNull()
   } finally { await view.cleanup() }
 })
 
-it('opens provider sign-in directly from the connection screen and keeps navigation accessible when collapsed', async () => {
+it('keeps a single connection entry in the sidebar and opens provider sign-in inside it', async () => {
   const view = await render()
   try {
     const entry = view.container.querySelector<HTMLButtonElement>('[aria-label="Tipo de atendimento"] button:last-child')
     expect(entry?.textContent).toBe('Prestar suporte')
     await act(async () => entry?.click())
-    expect(view.container.querySelector('h1')?.textContent).toBe('Prestar suporte')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Conexão')
     expect(view.container.querySelector('#provider-email')?.closest('[hidden]')).toBeNull()
 
-    const toggle = view.container.querySelector<HTMLButtonElement>('[aria-controls="primary-navigation"]')!
-    if (toggle.getAttribute('aria-expanded') === 'true') await act(async () => toggle.click())
-    expect(toggle.getAttribute('aria-label')).toBe('Expandir menu')
-    const receive = view.container.querySelector<HTMLButtonElement>('#primary-navigation button')
-    expect(receive?.textContent).toBe('Receber suporte')
-    await act(async () => receive?.click())
-    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+    const sidebar = view.container.querySelectorAll('#primary-navigation button')
+    expect(Array.from(sidebar, button => button.textContent?.trim())).toEqual(['Conexão'])
+    await view.click('Conexão')
+    expect(view.container.querySelector('[aria-label="Tipo de atendimento"] [aria-current="page"]')?.textContent).toBe('Receber suporte')
   } finally { await view.cleanup() }
 })
 
@@ -303,7 +300,7 @@ it('opens an incoming link for review without redeeming it', async () => {
   })
   const view = await render()
   try {
-    expect(view.container.querySelector('h1')?.textContent).toBe('Prestar suporte')
+    expect(view.container.querySelector('[aria-label="Tipo de atendimento"] [aria-current="page"]')?.textContent).toBe('Prestar suporte')
     expect(view.container.textContent).toContain('Convite recebido')
     expect(view.container.querySelector('#provider-password')).not.toBeNull()
     expect(invoke).not.toHaveBeenCalledWith('support_operator_call', expect.anything())
@@ -332,7 +329,7 @@ it('continues to fetch pending requests when the host history fails', async () =
 it('defaults to receiving support without account fields and hides provider tools until explicitly enabled', async () => {
   const view = await render()
   try {
-    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Conexão')
     expect(view.container.querySelector('nav')?.textContent).not.toContain('Prestar suporte')
     expect(view.container.querySelector('input[type="password"]')).toBeNull()
     expect(view.container.querySelector('nav')?.textContent).not.toContain('Design System')
@@ -340,8 +337,8 @@ it('defaults to receiving support without account fields and hides provider tool
     expect(generate.disabled).toBe(true) // browser never simulates a Windows identity
     await view.click('Configurações')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
-    expect(view.container.querySelector('nav')?.textContent).toContain('Prestar suporte')
     expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
+    await view.click('Conexão')
     await view.click('Prestar suporte')
     expect(document.activeElement).toBe(view.container.querySelector('h1'))
     expect(view.container.querySelector('#provider-email')).not.toBeNull()
@@ -354,7 +351,7 @@ it('persists the chosen appearance and opens the new invite flow from its sectio
   try {
     await view.click('Convites e acessos')
     await view.click('Criar novo convite')
-    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Conexão')
     expect(view.container.querySelector('#support-kind')).not.toBeNull()
     await view.click('Configurações')
     const control = view.container.querySelector<HTMLSelectElement>('#color-theme')!
@@ -474,7 +471,7 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
     await view.submit('#received-support-code')
     expect(invoke).toHaveBeenCalledWith('support_operator_call', expect.objectContaining({ action: 'redeem', code: fixtureCode }))
     expect(view.container.textContent).toContain('Atendimento de Windows test')
-    await view.click('Histórico'); await view.click('Prestar suporte')
+    await view.click('Histórico'); await view.click('Conexão'); await view.click('Prestar suporte')
     expect(view.container.textContent).toContain('Atendimento de Windows test')
     expect(vi.mocked(invoke).mock.calls.some(([name, args]) => name === 'support_operator_call' && (args as { action: string }).action === 'audit')).toBe(true)
     await view.click('Computadores autorizados')
@@ -562,7 +559,7 @@ it('ignores a late login after provider mode was disabled and re-enabled', async
     await view.click('Configurações')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     await act(async () => complete({ accessToken: 'stale-test-only-token', expiresIn: 900, name: 'Stale operator', userId: 'test-user', fingerprint: 'b'.repeat(64) }))
-    expect(view.container.textContent).not.toContain('Prestador: Stale operator')
+    expect(view.container.textContent).not.toContain('Stale operator')
     expect(Array.from(view.container.querySelectorAll('button')).some(b => b.textContent === 'Sair e encerrar acesso')).toBe(false)
   } finally { await view.cleanup() }
 })

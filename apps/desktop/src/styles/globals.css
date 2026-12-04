@@ -8,17 +8,17 @@
 @tailwind utilities;
 :root {
   color-scheme: dark;
-  --color-bg: #0F273F;
-  --domus-bg: 210 62% 15%;
-  --domus-surface: 209 58% 20%;
-  --domus-paper: 209 57% 25%;
-  --domus-border: 210 55% 31%;
+  --color-bg: #181D24;
+  --domus-bg: 215 20% 12%;
+  --domus-surface: 215 18% 16%;
+  --domus-paper: 215 16% 20%;
+  --domus-border: 215 13% 29%;
   --domus-ink: 20 20% 97%;
   --domus-muted: 210 25% 70%;
-  --domus-accent: 48 100% 67%;
-  --domus-accent-strong: 45 100% 60%;
-  --domus-accent-soft: 209 57% 26%;
-  --domus-on-accent: 210 62% 15%;
+  --domus-accent: 171 64% 68%;
+  --domus-accent-strong: 171 59% 60%;
+  --domus-accent-soft: 172 24% 22%;
+  --domus-on-accent: 176 55% 11%;
   --domus-success: 160 84% 45%;
   --domus-success-soft: 160 60% 17%;
   --domus-warning: 38 96% 58%;
@@ -30,23 +30,23 @@
   --domus-jade-soft: var(--domus-success-soft);
   --domus-cyan: 187 92% 62%;
   --domus-cyan-soft: 187 62% 18%;
-  --domus-graphite: 210 62% 12%;
+  --domus-graphite: 216 24% 9%;
   accent-color: hsl(var(--domus-accent));
   scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --color-bg: #F4F1EA;
-  --domus-bg: 40 33% 96%;
-  --domus-surface: 40 30% 92%;
-  --domus-paper: 40 28% 88%;
-  --domus-border: 214 18% 72%;
+  --color-bg: #F0F4F4;
+  --domus-bg: 180 15% 95%;
+  --domus-surface: 0 0% 100%;
+  --domus-paper: 181 15% 91%;
+  --domus-border: 192 14% 76%;
   --domus-ink: 213 55% 13%;
   --domus-muted: 213 22% 34%;
-  --domus-accent: 39 91% 26%;
-  --domus-accent-strong: 37 94% 21%;
-  --domus-accent-soft: 44 82% 82%;
-  --domus-on-accent: 40 33% 96%;
+  --domus-accent: 175 68% 25%;
+  --domus-accent-strong: 175 68% 20%;
+  --domus-accent-soft: 171 42% 89%;
+  --domus-on-accent: 0 0% 100%;
   --domus-success: 160 78% 25%;
   --domus-success-soft: 156 62% 86%;
   --domus-warning: 31 88% 32%;
@@ -58,7 +58,7 @@
   --domus-jade-soft: var(--domus-success-soft);
   --domus-cyan: 193 84% 27%;
   --domus-cyan-soft: 190 70% 85%;
-  --domus-graphite: 40 30% 91%;
+  --domus-graphite: 187 19% 91%;
   scrollbar-color: hsl(var(--domus-border)) hsl(var(--domus-bg));
 }
 :root[data-theme='nexus'] {
@@ -79,23 +79,77 @@
 }
 
 .domus-shell__header {
-  background-color: hsl(var(--domus-bg));
+  background-color: hsl(var(--domus-surface));
+  border-block-end: 1px solid hsl(var(--domus-border));
 }
 
-.domus-connection-switch {
+.domus-command-bar, .domus-page-heading, .domus-main {
+  padding-inline: clamp(0.8rem, 3.5vw, 3.25rem);
+}
+.domus-command-bar, .domus-page-heading, .domus-connection-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--domus-visual-border);
-  border-radius: 0.7rem;
-  width: fit-content;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.domus-command-bar { min-height: 3.5rem; padding-block: 0.3rem; }
+.domus-command-bar nav { display: flex; flex-wrap: wrap; gap: 0.125rem; }
+.domus-command-bar nav button { padding-inline: 0.65rem; }
+.domus-command-bar [aria-current='page'], .domus-connection-actions [aria-current='page'] {
+  color: hsl(var(--domus-ink));
+  background: hsl(var(--domus-paper));
+}
+.domus-page-heading { padding-block: clamp(1.25rem, 3vw, 2.75rem) 1rem; }
+.domus-page-heading h1 { font-size: clamp(1.75rem, 4vw, 2.65rem); line-height: 1.1; letter-spacing: -0.045em; font-weight: 680; }
+.domus-page-heading h1:focus-visible { outline: 2px solid hsl(var(--domus-accent)); outline-offset: 4px; }
+.domus-page-heading--contained, .domus-main--contained { max-width: 76rem; margin-inline: auto; }
+.domus-user-session { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.domus-main { min-width: 0; padding-block: 0 2.75rem; }
+.domus-main > :not([hidden]) + :not([hidden]) { margin-block-start: 1rem; }
+.domus-connection-nav { border-block-end: 1px solid hsl(var(--domus-border)); }
+.domus-connection-switch, .domus-connection-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.domus-connection-switch button {
+  padding-inline: 0.6rem;
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+  white-space: normal;
 }
 .domus-connection-switch [aria-current='page'] {
   color: hsl(var(--domus-ink));
-  background: hsl(var(--domus-accent) / 0.15);
+  border-block-end-color: hsl(var(--domus-accent));
+  background: transparent;
 }
-.domus-connection-switch button { white-space: normal; }
+.domus-connection-actions { padding-block: 0.2rem; }
+.domus-connection-panel { overflow: hidden; box-shadow: none; }
+.domus-connection-panel > div { padding-inline: clamp(1rem, 4vw, 2.75rem); }
+.domus-connection-panel > div:last-child { padding-block: 1.5rem; }
+.domus-connection-intro {
+  padding-block: clamp(1.75rem, 5vw, 3.75rem);
+  background: hsl(var(--domus-paper));
+  border-inline-start: 4px solid hsl(var(--domus-accent));
+}
+.domus-connection-intro h2 { font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.1; }
+.domus-connection-intro p { margin-top: 0.4rem; font-size: 0.9rem; }
+.domus-settings-layout { display: grid; gap: 1rem; }
+.domus-settings-layout > nav { align-content: start; }
+.domus-agents-overview { display: grid; gap: 1rem; align-items: start; }
+.domus-section-tabs button { border-radius: 0; border-block-end: 2px solid transparent; }
+.domus-section-tabs button[aria-pressed='true'] {
+  border-block-end-color: hsl(var(--domus-accent));
+  color: hsl(var(--domus-ink));
+  background: transparent;
+  box-shadow: none;
+}
+.domus-history-list { padding-inline-start: 0.85rem; border-inline-start: 1px solid hsl(var(--domus-border)); }
+@media (min-width: 1440px) {
+  .domus-agents-overview:has(> :nth-child(2)) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+@media (min-width: 900px) {
+  .domus-settings-layout { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); }
+  .domus-settings-layout > nav { grid-column: 1; grid-row: 1 / span 5; position: sticky; top: 1rem; flex-direction: column; align-items: flex-start; align-self: start; border: 0; }
+  .domus-settings-layout > section { grid-column: 2; }
+}
 [aria-label='Seções de configurações'] + section,
 section[id^='settings-'] { scroll-margin-block: 1rem; }
 section[id^='settings-']:focus-visible {

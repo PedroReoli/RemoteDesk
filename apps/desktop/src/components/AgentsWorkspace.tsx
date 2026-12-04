@@ -91,9 +91,10 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
 
   return (
     <div className="space-y-4">
+      <div className="domus-agents-overview">
       {connectionCard}
 
-      <Card as="section" aria-labelledby="agents-session-title">
+      <Card as="section" aria-labelledby="agents-session-title" className="shadow-none">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -126,7 +127,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
 
           <div aria-label="Resumo da sessão do agente" className="grid grid-cols-2 gap-3 border-t border-domus-border/70 pt-3 text-xs sm:grid-cols-4">
             <div><span className="text-domus-muted">Perfil ativo</span><p className="font-semibold text-domus-ink">{activePreset ? PROFILE_LABEL[activePreset] : !connected ? '—' : fullNeedsMonitor ? 'Monitores pendentes' : 'Aguardando autorização'}</p><p className="text-domus-muted">{authorizedCount} de 8 permissões</p></div>
-            <div><span className="text-domus-muted">Monitores autorizados</span><p className="font-semibold text-domus-ink">{activeMonitors.length}</p></div>
+            <div><span className="text-domus-muted">Monitores</span><p className="font-semibold text-domus-ink">{activeMonitors.length} autorizados</p></div>
             <div className="min-w-0"><span className="text-domus-muted">Monitor em foco</span><p className="break-words font-semibold text-domus-ink">{focusedMonitor?.name ?? 'Nenhum'}</p></div>
             <div><span className="text-domus-muted">Sessão</span><p className="font-semibold text-domus-ink">{connected ? (session.infinite ? '∞' : formatRemaining(session.remainingSeconds)) : '—'}</p></div>
           </div>
@@ -166,8 +167,9 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           {pairing.feedback && <p role="status" className="text-xs text-domus-muted">{pairing.feedback}</p>}
         </CardContent>
       </Card>
+      </div>
 
-      <nav aria-label="Configuração dos agentes" className="flex flex-wrap gap-2 rounded-xl border border-domus-border bg-domus-surface p-2">
+      <nav aria-label="Configuração dos agentes" className="domus-section-tabs flex flex-wrap gap-2 border-b border-domus-border">
         {PANELS.map(([key, label]) => (
           <Button key={key} type="button" size="sm" variant={panel === key ? 'default' : 'ghost'} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</Button>
         ))}

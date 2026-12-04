@@ -1,6 +1,6 @@
 import { ConfirmAction } from './ui/confirm-action'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { CircleHelp, Maximize2, Minimize2, PanelRight } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { LeftSidebar, type NavPage } from './LeftSidebar'
@@ -27,18 +27,17 @@ export interface AppShellProps {
   session: { name: string; expiresAt: number | string } | null
   busy: boolean
   onExit: () => void
-  mcpPaired?: boolean
   fullWidth?: boolean
   onToggleFullWidth?: () => void
+  onOpenConnection: () => void
 }
 
-export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, mcpPaired, fullWidth, onToggleFullWidth }: AppShellProps) {
+export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, fullWidth, onToggleFullWidth, onOpenConnection }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
-  const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 767px)').matches)
   useEffect(() => { heading.current?.focus() }, [page])
   useEffect(() => {
     if (!focusContext.current) return
@@ -52,29 +51,32 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   }
   return (
     <div ref={shell} className="domus-shell min-h-screen">
-      <div className={cn("domus-shell__grid", compactNav && "domus-shell__grid--compact", !layout.contextOpen && "domus-shell__grid--no-context")}>
-        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={destination => {
-          if (window.matchMedia('(max-width: 767px)').matches) setCompactNav(true)
-          navigate(destination)
-        }} mcpPaired={mcpPaired} compact={compactNav} onToggleCompact={() => setCompactNav(value => !value)} onStartTutorial={trigger => tutorial.start(trigger)} />
+      <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
+        <LeftSidebar active={isConnectionPage(page)} version={version} onConnection={onOpenConnection} />
         <div className="domus-shell__content min-w-0">
-          <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
-            <div className={cn("flex flex-wrap items-center justify-between gap-2", fullWidth ? "w-full max-w-none" : "mx-auto max-w-5xl")}>
-              <h1 ref={heading} tabIndex={-1} className="rounded text-2xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
-              <div className="flex flex-wrap items-center gap-2">
+          <header className="domus-shell__header">
+            <div className="domus-command-bar">
+              <nav aria-label="Áreas do aplicativo">
+                {utilityPages.map(destination => <Button type="button" key={destination} size="sm" variant="ghost" aria-current={page === destination ? 'page' : undefined} onClick={() => navigate(destination)}>{PAGE_LABELS[destination]}</Button>)}
+              </nav>
+              <div className="flex flex-wrap items-center gap-1">
                 {onToggleFullWidth && (
-                  <Button type="button" variant="outline" size="sm" aria-pressed={fullWidth} title={fullWidth ? 'Centralizar conteúdo' : 'Expandir para largura completa'} onClick={onToggleFullWidth}>
+                  <Button type="button" variant="ghost" size="icon" aria-pressed={fullWidth} aria-label={fullWidth ? 'Centralizar conteúdo' : 'Largura total'} onClick={onToggleFullWidth}>
                     {fullWidth ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
-                    {fullWidth ? 'Centralizado' : 'Largura total'}
                   </Button>
                 )}
-                <Button id="tutorial-help" type="button" variant="outline" size="sm" aria-label="Abrir tutorial guiado" title="Mostra, passo a passo, como receber e prestar suporte." className="domus-control h-8 w-8 p-0" onClick={event => tutorial.start(event.currentTarget)}>?</Button>
-                {session && <span className="text-xs text-domus-muted">Prestador: <strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>}
-                <Button ref={contextToggle} type="button" variant="outline" size="sm" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" title="Mostra o modo de suporte, o estado da conexão e os eventos locais." onClick={toggleContext}>Contexto</Button>
-                {session && <ConfirmAction variant="outline" size="sm" disabled={busy} heading="Sair do modo prestador?" consequence="Seu acesso nesta janela será removido e qualquer atendimento local ativo será encerrado. Entre novamente para prestar suporte." onConfirm={onExit}>Sair e encerrar acesso</ConfirmAction>}
+                <Button id="tutorial-trigger" type="button" variant="ghost" size="icon" aria-label="Abrir tutorial guiado" onClick={event => tutorial.start(event.currentTarget)}><CircleHelp aria-hidden="true" /></Button>
+                <Button ref={contextToggle} type="button" variant="ghost" size="icon" aria-label="Contexto" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" onClick={toggleContext}><PanelRight aria-hidden="true" /></Button>
               </div>
             </div>
           </header>
+          <div className={cn("domus-page-heading", !fullWidth && "domus-page-heading--contained")}>
+            <h1 ref={heading} tabIndex={-1}>{isConnectionPage(page) ? 'Conexão' : PAGE_LABELS[page]}</h1>
+            {session && <div className="domus-user-session">
+              <span className="break-words text-xs text-domus-muted"><strong className="text-domus-ink">{session.name}</strong> · até {new Date(session.expiresAt).toLocaleTimeString()}</span>
+              <ConfirmAction variant="ghost" size="sm" disabled={busy} heading="Sair do modo prestador?" consequence="Seu acesso nesta janela será removido e qualquer atendimento local ativo será encerrado. Entre novamente para prestar suporte." onConfirm={onExit}>Sair e encerrar acesso</ConfirmAction>
+            </div>}
+          </div>
           <ToastViewport toasts={toasts.visible} grouped={toasts.grouped} dismiss={toasts.dismiss} />
           {tutorial.state.active && (
             <TutorialCoachmark
@@ -99,6 +101,12 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
       </div>
     </div>
   )
+}
+
+const utilityPages = ['history', 'agents', 'settings'] as const
+
+export function isConnectionPage(page: NavPage | 'advanced') {
+  return page === 'receive' || page === 'provide' || page === 'requests' || page === 'invitations' || page === 'connections'
 }
 
 const PAGE_LABELS: Record<NavPage | 'advanced', string> = {

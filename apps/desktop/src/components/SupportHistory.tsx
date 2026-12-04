@@ -36,12 +36,12 @@ export function SupportHistory({ apiUrl, session, prepared, requestId }: {
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
 
   return (
-    <Card as="section" aria-labelledby="support-history-title">
+    <Card as="section" aria-labelledby="support-history-title" className="shadow-none">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle id="support-history-title">Histórico e auditoria de suporte</CardTitle>
-            <CardDescription>Consulte os registros de pedidos e autorizações, sem conteúdo de tela ou teclas.</CardDescription>
+            <CardTitle id="support-history-title" className="text-base">Atendimentos e autorizações</CardTitle>
+            <CardDescription>Pedidos, permissões e conexões registrados pelo RemoteDesk.</CardDescription>
           </div>
           <Button type="button" variant="secondary" size="sm" disabled={state.status === 'idle' || state.status === 'loading'} onClick={reload}>
             <RefreshCw className="size-4" aria-hidden="true" />
@@ -74,7 +74,7 @@ export function SupportHistory({ apiUrl, session, prepared, requestId }: {
         )}
         {events.length > 0 && visibleEvents.length === 0 && <p role="status" className="text-sm text-domus-muted">Nenhum evento corresponde à busca.</p>}
         {visibleEvents.length > 0 && (
-          <ol aria-label="Eventos de suporte" className="domus-motion-enter divide-y divide-domus-border">
+          <ol aria-label="Eventos de suporte" className="domus-history-list domus-motion-enter">
             {visibleEvents.map(event => (
               <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2 font-medium text-domus-ink">

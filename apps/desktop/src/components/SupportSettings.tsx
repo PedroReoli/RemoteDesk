@@ -41,7 +41,7 @@ export function SupportSettings({
   }
 
   return (
-    <div className="domus-motion-enter space-y-4">
+    <div className="domus-settings-layout domus-motion-enter">
       <nav aria-label="Seções de configurações" className="flex flex-wrap gap-x-4 gap-y-2 border-b border-domus-border pb-3">
         {[
           ['settings-theme', 'Aparência'],

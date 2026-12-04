@@ -8,8 +8,8 @@ export function ChoiceGroup<T extends string>({ id, label, value, onChange, opti
 }) {
   return <fieldset id={id} disabled={disabled} className="min-w-0">
     <legend className="mb-2 text-sm font-semibold">{label}</legend>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {options.map(option => <label key={option.value} className="group flex items-start gap-3 rounded-xl border bg-domus-paper/50 p-3 transition-colors has-[:checked]:border-domus-accent has-[:checked]:bg-domus-accent-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-domus-accent">
+    <div className="overflow-hidden rounded-lg border border-domus-border divide-y divide-domus-border">
+      {options.map(option => <label key={option.value} className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-domus-paper has-[:checked]:bg-domus-accent-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-domus-accent">
         <input type="radio" name={id} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="mt-1 shrink-0" />
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{option.label}</span>

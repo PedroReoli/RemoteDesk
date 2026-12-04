@@ -18,7 +18,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const tunnelForm = useRef<HTMLFormElement>(null)
   const keyInput = useRef<HTMLInputElement>(null)
   return (
-    <Card as="section" aria-labelledby="mcp-pairing-title">
+    <Card as="section" aria-labelledby="mcp-pairing-title" className="shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle id="mcp-pairing-title" className="flex items-center gap-2">

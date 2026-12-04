@@ -151,17 +151,17 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     }
   }
   return <div className="space-y-4">
-    {view === 'receive' && <Card as="section" aria-labelledby="receive-title"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><Badge variant={prepared ? 'success' : 'neutral'}>{prepared ? 'Pronto para receber' : 'Sem conta necessária'}</Badge></div><CardDescription>Gere um convite temporário, envie ao técnico de confiança e aprove o pedido na janela do Windows.</CardDescription></CardHeader>
+    {view === 'receive' && <Card as="section" aria-labelledby="receive-title" className="domus-connection-panel"><CardHeader className="domus-connection-intro"><CardTitle id="receive-title">{code?.code && seconds > 0 ? 'Seu convite está pronto' : 'Convide quem vai ajudar'}</CardTitle><CardDescription>Envie um código ao prestador e revise o pedido quando ele chegar.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid max-w-4xl gap-5 md:grid-cols-2">
           <ChoiceGroup id="support-kind" label="Tipo de convite" disabled={busy} value={mode} onChange={next => { setMode(next); setAcknowledged(false) }} options={[
-            { value: 'ONCE', label: 'Código de uso único', description: 'Para este atendimento.' },
-            { value: 'RECURRING', label: 'Prestador recorrente', description: 'Para voltar a pedir suporte.' },
+            { value: 'ONCE', label: 'Código de uso único', description: 'Vale por 10 minutos.' },
+            { value: 'RECURRING', label: 'Prestador recorrente', description: 'Vincula o prestador após sua aprovação.' },
           ]} />
-          <ChoiceGroup id="support-scope" label="O que o prestador pode pedir" disabled={busy} value={scope} onChange={setScope} options={[
-            { value: 'VIEW', label: 'Somente visualização', description: 'O prestador pode pedir para ver a tela.' },
-            { value: 'CONTROL', label: 'Tela, mouse e teclado', description: 'O prestador pode pedir para controlar o computador.' },
+          <ChoiceGroup id="support-scope" label="Permissão do convite" disabled={busy} value={scope} onChange={setScope} options={[
+            { value: 'VIEW', label: 'Somente visualização', description: 'Permite solicitar acesso à tela.' },
+            { value: 'CONTROL', label: 'Tela, mouse e teclado', description: 'Permite solicitar controle do computador.' },
           ]} />
         </div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
@@ -215,7 +215,6 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
           {notice && <p className="text-xs text-domus-accent font-medium">{notice}</p>}
         </div>
         {error && <Alert role="alert" variant="danger">{error}</Alert>}
-        {(prepared || entries.length > 0) && <Button type="button" variant="outline" onClick={() => onNavigate('requests')}>Ver pedidos recebidos</Button>}
       </CardContent></Card>}
     {view !== 'receive' && !prepared && <Card><CardHeader>
       <CardTitle>{view === 'requests' ? 'Nenhum pedido recebido' : 'Nenhum convite criado'}</CardTitle>

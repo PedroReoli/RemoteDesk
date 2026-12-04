@@ -21,7 +21,7 @@ import { UpdateNotification } from './components/UpdateNotification'
 import { Alert } from './components/ui/alert'
 import { Button } from './components/ui/button'
 import { cn } from './lib/utils'
-import { AppShell } from './components/AppShell'
+import { AppShell, isConnectionPage } from './components/AppShell'
 import { useOperationLog } from './hooks/useOperationLog'
 import { useMcpPairing } from './hooks/useMcpPairing'
 import { useColorTheme } from './hooks/useColorTheme'
@@ -88,8 +88,7 @@ export default function SupportApp() {
     const timer = window.setTimeout(() => { mcpAutoStarted.current = true; void changeMcp(true) }, delay)
     return () => window.clearTimeout(timer)
   }, [alwaysOnMcp, changeMcp, pairing.status])
-  const mcpPaired = pairing.status === 'paired'
-  const visiblePage = page
+  const receiving = page !== 'provide' && page !== 'connections'
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
     const event = record({ screen: pageRef.current, action: 'toast_show', outcome, correlationId: input.correlationId, detail: { kind: input.kind ?? 'info' } })
     return push({ ...input, correlationId: event.correlationId })
@@ -266,8 +265,8 @@ export default function SupportApp() {
   const copyDiagnostics = (requestId?: string) => {
     void (async () => {
       try {
-        const mcpAgentAudit = hasNativeAgent() ? await invoke('mcp_agent_audit_log').catch(() => []) : []
-        const payload = JSON.stringify({ version: APP_VERSION, requestId: diagnosticRequestId(requestId), events, mcpAgentAudit }, null, 2)
+        const mcpDiagnostics = hasNativeAgent() ? await invoke('mcp_agent_diagnostics').catch(() => null) : null
+        const payload = JSON.stringify({ version: APP_VERSION, requestId: diagnosticRequestId(requestId), events, mcpDiagnostics }, null, 2)
         await navigator.clipboard.writeText(payload)
         setNotice('Diagnóstico copiado.')
       } catch {
@@ -278,8 +277,8 @@ export default function SupportApp() {
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
   return <AppShell
     version={APP_VERSION}
-    page={visiblePage}
-    mcpPaired={mcpPaired}
+    page={page}
+    onOpenConnection={() => navigate('receive')}
     provider={provider}
     navigate={destination => navigate(destination as Page)}
     layout={shellSidebar.layout}
@@ -299,21 +298,29 @@ export default function SupportApp() {
     }}
     onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}
   >
-      <main className={cn('domus-scroll min-w-0 space-y-4 p-4 md:p-5', fullWidth ? 'w-full max-w-none' : cn('mx-auto', provider ? 'max-w-5xl' : 'max-w-4xl'))} aria-busy={busy}>
+      <main className={cn('domus-main', !fullWidth && 'domus-main--contained')} aria-busy={busy}>
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
         {connectingTo && (!workspace || workspace.state === 'closed') && <SupportConnectionDiagram peer={connectingTo} />}
         {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} peerName={workspace.role === 'operator' && result?.request.id === workspace.requestId ? result.hostname : undefined} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
-        {(page === 'receive' || page === 'provide') && <nav aria-label="Tipo de atendimento" className="domus-connection-switch">
-          <Button type="button" variant={page === 'receive' ? 'secondary' : 'ghost'} aria-current={page === 'receive' ? 'page' : undefined} onClick={() => navigate('receive')}>Receber suporte</Button>
-          <Button type="button" variant={page === 'provide' ? 'secondary' : 'ghost'} aria-current={page === 'provide' ? 'page' : undefined} disabled={busy} onClick={() => provider ? navigate('provide') : void toggleProvider(true, true)}>Prestar suporte</Button>
-        </nav>}
+        {isConnectionPage(page) && <div className="domus-connection-nav">
+          <nav aria-label="Tipo de atendimento" className="domus-connection-switch">
+            <Button type="button" variant="ghost" aria-current={receiving ? 'page' : undefined} onClick={() => navigate('receive')}>Receber suporte</Button>
+            <Button type="button" variant="ghost" aria-current={!receiving ? 'page' : undefined} disabled={busy} onClick={() => provider ? navigate('provide') : void toggleProvider(true, true)}>Prestar suporte</Button>
+          </nav>
+          <nav aria-label={receiving ? 'Opções para receber suporte' : 'Opções do prestador'} className="domus-connection-actions">
+            {receiving ? <>
+              <Button type="button" size="sm" variant="ghost" aria-current={page === 'requests' ? 'page' : undefined} onClick={() => navigate('requests')}>Pedidos recebidos</Button>
+              <Button type="button" size="sm" variant="ghost" aria-current={page === 'invitations' ? 'page' : undefined} onClick={() => navigate('invitations')}>Convites e acessos</Button>
+            </> : session && <Button type="button" size="sm" variant="ghost" aria-current={page === 'connections' ? 'page' : undefined} onClick={() => navigate('connections')}>Computadores autorizados</Button>}
+          </nav>
+        </div>}
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
-        {visiblePage === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} /> : null} />}
-        {visiblePage === 'settings' && (
+        {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} /> : null} />}
+        {page === 'settings' && (
           <SupportSettings
             key={apiUrl}
             apiUrl={apiUrl}
