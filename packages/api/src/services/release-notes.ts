@@ -1,5 +1,13 @@
 const releases = [
   {
+    version: '0.1.47',
+    changes: [
+      'Fechar e reabrir a janela mantém o MCP e a autorização vigente do mesmo cliente enquanto o RemoteDesk estiver na bandeja.',
+      'O pareamento separa a opção de manter o MCP na bandeja da inicialização automática do servidor.',
+      'A duração atual da sessão é respeitada pelo gateway HTTPS integrado.',
+    ],
+  },
+  {
     version: '0.1.46',
     changes: [
       'Agentes ganhou opções de pareamento em um painel flutuante e destaque no perfil selecionado.',
