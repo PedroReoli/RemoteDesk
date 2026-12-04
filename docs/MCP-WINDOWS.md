@@ -14,6 +14,8 @@ No app, abra **Agentes** e clique em **Ligar MCP**, depois **Opções → Copiar
 
 Você pode preparar o perfil com o MCP desligado. Depois que o cliente autenticar e inicializar, selecione o perfil na aba **Agentes** para autorizar o cliente indicado na tela. Esse clique é a aprovação local. **Completo** inclui todos os monitores atuais e as capacidades do catálogo para essa sessão. Use **Monitores** para mudar o foco ou revogar acesso. Para liberar leitura ou escrita de arquivos, autorize a pasta em **Pastas adicionais e catálogo de aplicativos → Adicionar pasta**.
 
+Em **Permissões → Personalizado**, ajuste as opções no painel à direita. Use **Salvar escolha** para preparar o perfil ou **Confirmar perfil** se já houver um cliente conectado. Fechar o painel descarta as mudanças em edição.
+
 Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar Completo nesta sessão** fica disponível na própria aba **Monitores**. A ferramenta MCP de seleção só alterna entre monitores já autorizados.
 
 O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
