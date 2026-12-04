@@ -133,6 +133,7 @@ describe('Landing Page and Installer Download', () => {
       expect(info.version).toBe(API_VERSION)
       expect(info.available).toBe(false)
       expect(info.downloadUrl).toBe('/download')
+      expect(info.changelog[0]).toMatchObject({ version: API_VERSION, changes: expect.arrayContaining([expect.any(String)]) })
 
       // 2. Download when unavailable -> 404
       const dlRes = await app.inject({
@@ -169,6 +170,7 @@ describe('Landing Page and Installer Download', () => {
       const info = infoRes.json()
       expect(info.available).toBe(true)
       expect(info.version).toBe('0.1.1')
+      expect(info.changelog).toEqual([])
       expect(info.filename).toBe('Domus-RemoteDesk-0.1.1-Setup.exe')
       expect(info.size).toBe(fakePayload.length)
       expect(info.sha256).toBeTruthy()

@@ -1,0 +1,36 @@
+const releases = [
+  {
+    version: '0.1.44',
+    changes: [
+      'Configurações ganhou prévias dos três temas, notas de versão e diagnóstico local.',
+      'Aura e atalhos ficou mais compacta, com os ajustes finos agrupados.',
+      'O tutorial ganhou navegação por setas, Home e End.',
+      'O aplicativo ganhou a tela Sobre o RemoteDesk e ajustes para janelas menores.',
+    ],
+  },
+  {
+    version: '0.1.43',
+    changes: [
+      'Histórico, Agentes e Configurações voltaram à barra lateral.',
+      'Permissões personalizadas passaram para um painel à direita.',
+      'Configurações passou a exibir a seção selecionada.',
+    ],
+  },
+  {
+    version: '0.1.42',
+    changes: [
+      'Receber e Prestar suporte passaram a compartilhar a tela Conexão.',
+      'O diagnóstico passou a incluir o resumo sanitizado das chamadas MCP.',
+    ],
+  },
+]
+
+function compareVersion(a: string, b: string) {
+  const [aMajor, aMinor, aPatch] = a.split('.').map(Number)
+  const [bMajor, bMinor, bPatch] = b.split('.').map(Number)
+  return aMajor - bMajor || aMinor - bMinor || aPatch - bPatch
+}
+
+export function releaseNotesFor(version: string) {
+  return releases.filter(release => compareVersion(release.version, version) <= 0).slice(0, 3)
+}

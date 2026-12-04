@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { findLatestInstaller, getDownloadMetadata } from '../services/download-service.js'
+import { releaseNotesFor } from '../services/release-notes.js'
 
 const installerResponse = {
   200: {
@@ -38,14 +39,25 @@ export const downloadRoutes: FastifyPluginAsync = async (app) => {
             sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
             updateSignature: { type: 'string', minLength: 80, maxLength: 4096, description: 'Assinatura Tauri que vincula o instalador à sua versão. Presente em releases assinados.' },
             downloadUrl: { type: 'string', example: '/download' },
+            changelog: {
+              type: 'array', maxItems: 3, description: 'Notas das versões recentes até a versão informada.',
+              items: {
+                type: 'object', required: ['version', 'changes'],
+                properties: {
+                  version: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+$' },
+                  changes: { type: 'array', items: { type: 'string' } },
+                },
+              },
+            },
           },
         },
       },
     },
   }, async (_request, reply) => {
+    const metadata = getDownloadMetadata()
     return reply
       .header('cache-control', 'public, max-age=30')
-      .send(getDownloadMetadata())
+      .send({ ...metadata, changelog: releaseNotesFor(metadata.version) })
   })
 
   // Download direto do executável Windows

@@ -4,6 +4,10 @@ Plataforma proprietária de controle e assistência remota a estações de traba
 
 [Pareamento MCP de diagnóstico no Windows](docs/MCP-WINDOWS.md)
 
+As notas exibidas em **Configurações → Atualizações** vêm do campo `changelog`
+de `GET /download/info`. O catálogo versionado fica em
+`packages/api/src/services/release-notes.ts`.
+
 ---
 
 ## 🛠️ Stack Tecnológica
