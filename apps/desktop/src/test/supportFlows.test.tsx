@@ -275,6 +275,25 @@ it('keeps the tutorial active across navigation and closes it with Escape', asyn
   } finally { await view.cleanup() }
 })
 
+it('opens provider sign-in directly from the connection screen and keeps navigation accessible when collapsed', async () => {
+  const view = await render()
+  try {
+    const entry = view.container.querySelector<HTMLButtonElement>('[aria-label="Tipo de atendimento"] button:last-child')
+    expect(entry?.textContent).toBe('Prestar suporte')
+    await act(async () => entry?.click())
+    expect(view.container.querySelector('h1')?.textContent).toBe('Prestar suporte')
+    expect(view.container.querySelector('#provider-email')?.closest('[hidden]')).toBeNull()
+
+    const toggle = view.container.querySelector<HTMLButtonElement>('[aria-controls="primary-navigation"]')!
+    if (toggle.getAttribute('aria-expanded') === 'true') await act(async () => toggle.click())
+    expect(toggle.getAttribute('aria-label')).toBe('Expandir menu')
+    const receive = view.container.querySelector<HTMLButtonElement>('#primary-navigation button')
+    expect(receive?.textContent).toBe('Receber suporte')
+    await act(async () => receive?.click())
+    expect(view.container.querySelector('h1')?.textContent).toBe('Receber suporte')
+  } finally { await view.cleanup() }
+})
+
 it('opens an incoming link for review without redeeming it', async () => {
   native()
   vi.mocked(invoke).mockImplementation(async command => {

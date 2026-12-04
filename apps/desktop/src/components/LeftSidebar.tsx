@@ -1,4 +1,4 @@
-import { History, Inbox, LifeBuoy, Link2, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { CircleHelp, History, Inbox, LifeBuoy, Link2, PanelLeftClose, PanelLeftOpen, Plug, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import appIcon from '../../src-tauri/icons/128x128.png'
 import { Button } from './ui/button'
 
@@ -12,9 +12,11 @@ export interface LeftSidebarProps {
   navigate: (page: NavPage) => void
   onStartTutorial: (trigger: HTMLElement | null) => void
   mcpPaired?: boolean
+  compact: boolean
+  onToggleCompact: () => void
 }
 
-export function LeftSidebar({ provider, page, version, navigate, onStartTutorial }: LeftSidebarProps) {
+export function LeftSidebar({ provider, page, version, navigate, onStartTutorial, compact, onToggleCompact }: LeftSidebarProps) {
   const nav = (id: NavPage, Icon: LucideIcon) => {
     const hidden = !provider && (id === 'provide' || id === 'connections')
     if (hidden) return null
@@ -24,11 +26,11 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
         variant="ghost"
         aria-current={page === id ? 'page' : undefined}
         onClick={() => navigate(id)}
-        title={NAV_HELP[id]}
+        title={compact ? LABELS[id] : NAV_HELP[id]}
         className="domus-sidebar__item min-h-11 justify-start gap-3 px-3 text-sm"
       >
         <Icon aria-hidden="true" />
-        {LABELS[id]}
+        <span className={compact ? 'sr-only' : ''}>{LABELS[id]}</span>
       </Button>
     )
   }
@@ -37,19 +39,21 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
       <div className="domus-sidebar__menu">
         <div className="domus-sidebar__brand flex items-center gap-3 px-4 py-5">
           <img src={appIcon} alt="" width={40} height={40} className="size-10 shrink-0 rounded-lg" />
-          <p className="text-sm font-bold leading-tight tracking-tight text-domus-ink">Domus RemoteDesk</p>
+          <p className={compact ? 'sr-only' : 'min-w-0 flex-1 text-sm font-bold leading-tight text-domus-ink'}>Domus RemoteDesk</p>
+          <Button type="button" variant="ghost" size="icon" aria-expanded={!compact} aria-controls="primary-navigation" aria-label={compact ? 'Expandir menu' : 'Recolher menu'} title={compact ? 'Expandir menu' : 'Recolher menu'} onClick={onToggleCompact}>
+            {compact ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+          </Button>
         </div>
         <nav id="primary-navigation" aria-label="Navegação principal" data-visual-nav="true" className="domus-scroll flex flex-col gap-1.5 p-3">
-          <p className="px-3 pt-1 text-xs font-medium text-domus-muted">Neste computador</p>
+          <p className={compact ? 'sr-only' : 'px-3 pt-1 text-xs font-medium text-domus-muted'}>Atendimento</p>
           {nav('receive', LifeBuoy)}
           {nav('requests', Inbox)}
           {nav('invitations', Link2)}
           {provider && <>
-            <p className="px-3 pt-3 text-xs font-medium text-domus-muted">Área do prestador</p>
             {nav('provide', ShieldCheck)}
             {nav('connections', Users)}
           </>}
-          <p className="px-3 pt-3 text-xs font-medium text-domus-muted">Aplicativo</p>
+          <p className={compact ? 'sr-only' : 'px-3 pt-3 text-xs font-medium text-domus-muted'}>Aplicativo</p>
           {nav('history', History)}
           {nav('agents', Plug)}
           {nav('settings', Settings)}
@@ -61,13 +65,13 @@ export function LeftSidebar({ provider, page, version, navigate, onStartTutorial
             className="domus-sidebar__item min-h-11 justify-start gap-3 px-3 text-sm"
             onClick={event => onStartTutorial(event.currentTarget)}
           >
-            <LifeBuoy aria-hidden="true" />
-            Modo tutorial
+            <CircleHelp aria-hidden="true" />
+            <span className={compact ? 'sr-only' : ''}>Modo tutorial</span>
           </Button>
         </nav>
       </div>
       <div className="border-t border-domus-border/60 px-5 py-3">
-        <p className="text-[11px] text-domus-muted">v{version} · Aprovação local obrigatória</p>
+        <p className="text-[11px] text-domus-muted">v{version}<span className={compact ? 'sr-only' : ''}> · Aprovação local obrigatória</span></p>
       </div>
     </aside>
   )

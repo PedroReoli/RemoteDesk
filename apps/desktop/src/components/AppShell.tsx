@@ -1,5 +1,5 @@
 import { ConfirmAction } from './ui/confirm-action'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
@@ -38,6 +38,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   const contextPanel = useRef<HTMLElement>(null)
   const contextToggle = useRef<HTMLButtonElement>(null)
   const focusContext = useRef(false)
+  const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 767px)').matches)
   useEffect(() => { heading.current?.focus() }, [page])
   useEffect(() => {
     if (!focusContext.current) return
@@ -51,12 +52,15 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   }
   return (
     <div ref={shell} className="domus-shell min-h-screen">
-      <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
-        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={navigate} mcpPaired={mcpPaired} onStartTutorial={trigger => tutorial.start(trigger)} />
+      <div className={cn("domus-shell__grid", compactNav && "domus-shell__grid--compact", !layout.contextOpen && "domus-shell__grid--no-context")}>
+        <LeftSidebar provider={provider} page={page === 'advanced' ? 'settings' : page} version={version} navigate={destination => {
+          if (window.matchMedia('(max-width: 767px)').matches) setCompactNav(true)
+          navigate(destination)
+        }} mcpPaired={mcpPaired} compact={compactNav} onToggleCompact={() => setCompactNav(value => !value)} onStartTutorial={trigger => tutorial.start(trigger)} />
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header border-b border-domus-border bg-domus-surface/50 px-4 py-3 md:px-6">
             <div className={cn("flex flex-wrap items-center justify-between gap-2", fullWidth ? "w-full max-w-none" : "mx-auto max-w-5xl")}>
-              <h1 ref={heading} tabIndex={-1} className="rounded text-xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
+              <h1 ref={heading} tabIndex={-1} className="rounded text-2xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{PAGE_LABELS[page]}</h1>
               <div className="flex flex-wrap items-center gap-2">
                 {onToggleFullWidth && (
                   <Button type="button" variant="outline" size="sm" aria-pressed={fullWidth} title={fullWidth ? 'Centralizar conteúdo' : 'Expandir para largura completa'} onClick={onToggleFullWidth}>

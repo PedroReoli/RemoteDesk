@@ -102,8 +102,8 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
         <form onSubmit={request} className="space-y-3">
           <Label htmlFor="received-support-code">Link ou código do convite</Label>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input id="received-support-code" required maxLength={2048} autoComplete="off" spellCheck={false} disabled={busy || active} value={inputCode} onChange={e => setInputCode(e.target.value)} aria-describedby={inputCode && !inviteCode ? 'invite-format-help' : undefined} aria-invalid={!!inputCode && !inviteCode} />
-            <div className="flex gap-2">
+            <Input id="received-support-code" required maxLength={2048} autoComplete="off" spellCheck={false} disabled={busy || active} value={inputCode} onChange={e => setInputCode(e.target.value)} aria-describedby={inputCode && !inviteCode ? 'invite-format-help' : undefined} aria-invalid={!!inputCode && !inviteCode} className="min-h-11 min-w-0" />
+            <div className="flex flex-wrap gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={pasteCode} disabled={busy || active} className="gap-1.5 shrink-0">
                 <Clipboard className="size-3.5" />
                 Colar

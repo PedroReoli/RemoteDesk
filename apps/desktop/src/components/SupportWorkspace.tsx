@@ -94,10 +94,10 @@ export function SupportWorkspace({ initial, peerName, onCipherChange, onDiagnost
           </div>
           <CardDescription>Aprovação do pedido não inicia compartilhamento sozinha. O monitor só é liberado pelo Windows.</CardDescription>
         </div>
-        <Button id="session-stop" size="sm" variant="danger" disabled={busy || !stopAvailable} onClick={() => void stop()} className="gap-1.5 font-semibold">
-          <Square className="size-3.5" />
-          Encerrar atendimento agora
-        </Button>
+        {!isReady && <Button id="session-stop" size="sm" variant="danger" disabled={busy || !stopAvailable} onClick={() => void stop()} className="gap-1.5 font-semibold">
+          <Square className="size-3.5" aria-hidden="true" />
+          Encerrar sessão
+        </Button>}
       </div>
     </CardHeader>
     <CardContent className="space-y-3">
@@ -107,7 +107,7 @@ export function SupportWorkspace({ initial, peerName, onCipherChange, onDiagnost
           : status.nativeError ? 'O compartilhamento foi interrompido. Confira o aplicativo no computador atendido.'
             : 'A conexão foi interrompida. Confira a rede nas duas pontas antes de tentar novamente.'}
       </SupportFailure>}
-      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} onDiagnostic={onDiagnostic} onCopyDiagnostics={onCopyDiagnostics} />}
+      {!error && isReady && <NativeSessionPanel status={status} onUpdate={setStatus} onDiagnostic={onDiagnostic} onCopyDiagnostics={onCopyDiagnostics} peerName={peerName} onStop={() => void stop()} />}
       {!!status.message && <details className="text-xs text-domus-muted"><summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent font-medium">Detalhes técnicos da conexão</summary><p className="mt-1.5 font-mono text-[11px] bg-domus-paper/60 p-2 rounded">{status.message}</p></details>}
     </CardContent>
   </Card>

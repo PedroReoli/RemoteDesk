@@ -159,11 +159,13 @@ export default function SupportApp() {
       setBusy(false)
     }
   }
-  async function toggleProvider(enabled: boolean) {
+  async function toggleProvider(enabled: boolean, openProvider = false) {
     if (busy) return; setBusy(true); setError('')
     try {
       if (!enabled) await clearAccess()
-      setProvider(enabled); savePreference('remotedesk.supportMode', String(enabled)); if (!enabled) setPage('receive')
+      setProvider(enabled); savePreference('remotedesk.supportMode', String(enabled))
+      if (!enabled) setPage('receive')
+      else if (openProvider) setPage('provide')
       setNotice(enabled ? 'Modo prestador ativado. Entre em Prestar suporte com sua conta.' : 'Modo prestador desativado. Este computador ainda pode receber pedidos com sua aprovação.')
       notify({ kind: 'info', message: enabled ? 'Modo prestador ativado.' : 'Modo prestador desativado.' }, 'succeeded')
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
@@ -303,6 +305,10 @@ export default function SupportApp() {
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
         {connectingTo && (!workspace || workspace.state === 'closed') && <SupportConnectionDiagram peer={connectingTo} />}
         {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} peerName={workspace.role === 'operator' && result?.request.id === workspace.requestId ? result.hostname : undefined} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
+        {(page === 'receive' || page === 'provide') && <nav aria-label="Tipo de atendimento" className="domus-connection-switch">
+          <Button type="button" variant={page === 'receive' ? 'secondary' : 'ghost'} aria-current={page === 'receive' ? 'page' : undefined} onClick={() => navigate('receive')}>Receber suporte</Button>
+          <Button type="button" variant={page === 'provide' ? 'secondary' : 'ghost'} aria-current={page === 'provide' ? 'page' : undefined} disabled={busy} onClick={() => provider ? navigate('provide') : void toggleProvider(true, true)}>Prestar suporte</Button>
+        </nav>}
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}

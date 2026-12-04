@@ -72,10 +72,9 @@ Os achados e próximos incrementos estão na [revisão de usabilidade](docs/REVI
 
 - A tela inicial é **Receber suporte**: gerar código, aprovar o pedido no Windows
   e autorizar um monitor. O computador atendido não precisa de e-mail ou senha.
-- Em **Configurações**, ative **Modo prestador de suporte** para mostrar
-  **Prestar suporte** e **Computadores autorizados**. Somente o prestador entra
-  com conta; o primeiro login prepara a chave deste Windows sem rotacionar outra
-  identidade silenciosamente.
+- No Início, use **Prestar suporte** para abrir o login do prestador. Você também
+  pode ativar esse modo em **Configurações**. Somente o prestador entra com conta.
+  O primeiro login prepara a chave deste Windows e preserva outras identidades.
 - Convites são de uso único e duram dez minutos. A opção recorrente vincula uma
   conta/chave de prestador após aprovação local e pode ser revogada pelas duas
   pontas. Não existe acesso desassistido nem segredo vitalício reutilizável.

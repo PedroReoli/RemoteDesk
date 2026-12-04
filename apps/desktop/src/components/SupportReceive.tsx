@@ -154,8 +154,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     {view === 'receive' && <Card as="section" aria-labelledby="receive-title"><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle id="receive-title">Receber suporte neste computador</CardTitle><Badge variant={prepared ? 'success' : 'neutral'}>{prepared ? 'Pronto para receber' : 'Sem conta necessária'}</Badge></div><CardDescription>Gere um convite temporário, envie ao técnico de confiança e aprove o pedido na janela do Windows.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
-        <p className="text-xs leading-5 text-domus-muted">Envie o convite só ao técnico esperado. Você confirma a identidade e escolhe a tela no Windows.</p>
-        <div className="grid gap-5">
+        <div className="grid gap-5 xl:grid-cols-2">
           <ChoiceGroup id="support-kind" label="Tipo de convite" disabled={busy} value={mode} onChange={next => { setMode(next); setAcknowledged(false) }} options={[
             { value: 'ONCE', label: 'Código de uso único', description: 'Para este atendimento.' },
             { value: 'RECURRING', label: 'Prestador recorrente', description: 'Para voltar a pedir suporte.' },
@@ -166,7 +165,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
           ]} />
         </div>
         {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
-        <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" size="lg" className="min-h-12 w-full text-base sm:w-auto" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => { setCodeVisible(false); void create() }}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
+        <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" size="lg" className="min-h-12 w-full text-base sm:min-w-56 sm:w-auto" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => { setCodeVisible(false); void create() }}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
         {code?.code && seconds > 0 && <div className="domus-motion-enter space-y-3.5 rounded-xl border border-domus-accent/40 bg-domus-surface p-4">
           <div className="flex flex-wrap items-center gap-4">
             <SupportComputer label="Este computador" />
@@ -180,7 +179,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
               <Badge variant={seconds < 60 ? 'danger' : 'info'} className="tabular-nums">
                 {seconds < 60 ? `Expirando em ${seconds}s` : `Válido por ${Math.floor(seconds / 60)} min ${seconds % 60} s`}
               </Badge>
-              <span className="text-xs font-medium text-domus-muted">{scopeLabel(code.scope)} · Uso único</span>
+              <span className="text-xs font-medium text-domus-muted">{scopeLabel(code.scope)} · {code.mode === 'ONCE' ? 'Uso único' : 'Recorrente'}</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-domus-border/40">
               <div className={`h-full transition-all duration-1000 ease-linear ${seconds < 60 ? 'bg-domus-danger' : 'bg-domus-accent'}`} style={{ width: `${progressPercent}%` }} />
@@ -198,7 +197,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
             {inviteLink && <Button type="button" size="sm" onClick={() => void copyInviteLink()} className="gap-2">
               <Link2 aria-hidden="true" className="size-3.5" /> Copiar link de convite
             </Button>}
-            <Button variant={inviteLink ? 'secondary' : 'default'} size="sm" onClick={copyCode} className="gap-2">
+            <Button size="sm" onClick={copyCode} className="gap-2">
               {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
               {copied ? 'Código copiado!' : 'Copiar código'}
             </Button>

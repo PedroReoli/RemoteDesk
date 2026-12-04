@@ -5,7 +5,9 @@ import { SupportWorkspace } from '../components/SupportWorkspace'
 import { closeRelay, relayStatus, type RelayStatus } from '../services/relay'
 
 vi.mock('../services/relay', () => ({ relayStatus: vi.fn(), closeRelay: vi.fn() }))
-vi.mock('../components/NativeSessionPanel', () => ({ NativeSessionPanel: () => <div data-testid="session-panel" /> }))
+vi.mock('../components/NativeSessionPanel', () => ({
+  NativeSessionPanel: ({ onStop }: { onStop: () => void }) => <div data-testid="session-panel"><button id="session-stop" onClick={onStop}>Encerrar sessão</button></div>,
+}))
 
 it('keeps the request reference and diagnostics available when relay status fails', async () => {
   const requestId = '9c4fd259-a10a-44e4-8ce7-1c54cac1f54d'
