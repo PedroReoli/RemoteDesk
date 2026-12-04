@@ -1,6 +1,6 @@
 // Test-only subprocess: production relay implementation, simulated DB and identity verifier.
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
-import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, appendFileSync, renameSync } from 'node:fs'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { resolve, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -66,7 +66,8 @@ const relay = createSignalingRelay({ db, verifyToken: (token) => {
 }, tls: { key: readFileSync(key), cert: readFileSync(cert) }, monitorIntervalMs: 30 })
 await new Promise((done) => relay.listen(0, '127.0.0.1', done))
 const port = relay.address().port
-writeFileSync(join(root, 'port'), String(port))
+writeFileSync(join(root, 'port.tmp'), String(port))
+renameSync(join(root, 'port.tmp'), join(root, 'port'))
 const peerRole = nativeRole === 'agent' ? 'operator' : 'agent'
 // Test-only malicious relay injection: bypass forwarding to exercise the native
 // receiver independently of the production relay's rejection of plaintext data.
