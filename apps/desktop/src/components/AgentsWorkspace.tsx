@@ -93,7 +93,6 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
     <div className="space-y-4">
       {connectionCard}
 
-      {/* Central de Sessão (sempre visível e compacta) */}
       <Card as="section" aria-labelledby="agents-session-title">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -106,7 +105,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                   {pairing.status === 'off' ? 'Desligada' : session?.revoked ? 'Revogada' : !connected ? 'Aguardando cliente' : session.controlPaused ? 'Controle pausado' : 'Conectada'}
                 </Badge>
               </div>
-              <p className="text-xs text-domus-muted">{clientLabel}</p>
+              {connected && <p className="break-words text-xs text-domus-muted">{clientLabel}</p>}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -125,7 +124,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
           </div>
 
-          <div aria-label="Resumo da sessão do agente" className="grid grid-cols-2 gap-3 rounded-lg border border-domus-border/70 bg-domus-bg/40 px-3 py-2 text-xs sm:grid-cols-4">
+          <div aria-label="Resumo da sessão do agente" className="grid grid-cols-2 gap-3 border-t border-domus-border/70 pt-3 text-xs sm:grid-cols-4">
             <div><span className="text-domus-muted">Perfil ativo</span><p className="font-semibold text-domus-ink">{activePreset ? PROFILE_LABEL[activePreset] : !connected ? '—' : fullNeedsMonitor ? 'Monitores pendentes' : 'Aguardando autorização'}</p><p className="text-domus-muted">{authorizedCount} de 8 permissões</p></div>
             <div><span className="text-domus-muted">Monitores autorizados</span><p className="font-semibold text-domus-ink">{activeMonitors.length}</p></div>
             <div className="min-w-0"><span className="text-domus-muted">Monitor em foco</span><p className="break-words font-semibold text-domus-ink">{focusedMonitor?.name ?? 'Nenhum'}</p></div>

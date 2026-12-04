@@ -41,8 +41,23 @@ export function SupportSettings({
   }
 
   return (
-    <div className="domus-motion-enter space-y-3">
-      <Card as="section" aria-labelledby="settings-theme-title">
+    <div className="domus-motion-enter space-y-4">
+      <nav aria-label="Seções de configurações" className="flex flex-wrap gap-x-4 gap-y-2 border-b border-domus-border pb-3">
+        {[
+          ['settings-theme', 'Aparência'],
+          ['settings-use', 'Atendimento e inicialização'],
+          ['settings-update', 'Atualizações'],
+          ['settings-server', 'Servidor'],
+          ...(onCopyDiagnostics ? [['settings-diagnostics', 'Diagnóstico']] : []),
+        ].map(([id, label]) => (
+          <Button key={id} type="button" variant="ghost" size="sm" onClick={() => {
+            const section = document.getElementById(id)
+            section?.focus({ preventScroll: true })
+            section?.scrollIntoView({ block: 'start' })
+          }}>{label}</Button>
+        ))}
+      </nav>
+      <Card as="section" id="settings-theme" tabIndex={-1} aria-labelledby="settings-theme-title">
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle id="settings-theme-title">Aparência</CardTitle>
           <div className="flex items-center gap-2">
@@ -56,7 +71,7 @@ export function SupportSettings({
           </div>
         </CardContent>
       </Card>
-      <Card as="section" aria-labelledby="settings-use-title">
+      <Card as="section" id="settings-use" tabIndex={-1} aria-labelledby="settings-use-title">
         <CardHeader>
           <CardTitle id="settings-use-title" className="flex items-center gap-2">
             <ShieldCheck className="size-4 text-domus-accent" aria-hidden="true" />
@@ -92,7 +107,7 @@ export function SupportSettings({
         </CardContent>
       </Card>
 
-      <Card as="section" aria-labelledby="settings-update-title">
+      <Card as="section" id="settings-update" tabIndex={-1} aria-labelledby="settings-update-title">
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1.5">
             <CardTitle id="settings-update-title" className="flex items-center gap-2">
@@ -105,7 +120,7 @@ export function SupportSettings({
         </CardContent>
       </Card>
 
-      <Card as="section" aria-labelledby="settings-server-title">
+      <Card as="section" id="settings-server" tabIndex={-1} aria-labelledby="settings-server-title">
         <CardHeader>
           <CardTitle id="settings-server-title" className="flex items-center gap-2">
             <Server className="size-4 text-domus-accent" aria-hidden="true" />
@@ -131,7 +146,7 @@ export function SupportSettings({
         </CardContent>
       </Card>
       {mcpPairing}
-      {onCopyDiagnostics && <Card as="section" aria-labelledby="settings-diagnostics-title">
+      {onCopyDiagnostics && <Card as="section" id="settings-diagnostics" tabIndex={-1} aria-labelledby="settings-diagnostics-title">
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <CardTitle id="settings-diagnostics-title">Diagnóstico da sessão</CardTitle>

@@ -22,6 +22,7 @@ export interface TutorialCoachmarkProps {
 
 export function TutorialCoachmark({ active, index, scope, page, provider, navigate, onNext, onPrevious, onGoTo, onRestart, onTargetUnavailable, onSkip, onFinish }: TutorialCoachmarkProps) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const popup = useRef<HTMLElement>(null)
   const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null)
   const [hasTarget, setHasTarget] = useState(false)
   const unavailableStep = useRef<TutorialStepId | null>(null)
@@ -44,12 +45,19 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
         highlighted = targetElement
       }
       const rect = targetElement?.getBoundingClientRect()
-      const hasRoom = rect && window.innerWidth >= 840 && rect.right + 410 < window.innerWidth && rect.top < window.innerHeight - 60 && rect.bottom > 0
-      const left = rect ? Math.round(rect.right + 16) : 0
-      const top = rect ? Math.round(Math.max(16, Math.min(rect.top, window.innerHeight - 300))) : 0
-      setAnchor(previous => hasRoom
-        ? previous?.left === left && previous?.top === top ? previous : { left, top }
-        : null)
+      const width = Math.min(352, window.innerWidth - 24)
+      const height = popup.current?.offsetHeight || 260
+      const clamp = (value: number, limit: number) => Math.round(Math.max(12, Math.min(value, limit)))
+      let next: typeof anchor = null
+      if (rect && rect.width > 0 && rect.height > 0 && rect.top < window.innerHeight && rect.bottom > 0) {
+        const left = clamp(rect.left, window.innerWidth - width - 12)
+        const top = clamp(rect.top, window.innerHeight - height - 12)
+        if (rect.right + width + 24 <= window.innerWidth) next = { left: Math.round(rect.right + 12), top }
+        else if (rect.left >= width + 24) next = { left: Math.round(rect.left - width - 12), top }
+        else if (rect.bottom + height + 24 <= window.innerHeight) next = { left, top: Math.round(rect.bottom + 12) }
+        else if (rect.top >= height + 24) next = { left, top: Math.round(rect.top - height - 12) }
+      }
+      setAnchor(previous => previous?.left === next?.left && previous?.top === next?.top ? previous : next)
       if (targetElement) unavailableStep.current = null
       else if (unavailableStep.current !== step.id) {
         unavailableStep.current = step.id
@@ -71,7 +79,7 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
   if (!active || !step) return null
   const last = index === TUTORIAL_STEPS.length - 1
   return createPortal(
-    <section className="domus-coachmark domus-motion-enter p-4" role="dialog" aria-label="Tutorial guiado" style={anchor ? { ...anchor, right: 'auto', bottom: 'auto', maxHeight: `calc(100dvh - ${anchor.top + 16}px)` } : undefined} onKeyDown={event => {
+    <section ref={popup} className="domus-coachmark domus-motion-enter p-4" role="dialog" aria-label="Tutorial guiado" style={anchor ? { ...anchor, right: 'auto', bottom: 'auto', maxHeight: `calc(100dvh - ${anchor.top + 12}px)` } : undefined} onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         onSkip()
@@ -88,7 +96,7 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
           <p className="domus-coachmark__step">Passo {index + 1} de {TUTORIAL_STEPS.length}</p>
           <h2 ref={heading} tabIndex={-1} className="mt-2 rounded text-xl font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-domus-accent">{step.title}</h2>
         </div>
-        <Button type="button" variant="ghost" size="sm" onClick={onSkip}>Pular</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onSkip}>Fechar</Button>
       </div>
       <div className="mt-3 h-1 overflow-hidden rounded-full bg-domus-border/60" aria-hidden="true">
         <div className="h-full rounded-full bg-domus-accent" style={{ width: `${(index + 1) / TUTORIAL_STEPS.length * 100}%` }} />

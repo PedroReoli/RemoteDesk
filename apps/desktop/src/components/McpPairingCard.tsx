@@ -19,10 +19,10 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
   const keyInput = useRef<HTMLInputElement>(null)
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title">
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle id="mcp-pairing-title" className="flex items-center gap-2">
-            <Plug className="size-4 text-domus-cyan" aria-hidden="true" /> Pareamento MCP
+            <Plug className="size-4 text-domus-accent" aria-hidden="true" /> Pareamento MCP
           </CardTitle>
           <Badge variant={paired ? 'success' : 'neutral'}>
             {paired ? 'Conectado' : running ? 'Aguardando cliente' : 'Desligado'}
