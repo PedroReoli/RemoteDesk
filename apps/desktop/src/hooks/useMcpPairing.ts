@@ -171,7 +171,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
   const [preferences, setPreferences] = useState(readAgentPreferences)
-  const { profile: profileChoice, monitorId: preparedMonitor, durationMinutes } = preferences
+  const { profile: profileChoice, monitorId: preparedMonitor, durationMinutes, remember: rememberDecision } = preferences
   const [pendingProfile, setPendingProfile] = useState<{ choice: AgentProfileChoice; monitorId?: number; monitorIds?: number[] } | null>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
   const [controlBar, setControlBar] = useState<ControlBarSnapshot | null>(null)
@@ -180,6 +180,9 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const observeSession = inspectAgents || pendingProfile !== null
   useEffect(() => { writeAgentPreferences(preferences) }, [preferences])
 
+  function setRememberDecision(remember: boolean) {
+    setPreferences(previous => ({ ...previous, remember }))
+  }
   function setPreparedMonitor(monitorId: number | null) {
     setPreferences(previous => ({ ...previous, monitorId }))
   }
@@ -565,6 +568,6 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, profileChoice, preparedMonitor, setPreparedMonitor, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, profileChoice, rememberDecision, setRememberDecision, preparedMonitor, setPreparedMonitor, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, clearAgentAudit, addWorkspace, removeWorkspace }
 }

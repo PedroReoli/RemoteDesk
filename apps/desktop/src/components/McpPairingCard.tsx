@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { Copy, Download, Eye, EyeOff, Plug, Power, Settings2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Copy, Download, Eye, EyeOff, Plug, Power, Settings2, X } from 'lucide-react'
 import { getApprovalCode, getPairingConfig, type useMcpPairing } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
 import { Card, CardContent, CardTitle } from './ui/card'
@@ -7,16 +8,58 @@ import { Badge } from './ui/badge'
 import { ConfirmAction } from './ui/confirm-action'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
+import { Checkbox } from './ui/checkbox'
 
 type Pairing = ReturnType<typeof useMcpPairing>
-export function McpPairingCard({ pairing }: { pairing: Pairing }) {
+export function McpPairingCard({ pairing, alwaysOn, onAlwaysOnChange }: {
+  pairing: Pairing
+  alwaysOn: boolean
+  onAlwaysOnChange: (enabled: boolean) => void
+}) {
   const running = pairing.status !== 'off'
   const paired = pairing.status === 'paired'
   const [showConnectionDetails, setShowConnectionDetails] = useState(false)
   const [mode, setMode] = useState<'pc' | 'tunnel'>('pc')
   const visibleMode = running ? (pairing.tunnel || mode === 'tunnel' && !pairing.webUrl ? 'tunnel' : 'pc') : mode
-  const tunnelForm = useRef<HTMLFormElement>(null)
   const keyInput = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  function closeOptions() {
+    setShowConnectionDetails(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  useLayoutEffect(() => {
+    if (!showConnectionDetails || !trigger.current || !popup.current) return
+    const anchor = trigger.current
+    const panel = popup.current
+    function position() {
+      const rect = anchor.getBoundingClientRect()
+      const width = Math.min(544, window.innerWidth - 24)
+      const below = window.innerHeight - rect.bottom - 20
+      const above = rect.top - 20
+      const placeAbove = below < 300 && above > below
+      panel.style.width = `${width}px`
+      panel.style.left = `${Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))}px`
+      panel.style.maxHeight = `${Math.max(0, placeAbove ? above : below)}px`
+      panel.style.top = placeAbove ? 'auto' : `${rect.bottom + 8}px`
+      panel.style.bottom = placeAbove ? `${window.innerHeight - rect.top + 8}px` : 'auto'
+    }
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !anchor.contains(event.target) && !panel.contains(event.target)) {
+        setShowConnectionDetails(false)
+      }
+    }
+    position()
+    panel.focus({ preventScroll: true })
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    document.addEventListener('pointerdown', dismissOutside)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+      document.removeEventListener('pointerdown', dismissOutside)
+    }
+  }, [showConnectionDetails])
   return (
     <Card as="section" aria-labelledby="mcp-pairing-title" className="shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -32,19 +75,34 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
           {running ? <ConfirmAction size="sm" variant="danger" disabled={pairing.busy} heading="Desligar MCP?" consequence="O servidor será desligado. O cliente perderá a conexão e as permissões desta sessão." onConfirm={() => { setShowConnectionDetails(false); void pairing.change(false) }}>
             <Power aria-hidden="true" /> Desligar MCP
           </ConfirmAction> : <Button type="button" size="sm" disabled={pairing.busy} onClick={() => {
-            if (mode === 'tunnel') {
-              if (tunnelForm.current) tunnelForm.current.requestSubmit()
-              else setShowConnectionDetails(true)
-            }
+            if (mode === 'tunnel') setShowConnectionDetails(true)
             else void pairing.change(true)
           }}><Power aria-hidden="true" /> Ligar MCP</Button>}
-          <Button type="button" size="sm" variant="outline" aria-expanded={showConnectionDetails} aria-controls="mcp-pairing-details" onClick={() => setShowConnectionDetails(open => !open)}>
+          <Button ref={trigger} type="button" size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={showConnectionDetails} aria-controls={showConnectionDetails ? 'mcp-pairing-details' : undefined} onClick={() => setShowConnectionDetails(open => !open)}>
             <Settings2 aria-hidden="true" /> Opções
           </Button>
         </div>
       </div>
-      <div id="mcp-pairing-details" hidden={!showConnectionDetails}>
-      {showConnectionDetails && <CardContent className="domus-motion-enter space-y-3 border-t border-domus-border pt-4">
+      {showConnectionDetails && createPortal(
+        <div ref={popup} id="mcp-pairing-details" role="dialog" aria-labelledby="mcp-options-title" tabIndex={-1} className="domus-mcp-options" onBlur={event => {
+          if (event.relatedTarget && event.relatedTarget !== trigger.current && !event.currentTarget.contains(event.relatedTarget)) {
+            setShowConnectionDetails(false)
+          }
+        }} onKeyDown={event => {
+          if (event.key === 'Escape') { event.stopPropagation(); closeOptions() }
+        }}>
+        <div className="domus-mcp-options__header">
+          <h3 id="mcp-options-title">Opções de pareamento</h3>
+          <Button type="button" size="icon" variant="ghost" aria-label="Fechar opções do MCP" onClick={closeOptions}><X aria-hidden="true" /></Button>
+        </div>
+        <CardContent className="space-y-3 pt-3">
+        <Label className="flex items-start gap-2 rounded-lg border border-domus-border p-3">
+          <Checkbox checked={alwaysOn} onChange={event => onAlwaysOnChange(event.target.checked)} />
+          <span>
+            Manter MCP ligado enquanto o app estiver aberto
+            <small className="mt-1 block font-normal leading-snug text-domus-muted">Inicia o servidor neste PC ao abrir. Na bandeja, as permissões da sessão continuam valendo até expirar ou você encerrar a sessão.</small>
+          </span>
+        </Label>
         {!running && <fieldset disabled={pairing.busy} className="flex flex-wrap gap-2">
           <legend className="sr-only">Modo de conexão MCP</legend>
           <Button type="button" size="sm" aria-pressed={mode === 'pc'} variant={mode === 'pc' ? 'secondary' : 'outline'} onClick={() => setMode('pc')}>Servidor neste PC</Button>
@@ -74,7 +132,7 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
               <Button type="button" onClick={() => void pairing.openTunnelPage('chat_gpt')}>Abrir Plugins no ChatGPT</Button>
             </div>
           ) : (
-            <form ref={tunnelForm} className="space-y-3" onSubmit={event => {
+            <form className="space-y-3" onSubmit={event => {
               event.preventDefault()
               const id = new FormData(event.currentTarget).get('tunnel-id')
               const key = keyInput.current?.value ?? ''
@@ -108,8 +166,8 @@ export function McpPairingCard({ pairing }: { pairing: Pairing }) {
         {visibleMode === 'tunnel' && <Button type="button" variant="ghost" size="sm" disabled={pairing.busy} onClick={() => void pairing.exportFile('chat_gpt')}>
           <Download aria-hidden="true" /> Exportar assistente manual do túnel
         </Button>}
-      </CardContent>}
-      </div>
+        </CardContent>
+        </div>, document.body)}
     </Card>
   )
 }

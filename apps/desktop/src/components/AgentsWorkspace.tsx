@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, Clock, FolderOpen, Monitor, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
+import { Activity, Check, Clock, FolderOpen, Monitor, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, AgentProfileChoice, useMcpPairing } from '../hooks/useMcpPairing'
 import { AuthorizedAppsManager } from './AuthorizedAppsManager'
 import { AgentDiagnostics } from './AgentDiagnostics'
@@ -68,6 +68,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const activeMonitors = connected ? session.approvedMonitors : []
   const fullNeedsMonitor = effectivePreset === 'full' && (!session?.selectedMonitor || !activeMonitors.length)
   const activePreset = fullNeedsMonitor ? null : effectivePreset
+  const selectedPreset = chosenPreset ?? activePreset
   const focusedMonitor = connected && session.selectedMonitor && activeMonitors.includes(session.selectedMonitor.id)
     ? session.selectedMonitor : null
   const canAuthorizeSavedFull = connected && (chosenPreset === 'full' || effectivePreset === 'full') && activePreset !== 'full'
@@ -209,16 +210,16 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
         </div>
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
-            <Button type="button" aria-pressed={(chosenPreset ?? activePreset) === 'low'} variant={(chosenPreset ?? activePreset) === 'low' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('low', LOW_RISK_PERMS)}>
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco</span>
+            <Button type="button" aria-pressed={selectedPreset === 'low'} data-selected={selectedPreset === 'low'} variant="outline" disabled={pairing.busy} className="domus-agent-profile h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('low', LOW_RISK_PERMS)}>
+              <span className="flex w-full items-center gap-1.5 text-xs font-semibold"><Shield className="size-3.5 shrink-0" aria-hidden="true" /> Baixo risco {selectedPreset === 'low' && <Check className="ml-auto text-domus-accent" aria-hidden="true" />}</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Consulta de sistema e processos.</span>
             </Button>
-            <Button type="button" aria-pressed={activePreset === 'full' || (pairing.profilePending && chosenPreset === 'full')} variant={activePreset === 'full' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('full', FULL_PERMS)}>
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
+            <Button type="button" aria-pressed={selectedPreset === 'full'} data-selected={selectedPreset === 'full'} variant="outline" disabled={pairing.busy} className="domus-agent-profile h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => chooseProfile('full', FULL_PERMS)}>
+              <span className="flex w-full items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo {selectedPreset === 'full' && <Check className="ml-auto text-domus-accent" aria-hidden="true" />}</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos, catálogo e navegador isolado. Arquivos nas pastas autorizadas.</span>
             </Button>
-            <Button ref={customTrigger} type="button" aria-expanded={customOpen} aria-controls={customOpen ? 'custom-permissions-drawer' : undefined} variant={(chosenPreset ?? activePreset) === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(choice?.profile === 'custom' ? choice.permissions : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
-              <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
+            <Button ref={customTrigger} type="button" aria-expanded={customOpen} aria-controls={customOpen ? 'custom-permissions-drawer' : undefined} aria-pressed={selectedPreset === 'custom'} data-selected={selectedPreset === 'custom'} variant="outline" disabled={pairing.busy} className="domus-agent-profile h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(choice?.profile === 'custom' ? choice.permissions : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
+              <span className="flex w-full items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado… {selectedPreset === 'custom' && <Check className="ml-auto text-domus-accent" aria-hidden="true" />}</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Escolha cada permissão.</span>
             </Button>
           </div>
@@ -226,7 +227,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             <span role="status" className="text-domus-muted">
               {pairing.profilePending && chosenPreset && <span className="mr-3 font-medium text-domus-ink">{PROFILE_LABEL[chosenPreset]} · {connected ? 'selecione o perfil para autorizar.' : 'aguardando cliente.'}</span>}
               {fullNeedsMonitor ? 'Completo · compartilhamento de monitores pendente.' : activePreset ? `Perfil ativo: ${PROFILE_LABEL[activePreset]}` : chosenPreset && !pairing.profilePending
-                ? `Perfil salvo: ${PROFILE_LABEL[chosenPreset]}. Selecione-o para solicitar acesso.`
+                ? `Perfil ${pairing.rememberDecision ? 'salvo' : 'selecionado'}: ${PROFILE_LABEL[chosenPreset]}. Selecione-o para solicitar acesso.`
                 : 'Nenhuma permissão concedida.'}
             </span>
             {pairing.profilePending && <Button type="button" size="sm" variant="ghost" onClick={pairing.cancelProfileRequest}>Cancelar solicitação</Button>}
@@ -238,6 +239,12 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               <Button key={label} type="button" size="sm" variant={pairing.durationMinutes === mins ? 'default' : 'outline'} disabled={pairing.busy} onClick={() => void pairing.setSessionDuration(mins)}>{label}</Button>
             ))}
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox checked={pairing.rememberDecision} onChange={event => pairing.setRememberDecision(event.target.checked)} />
+            <span>Lembrar minha decisão neste PC
+              <small className="mt-1 block text-xs text-domus-muted">Guarda o perfil, a duração e os monitores escolhidos. Cada nova sessão ainda pede autorização.</small>
+            </span>
+          </label>
         </div>
         {effectivePerms?.screenView && <p className="text-sm text-domus-muted">
           Troque o monitor em foco ou retire acesso em <Button type="button" size="sm" variant="outline" onClick={() => setPanel('monitors')}>Monitores</Button>.

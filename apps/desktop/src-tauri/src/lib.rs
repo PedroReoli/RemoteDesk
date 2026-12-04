@@ -118,7 +118,9 @@ pub fn run() {
             }
             let relay = window.app_handle().state::<relay_client::RelayState>();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                window.state::<mcp_local::LocalMcp>().stop();
+                let mcp = window.state::<mcp_local::LocalMcp>();
+                mcp.on_main_window_close();
+                safety_tray::update_mcp_status(window.app_handle(), mcp.status());
                 relay.stop_for_request(None);
                 api.prevent_close();
                 let window = window.clone();
@@ -141,6 +143,7 @@ pub fn run() {
                 });
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<mcp_local::LocalMcp>().stop();
+                safety_tray::update_mcp_status(window.app_handle(), mcp_local::PairingStatus::Off);
                 relay.stop_for_request(None);
             }
         })
@@ -183,6 +186,7 @@ pub fn run() {
                 mcp_local::mcp_local_status,
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,
+                mcp_local::mcp_set_keep_in_tray,
                 mcp_agent_ipc::mcp_agent_session_snapshot,
                 mcp_agent_ipc::mcp_agent_audit_log,
                 mcp_agent_ipc::mcp_agent_clear_audit,

@@ -30,15 +30,15 @@ async function render() {
   const root = createRoot(container)
   await act(async () => root.render(<SupportApp />))
   const click = async (label: string) => {
-    const buttons = [...container.querySelectorAll('button'), ...document.querySelectorAll<HTMLButtonElement>('.domus-agent-drawer button')]
+    const buttons = [...container.querySelectorAll('button'), ...document.querySelectorAll<HTMLButtonElement>('.domus-agent-drawer button, .domus-mcp-options button')]
     const button = buttons.find(b => !b.closest('[hidden]') && (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)
     expect(button).toBeDefined(); await act(async () => button!.click())
   }
   const fill = async (id: string, value: string) => {
-    const input = container.querySelector(id) as HTMLInputElement
+    const input = document.querySelector(id) as HTMLInputElement
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) })
   }
-  const submit = async (id: string) => { await act(async () => container.querySelector(id)!.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) }
+  const submit = async (id: string) => { await act(async () => document.querySelector(id)!.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) }
   const cleanup = async () => { await act(async () => root.unmount()); container.remove() }
   return { container, click, fill, submit, cleanup }
 }
@@ -96,15 +96,19 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     await view.click('Ligar MCP')
     expect(view.container.textContent).not.toContain('http://127.0.0.1:12345/mcp')
     await view.click('Opções')
-    expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
-    expect(view.container.textContent).not.toContain('masked-fixture')
+    const options = document.getElementById('mcp-pairing-details')!
+    expect(options.parentElement).toBe(document.body)
+    expect(options.textContent).toContain('http://127.0.0.1:12345/mcp')
+    expect(options.textContent).not.toContain('masked-fixture')
     await view.click('Mostrar chave')
-    expect(view.container.textContent).toContain('masked-fixture')
+    expect(options.textContent).toContain('masked-fixture')
     await act(async () => window.dispatchEvent(new Event('blur')))
-    expect(view.container.textContent).not.toContain('masked-fixture')
+    expect(options.textContent).not.toContain('masked-fixture')
     await view.click('VS Code (.json)')
     expect(invoke).toHaveBeenCalledWith('export_mcp_file', { format: 'vs_code' })
-    await view.click('Opções')
+    await act(async () => options.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(document.getElementById('mcp-pairing-details')).toBeNull()
+    expect(document.activeElement?.textContent?.trim()).toBe('Opções')
     status = 'paired'
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
     expect(fullBtn().disabled).toBe(false)
@@ -129,8 +133,9 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     await act(async () => { await vi.advanceTimersByTimeAsync(4500) })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'mcp_agent_grant_permissions')).toHaveLength(1)
     await view.click('Opções')
-    expect(view.container.textContent).toContain('http://127.0.0.1:12345/mcp')
-    await view.click('Opções')
+    expect(document.getElementById('mcp-pairing-details')?.textContent).toContain('http://127.0.0.1:12345/mcp')
+    await act(async () => view.container.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+    expect(document.getElementById('mcp-pairing-details')).toBeNull()
     await view.click('Monitores')
     expect(view.container.querySelector('[aria-label="Monitores autorizados"]')?.textContent).not.toContain('Liberar monitor')
     expect(invoke).not.toHaveBeenCalledWith('mcp_agent_set_monitor_authorization', expect.anything())
@@ -206,6 +211,36 @@ it('restores profile, monitor and duration after reopening without granting acce
   } finally { await reopened.cleanup() }
 })
 
+it('lets the user forget the saved choice and configures MCP continuity independently', async () => {
+  native()
+  vi.useFakeTimers()
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_local_status') return 'off'
+    if (command === 'mcp_pc_start') return 'waiting'
+    if (command === 'host_consent_status') return []
+    return null
+  })
+  const view = await render()
+  try {
+    await view.click('Agentes')
+    const full = Array.from(view.container.querySelectorAll('button')).find(button => button.textContent?.trim().startsWith('Completo'))!
+    await act(async () => full.click())
+    const remember = view.container.querySelector<HTMLInputElement>('.domus-agent-profile')!
+      .closest('.grid')!.parentElement!.querySelector<HTMLInputElement>('input[type=checkbox]')!
+    expect(remember.checked).toBe(true)
+    await act(async () => remember.click())
+    expect(full.getAttribute('aria-pressed')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('domus.agent.preferences.v1')!)).toEqual({ remember: false })
+    await view.click('Opções')
+    const keep = document.querySelector<HTMLInputElement>('#mcp-pairing-details input[type=checkbox]')!
+    await act(async () => keep.click())
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(invoke).toHaveBeenCalledWith('mcp_set_keep_in_tray', { enabled: true })
+    expect(invoke).toHaveBeenCalledWith('mcp_pc_start')
+    expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
+  } finally { await view.cleanup() }
+})
+
 it('shows an OAuth URL separately from the local pairing credentials', async () => {
   native()
   let started = false
@@ -224,7 +259,7 @@ it('shows an OAuth URL separately from the local pairing credentials', async () 
     await view.click('Ligar MCP')
     expect(view.container.textContent).not.toContain('https://desk.example.invalid/mcp')
     await view.click('Opções')
-    const local = view.container.querySelector('[aria-labelledby="mcp-pc-title"]')!
+    const local = document.querySelector('[aria-labelledby="mcp-pc-title"]')!
     expect(local.textContent).toContain('https://desk.example.invalid/mcp')
     expect(local.textContent).not.toContain('127.0.0.1')
     expect(view.container.textContent).not.toContain('Chave temporária')
@@ -253,7 +288,7 @@ it('offers the managed tunnel ID as the ChatGPT Web connection value', async () 
     await view.click('Agentes')
     await view.click('Opções')
     await view.click('Túnel da OpenAI')
-    const web = view.container.querySelector('[aria-labelledby="mcp-web-title"]')!
+    const web = document.querySelector('[aria-labelledby="mcp-web-title"]')!
     expect(web.textContent).not.toContain('127.0.0.1')
     await view.fill('#mcp-tunnel-id', id)
     await view.fill('#mcp-tunnel-key', 'fixture')

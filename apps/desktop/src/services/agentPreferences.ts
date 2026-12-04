@@ -7,13 +7,14 @@ const permissionKeys: (keyof AgentPermissions)[] = [
 ]
 
 export interface AgentPreferences {
+  remember: boolean
   profile: AgentProfileChoice | null
   monitorId: number | null
   customMonitorIds: number[]
   durationMinutes: number | null
 }
 
-const defaults: AgentPreferences = { profile: null, monitorId: null, customMonitorIds: [], durationMinutes: 30 }
+const defaults: AgentPreferences = { remember: true, profile: null, monitorId: null, customMonitorIds: [], durationMinutes: 30 }
 const isMonitorId = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 0 && id <= 0xffffffff
 
@@ -21,6 +22,7 @@ export function readAgentPreferences(): AgentPreferences {
   try {
     const data = JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<AgentPreferences> | null
     if (!data || typeof data !== 'object') return defaults
+    if (data.remember === false) return { ...defaults, remember: false }
     const choice = data.profile
     let profile = null
     if (choice && ['low', 'full', 'custom'].includes(choice.profile) &&
@@ -34,6 +36,7 @@ export function readAgentPreferences(): AgentPreferences {
     const id = data.monitorId
     const duration = data.durationMinutes
     return {
+      remember: true,
       profile,
       monitorId: isMonitorId(id) ? id : null,
       customMonitorIds: Array.isArray(data.customMonitorIds) ? [...new Set(data.customMonitorIds.filter(isMonitorId))] : [],
@@ -46,5 +49,7 @@ export function readAgentPreferences(): AgentPreferences {
 }
 
 export function writeAgentPreferences(preferences: AgentPreferences) {
-  try { window.localStorage.setItem(key, JSON.stringify(preferences)) } catch { /* Keep the choices in memory. */ }
+  try {
+    window.localStorage.setItem(key, JSON.stringify(preferences.remember ? preferences : { remember: false }))
+  } catch { /* Keep the choices in memory. */ }
 }

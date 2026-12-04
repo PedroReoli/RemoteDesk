@@ -86,16 +86,34 @@ export default function SupportApp() {
   const pairing = useMcpPairing(shellEvent, page === 'agents')
   const changeMcp = pairing.change
   const mcpAutoStarted = useRef(false)
+  const view = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const node = view.current
+    if (!animateViews || !node?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const animation = node.animate([{ opacity: 0.8 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+    void animation.finished.catch(() => { /* Navigation can cancel the transition. */ })
+    return () => animation.cancel()
+  }, [page, animateViews])
   useEffect(() => {
     if (!hasNativeAgent()) return
     void invoke<boolean>('get_windows_autostart').then(v => setAutostart(v === true)).catch(() => {})
   }, [])
   useEffect(() => {
-    if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current || pairing.status !== 'off') return
+    if (!hasNativeAgent()) return
+    void invoke('mcp_set_keep_in_tray', { enabled: alwaysOnMcp }).catch(err => setError(errorMessage(err)))
+  }, [alwaysOnMcp])
+  useEffect(() => {
+    if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current) return
+    if (pairing.status !== 'off') { mcpAutoStarted.current = true; return }
     const delay = import.meta.env.VITEST ? 0 : 1200
     const timer = window.setTimeout(() => { mcpAutoStarted.current = true; void changeMcp(true) }, delay)
     return () => window.clearTimeout(timer)
   }, [alwaysOnMcp, changeMcp, pairing.status])
+  function toggleAlwaysOnMcp(enabled: boolean) {
+    mcpAutoStarted.current = false
+    setAlwaysOnMcp(enabled)
+    savePreference('remotedesk.alwaysOnMcp', String(enabled))
+  }
   const receiving = page !== 'provide' && page !== 'connections'
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
     const event = record({ screen: pageRef.current, action: 'toast_show', outcome, correlationId: input.correlationId, detail: { kind: input.kind ?? 'info' } })
@@ -283,7 +301,7 @@ export default function SupportApp() {
     onToggleFullWidth={() => changeWidth(!fullWidth)}
     onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}
   >
-      <main className={cn('domus-main', !fullWidth && 'domus-main--contained')} aria-busy={busy}>
+      <main ref={view} className={cn('domus-main', !fullWidth && 'domus-main--contained')} aria-busy={busy}>
         <UpdateNotification apiUrl={apiUrl} currentVersion={APP_VERSION} manualTrigger={updateTrigger} showManualFeedback={page === 'settings'} />
         {hasNativeAgent() && <NativeSessionIndicator />}
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
@@ -304,7 +322,7 @@ export default function SupportApp() {
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
-        {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} /> : null} />}
+        {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} alwaysOn={alwaysOnMcp} onAlwaysOnChange={toggleAlwaysOnMcp} /> : null} />}
         {page === 'about' && <AboutRemoteDesk version={APP_VERSION} onConnection={() => navigate('receive')} onTutorial={() => {
           const trigger = document.activeElement
           shellTutorial.start(trigger instanceof HTMLElement ? trigger : null)
@@ -335,12 +353,7 @@ export default function SupportApp() {
                 .catch(err => setError(errorMessage(err)))
             }}
             alwaysOnMcp={alwaysOnMcp}
-            onToggleAlwaysOnMcp={enabled => {
-              setAlwaysOnMcp(enabled)
-              savePreference('remotedesk.alwaysOnMcp', String(enabled))
-              if (enabled && pairing.status === 'off') void pairing.change(true)
-              setNotice(enabled ? 'Servidor HTTPS do agente será iniciado automaticamente ao abrir o app.' : 'Inicialização automática do servidor HTTPS desativada.')
-            }}
+            onToggleAlwaysOnMcp={toggleAlwaysOnMcp}
             onCopyDiagnostics={() => copyDiagnostics(workspace?.requestId)}
           />
         )}

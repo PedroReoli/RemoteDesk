@@ -18,11 +18,11 @@ Em **Permissões → Personalizado**, ajuste as opções no painel à direita. U
 
 Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar Completo nesta sessão** fica disponível na própria aba **Monitores**. A ferramenta MCP de seleção só alterna entre monitores já autorizados.
 
-O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
+Com **Lembrar minha decisão neste PC** marcado, o app guarda o perfil, o monitor preferido, os monitores do perfil personalizado e a duração. Desmarque para limpar essas escolhas ao reabrir. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
 
 O catálogo permanece estável durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo as ferramentas ou os argumentos de um release anterior.
 
-Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
+Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento em um painel flutuante. **Manter MCP ligado enquanto o app estiver aberto** inicia o servidor neste PC ao abrir e mantém a conexão quando a janela vai para a bandeja. As permissões ativas seguem a validade da sessão. Confira o estado na bandeja e use **Desligar servidor MCP** para encerrar a conexão e revogar o acesso sem fechar o app. **Sair com segurança** também desliga o servidor. O terminal de auditoria fica ao final da tela **Agentes**.
 
 O topo de **Agentes** mostra o cliente, o perfil ativo, quantos monitores estão autorizados e qual está em foco. Se o Completo estiver salvo e o cliente já tiver conectado, use **Autorizar Completo nesta sessão** no topo.
 
