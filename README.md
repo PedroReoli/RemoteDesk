@@ -70,9 +70,9 @@ Os achados e próximos incrementos estão na [revisão de usabilidade](docs/REVI
 
 ## Suporte simplificado
 
-- A tela inicial é **Receber suporte**: gerar código, aprovar o pedido no Windows
-  e autorizar um monitor. O computador atendido não precisa de e-mail ou senha.
-- No Início, use **Prestar suporte** para abrir o login do prestador. Você também
+- Em **Conexão → Receber suporte**, gere um código, revise o pedido no Windows
+  e autorize um monitor. O computador atendido não precisa de e-mail ou senha.
+- Em **Conexão → Prestar suporte**, abra o login do prestador. Você também
   pode ativar esse modo em **Configurações**. Somente o prestador entra com conta.
   O primeiro login prepara a chave deste Windows e preserva outras identidades.
 - Convites são de uso único e duram dez minutos. A opção recorrente vincula uma

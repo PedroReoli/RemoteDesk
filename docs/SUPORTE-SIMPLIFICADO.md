@@ -2,10 +2,12 @@
 
 ## O que mudou
 
-O ponto de entrada agora é `src/SupportApp.tsx`. Com modo prestador desligado,
-a navegação tem Receber suporte, Histórico e Configurações. Ativá-lo mostra Prestar
-suporte e Computadores autorizados. A preferência é local e não concede papel ou
-permissão de servidor. Nenhum token ou código é salvo em localStorage.
+O ponto de entrada é `src/SupportApp.tsx`. Abra **Conexão** na barra lateral e
+escolha **Receber suporte** ou **Prestar suporte**. Os pedidos recebidos e os
+convites ficam dentro de Receber. Os computadores autorizados ficam dentro de
+Prestar depois do login. O modo prestador é uma preferência local. A conta e as
+permissões continuam sendo conferidas no servidor. Tokens e códigos ficam fora
+do localStorage.
 
 O shell anterior permanece como ferramenta de compatibilidade, carregada somente
 por escolha explícita em Configurações, no modo prestador. Design System continua
@@ -35,7 +37,7 @@ para receber novos pedidos; consentimento, lease e compartilhamento não são re
 
 ## Prestar suporte
 
-1. Ative Modo prestador de suporte nas Configurações.
+1. Abra **Conexão → Prestar suporte**.
 2. Entre com conta ADMIN/OPERATOR ativa. O host atendido continua sem conta.
 3. No primeiro uso, a chave de operador é registrada com prova de posse e confirmação
    da senha. Uma identidade diferente em outro Windows exige revisão explícita na
