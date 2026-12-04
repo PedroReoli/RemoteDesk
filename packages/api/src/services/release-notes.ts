@@ -1,5 +1,13 @@
 const releases = [
   {
+    version: '0.1.49',
+    changes: [
+      'A abertura carrega a tela principal em paralelo com a proteção local e adia telas secundárias até a navegação.',
+      'A barra de título arrasta a janela, e um duplo clique maximiza ou restaura.',
+      'O título Conexão não recebe foco automático ao abrir. O foco por teclado permanece visível.',
+    ],
+  },
+  {
     version: '0.1.48',
     changes: [
       'Opcionalmente, o mesmo cliente OAuth pode retomar a autorização depois de Sair com segurança, dentro da validade da sessão.',
