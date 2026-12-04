@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Activity, Check, Clock, Copy, FolderOpen, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
+import { Activity, Clock, FolderOpen, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, AgentProfileChoice, useMcpPairing } from '../hooks/useMcpPairing'
 import { AuthorizedAppsManager } from './AuthorizedAppsManager'
+import { AgentDiagnostics } from './AgentDiagnostics'
 import { AuraSettingsCard } from './AuraSettingsCard'
 import { MonitorLayoutPicker } from './MonitorLayoutPicker'
 import { Badge } from './ui/badge'
@@ -43,7 +44,6 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const effectivePerms = connected ? session.permissions : undefined
   const [panel, setPanel] = useState<Panel>('permissions')
   const [customOpen, setCustomOpen] = useState(false)
-  const [copiedTerminal, setCopiedTerminal] = useState(false)
   const [auditMode, setAuditMode] = useState<'friendly' | 'terminal'>('terminal')
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null)
@@ -58,6 +58,9 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const activeMonitors = connected ? session.approvedMonitors : []
   const fullNeedsMonitor = effectivePreset === 'full' && (!session?.selectedMonitor || !activeMonitors.length)
   const activePreset = fullNeedsMonitor ? null : effectivePreset
+  const focusedMonitor = connected && session.selectedMonitor && activeMonitors.includes(session.selectedMonitor.id)
+    ? session.selectedMonitor : null
+  const canAuthorizeSavedFull = connected && (chosenPreset === 'full' || effectivePreset === 'full') && activePreset !== 'full'
   const chooseProfile = (profile: AgentProfileChoice['profile'], permissions: AgentPermissions) => {
     pairing.requestProfile({ profile, permissions }, preparedMonitor ?? undefined)
   }
@@ -71,19 +74,6 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       if (key === 'filesRead' && !checked) next.filesWrite = false
       return next
     })
-  }
-
-  const copyTerminalAndConfig = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify({
-        client: session?.client ?? null,
-        permissions: session?.permissions ?? null,
-        controlBar: pairing.controlBar ?? null,
-        audit: pairing.agentAudit,
-      }, null, 2))
-      setCopiedTerminal(true)
-      window.setTimeout(() => setCopiedTerminal(false), 2000)
-    } catch { /* ignore */ }
   }
 
   const clientLabel = connected
@@ -135,11 +125,18 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-lg border border-domus-border/70 bg-domus-bg/40 px-3 py-2 text-xs">
-            <div><span className="text-domus-muted">Permissões</span><p className="font-semibold text-domus-ink">{authorizedCount} concedida(s)</p></div>
-            <div><span className="text-domus-muted">Monitores</span><p className="font-semibold text-domus-ink">{activeMonitors.length} liberado(s)</p></div>
+          <div aria-label="Resumo da sessão do agente" className="grid grid-cols-2 gap-3 rounded-lg border border-domus-border/70 bg-domus-bg/40 px-3 py-2 text-xs sm:grid-cols-4">
+            <div><span className="text-domus-muted">Perfil ativo</span><p className="font-semibold text-domus-ink">{activePreset ? PROFILE_LABEL[activePreset] : !connected ? '—' : fullNeedsMonitor ? 'Monitores pendentes' : 'Aguardando autorização'}</p><p className="text-domus-muted">{authorizedCount} de 8 permissões</p></div>
+            <div><span className="text-domus-muted">Monitores autorizados</span><p className="font-semibold text-domus-ink">{activeMonitors.length}</p></div>
+            <div className="min-w-0"><span className="text-domus-muted">Monitor em foco</span><p className="break-words font-semibold text-domus-ink">{focusedMonitor?.name ?? 'Nenhum'}</p></div>
             <div><span className="text-domus-muted">Sessão</span><p className="font-semibold text-domus-ink">{connected ? (session.infinite ? '∞' : formatRemaining(session.remainingSeconds)) : '—'}</p></div>
           </div>
+          {canAuthorizeSavedFull && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-domus-border/70 px-3 py-2">
+            <p className="text-xs text-domus-muted">O perfil Completo inclui todos os monitores atuais e as permissões operacionais do agente nesta sessão.</p>
+            <Button type="button" size="sm" disabled={controlsDisabled} onClick={() => chooseProfile('full', FULL_PERMS)}>
+              Autorizar Completo nesta sessão
+            </Button>
+          </div>}
 
           {/* Atividade atual / última intenção */}
           <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-domus-border/60 bg-domus-surface/50 px-3 py-2.5 text-xs">
@@ -188,6 +185,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           onPrepareMonitor={setPreparedMonitor}
           onAuthorizeFull={chosenPreset === 'full' || effectivePreset === 'full'
             ? () => chooseProfile('full', FULL_PERMS) : undefined}
+          fullActionInHeader={canAuthorizeSavedFull}
           onToggleMonitor={(id, authorize, select) => void pairing.setMonitorAuthorization(id, authorize, select)}
           onSelectMonitor={(id) => void pairing.setMonitorAuthorization(id, true, true)}
         />
@@ -274,6 +272,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
 
       <Card as="section" aria-labelledby="agent-audit-title"><CardContent className="space-y-3 p-4">
         <h2 id="agent-audit-title" className="text-base font-semibold">Auditoria e diagnóstico</h2>
+        <AgentDiagnostics />
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
@@ -284,9 +283,6 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
             <div className="flex gap-1.5">
               <Button type="button" size="sm" variant="outline" onClick={() => setAuditMode(m => m === 'friendly' ? 'terminal' : 'friendly')}>
                 <Terminal className="size-3.5" aria-hidden="true" /> {auditMode === 'friendly' ? 'Modo terminal' : 'Modo amigável'}
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => void copyTerminalAndConfig()}>
-                {copiedTerminal ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />} {copiedTerminal ? 'Copiado' : 'Copiar'}
               </Button>
               <ConfirmAction size="sm" variant="danger" heading="Limpar auditoria do agente?" consequence="Os eventos de auditoria desta sessão serão removidos da lista." disabled={controlsDisabled || pairing.agentAudit.length === 0} onConfirm={() => void pairing.clearAgentAudit()}>
                 <Trash2 className="size-3.5" /> Limpar

@@ -13,6 +13,7 @@ interface Props {
   busy: boolean
   onPrepareMonitor: (monitorId: number) => void
   onAuthorizeFull?: () => void
+  fullActionInHeader?: boolean
   onToggleMonitor: (monitorId: number, authorize: boolean, select?: boolean) => void
   onSelectMonitor: (monitorId: number) => void
 }
@@ -30,6 +31,7 @@ export function MonitorLayoutPicker({
   busy,
   onPrepareMonitor,
   onAuthorizeFull,
+  fullActionInHeader,
   onToggleMonitor,
   onSelectMonitor,
 }: Props) {
@@ -84,7 +86,7 @@ export function MonitorLayoutPicker({
       </div>
 
       {error && <p className="text-xs text-domus-danger">{error}</p>}
-      {fullNeedsAuthorization && <div className="flex flex-wrap items-center justify-between gap-2">
+      {fullNeedsAuthorization && !fullActionInHeader && <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-domus-muted">Autorize o perfil Completo para liberar todos os monitores nesta sessão.</p>
         <Button type="button" size="sm" disabled={busy} onClick={onAuthorizeFull}>Autorizar Completo nesta sessão</Button>
       </div>}

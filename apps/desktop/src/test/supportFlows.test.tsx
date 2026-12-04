@@ -107,11 +107,16 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     expect(fullBtn().disabled).toBe(false)
     expect(view.container.textContent).not.toContain('http://127.0.0.1:12345/mcp')
     expect(invoke).not.toHaveBeenCalledWith('mcp_agent_grant_permissions', expect.anything())
+    const header = view.container.querySelector('[aria-labelledby="agents-session-title"]')!
+    expect(header.textContent).toContain('Aguardando autorização')
+    expect(header.textContent).toContain('Autorizar Completo nesta sessão')
     await view.click('Monitores')
     expect(view.container.textContent).not.toContain('Liberar monitor')
     await view.click('Autorizar Completo nesta sessão')
     await view.click('Permissões')
     expect(view.container.textContent).toContain('Perfil ativo: Completo')
+    expect(header.querySelector('[aria-label="Resumo da sessão do agente"]')?.textContent)
+      .toContain('Monitores autorizados2Monitor em focoMonitor principal')
     expect(invoke).toHaveBeenCalledWith('mcp_agent_grant_permissions', {
       permissions: expect.objectContaining({ systemInfo: true, processesRead: true, processesManage: true, screenView: true, inputControl: true, filesWrite: true, executeCatalog: true }),
       allMonitors: true,
@@ -136,6 +141,33 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     expect(invoke).toHaveBeenCalledWith('mcp_local_stop')
     expect(nav?.textContent).toContain('Agentes')
   } finally { await view.cleanup() }
+})
+
+it('exports local diagnostics while the MCP server is off', async () => {
+  native()
+  const clipboard = vi.spyOn(window.navigator.clipboard, 'writeText').mockResolvedValue()
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'mcp_local_status') return 'off'
+    if (command === 'host_consent_status' || command === 'list_host_requests') return []
+    if (command === 'mcp_agent_diagnostics') return {
+      appVersion: '0.1.38', sessionActive: false, approvedMonitorCount: 0,
+      events: [{ appVersion: '0.1.38', tool: 'remotedesk_screenshot', stage: 'capture',
+        code: 'OK', correlationId: 'mcp-fixture', timestampMs: 100, executionMs: 30, authorizationMs: 10 }],
+    }
+    return null
+  })
+  const view = await render()
+  try {
+    await view.click('Agentes')
+    await view.click('Copiar diagnóstico')
+    const report = JSON.parse(clipboard.mock.calls[0][0])
+    expect(report.events[0].correlationId).toBe('mcp-fixture')
+    expect(report.timings).toContainEqual({ name: 'Captura', count: 1, p50Ms: 30, p95Ms: 30 })
+    expect(view.container.textContent).toContain('Diagnóstico copiado.')
+  } finally {
+    clipboard.mockRestore()
+    await view.cleanup()
+  }
 })
 
 it('restores profile, monitor and duration after reopening without granting access', async () => {

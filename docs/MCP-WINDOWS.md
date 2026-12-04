@@ -22,6 +22,10 @@ O catálogo continua com 41 ferramentas durante a execução do servidor. A list
 
 Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
+O topo de **Agentes** mostra o cliente, o perfil ativo, quantos monitores estão autorizados e qual está em foco. Se o Completo estiver salvo e o cliente já tiver conectado, use **Autorizar Completo nesta sessão** no topo.
+
+**Copiar diagnóstico** inclui versão, código, etapa, ID de correlação e tempos locais. O histórico no Windows mantém até 200 eventos dos últimos sete dias. Identidade do cliente, argumentos, mensagens livres, credenciais, caminhos e conteúdos da tela ficam fora do histórico e da cópia. Os percentis p50 e p95 se referem à versão atual e medem autorização e execução dentro do RemoteDesk. O tempo de espera do modelo e o trânsito pelo ChatGPT ficam fora da medição.
+
 A confirmação local do perfil **Completo** também autoriza abrir páginas, navegar, clicar, preencher campos e rolar no navegador isolado enquanto a sessão estiver ativa. O navegador usa um perfil temporário sem os cookies do perfil pessoal. A pausa do controle bloqueia a interação do agente.
 
 Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor autorizado. Se o cliente ainda usar um catálogo sem esse campo, chame `remotedesk_get_active_window` antes do teclado. O RemoteDesk usa a janela confirmada nessa sessão e confere novamente o foco e o processo antes de enviar as teclas. Depois de solicitar uma troca de foco, consulte a janela ativa de novo para enviar teclado sem `hwnd`.
@@ -35,6 +39,12 @@ A ativação exige controle ativo no monitor selecionado. O app espera a restaur
 Use o HWND da janela principal exibida no catálogo, inclusive quando `windowKind` for `applicationFrame`. Se a ativação for recusada, verifique o alvo com uma captura nova antes de usar um clique autorizado e confirme a janela ativa antes de digitar. `HUMAN_INPUT_DETECTED` indica que é preciso aguardar a pessoa no computador.
 
 A sessão dura até 30 minutos. O código fica oculto por padrão e é exibido somente no RemoteDesk quando solicitado. O ChatGPT recebe o token OAuth diretamente pelo protocolo.
+
+### Validação do piloto
+
+1. Conecte pelo ChatGPT Web, autorize **Completo** e confirme os monitores no topo. Alterne entre dois monitores e valide que a captura acompanha o monitor em foco.
+2. Na Calculadora, confirme a janela em foco, envie `Escape, 8, +, 2, Enter` em uma chamada e verifique o resultado por captura. Repita com entrada física local durante uma sequência para confirmar a interrupção.
+3. Feche e reabra o RemoteDesk. Confira as escolhas salvas, a necessidade de autorização da nova sessão e os eventos preservados em **Histórico local e tempos de resposta**. Compare os tempos do diagnóstico com o intervalo observado no cliente.
 
 ### URL com domínio próprio
 
