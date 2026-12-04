@@ -255,11 +255,12 @@ fn activate_window(
         }
     }
     for _ in 0..2 {
-        lease.with_io(true, |permit| permit.step(check_target, || {
-            unsafe { SetForegroundWindow(hwnd) };
-            Ok(())
-        }))?;
-        for _ in 0..6 {
+        let accepted = lease.with_io(true, |permit| {
+            permit.step(check_target, || Ok(unsafe { SetForegroundWindow(hwnd) } != 0))
+        })?;
+        // A refusal needs only a short observation for an in-flight activation.
+        let observations = if accepted { 6 } else { 2 };
+        for _ in 0..observations {
             if let Some(result) = confirmed()? {
                 return Ok(result);
             }
