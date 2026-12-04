@@ -68,12 +68,24 @@ pub(crate) fn update_mcp_status(app: &AppHandle, status: PairingStatus) {
 }
 
 fn stop_mcp(app: &AppHandle) {
-    app.state::<LocalMcp>().stop();
+    let mcp = app.state::<LocalMcp>();
+    let forgotten = mcp.forget_resume();
+    mcp.stop();
     update_mcp_status(app, PairingStatus::Off);
+    if forgotten.is_err() {
+        set_status(app, "Domus RemoteDesk — falha ao apagar autorização guardada");
+        show_main(app);
+    }
 }
 
 fn safe_exit(app: &AppHandle) {
-    stop_mcp(app);
+    let stopped = app.state::<LocalMcp>().stop_for_exit();
+    update_mcp_status(app, PairingStatus::Off);
+    if stopped.is_err() {
+        set_status(app, "Domus RemoteDesk — falha ao salvar autorização; aplicativo mantido aberto");
+        show_main(app);
+        return;
+    }
     let relay = app.state::<RelayState>().inner().clone();
     relay.stop_for_request(None);
     set_status(app, "Domus RemoteDesk — encerrando sessão com segurança");

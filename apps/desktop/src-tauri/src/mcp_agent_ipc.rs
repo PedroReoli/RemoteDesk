@@ -107,11 +107,11 @@ pub async fn mcp_agent_resume_control(
 }
 
 #[tauri::command]
-pub async fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) -> Result<(), ()> {
+pub async fn mcp_agent_revoke_session(state: tauri::State<'_, LocalMcp>) -> Result<(), &'static str> {
     if let Some((session, _)) = state.active_session() {
         session.revoke();
     }
-    Ok(())
+    state.forget_resume()
 }
 
 #[tauri::command]
@@ -123,6 +123,7 @@ pub async fn mcp_agent_grant_permissions(
     all_monitors: bool,
     monitor_id: Option<u32>,
     monitor_ids: Option<Vec<u32>>,
+    remember_authorization: Option<bool>,
 ) -> Result<AgentSessionSnapshot, String> {
     if window.label() != "main" {
         return Err("Autorize o perfil na aba Agentes do RemoteDesk.".into());
@@ -156,10 +157,12 @@ pub async fn mcp_agent_grant_permissions(
             && (!explicit_monitor_set || s.approved_monitors.len() == stamps.len()));
         Ok((s.permissions == permissions && monitors_match).then(|| s.snapshot()))
     })? {
+        state.remember_authorization(&session, remember_authorization, stamps)?;
         return Ok(snapshot);
     }
     let chosen_monitor = stamps.first().cloned();
     let approved_ids = explicit_monitor_set.then(|| stamps.iter().map(|stamp| stamp.id).collect());
+    let remembered_stamps = stamps.clone();
     if !stamps.is_empty() {
         tokio::task::spawn_blocking(move || {
             for stamp in stamps {
@@ -171,7 +174,10 @@ pub async fn mcp_agent_grant_permissions(
         }).await.map_err(|_| "Falha ao validar os monitores.")??;
     }
     let result = session.set_permissions_direct(permissions, None, chosen_monitor, approved_ids, Some((&session_id, &client)));
-    if result.is_ok() { session.sync_overlay(); }
+    if result.is_ok() {
+        session.sync_overlay();
+        state.remember_authorization(&session, remember_authorization, remembered_stamps)?;
+    }
     result
 }
 

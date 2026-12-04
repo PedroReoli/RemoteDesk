@@ -362,6 +362,24 @@ pub fn all_tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "remotedesk_git_history",
+            "description": "Consulta até 30 commits do repositório no workspace autorizado e retorna hash curto, data e título.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {
+                "workspaceId": { "type": "string" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10 }
+            }, "additionalProperties": false }
+        }),
+        json!({
+            "name": "remotedesk_git_diff_summary",
+            "description": "Lista arquivos rastreados alterados e contagens de linhas por arquivo no workspace autorizado. Use staged para consultar o índice.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {
+                "workspaceId": { "type": "string" },
+                "staged": { "type": "boolean", "default": false }
+            }, "additionalProperties": false }
+        }),
+        json!({
             "name": "remotedesk_run_tests",
             "description": "Executa suíte de testes permitida (pnpm_test, pnpm_typecheck, npm_test, cargo_test) em um workspace autorizado.",
             "annotations": { "readOnlyHint": false, "openWorldHint": false },
@@ -560,6 +578,7 @@ pub fn readiness_summary(snap: Option<&AgentSessionSnapshot>) -> Value {
         (2, p.screen_view || p.execute_catalog, true, false), // list and inspect windows
         (3, p.execute_catalog || p.input_control, true, false),
         (1, p.execute_catalog || p.files_read, readable_workspace, false), // git status
+        (2, p.files_read, readable_workspace, false), // git history and diff summary
         (2, p.execute_catalog, readable_workspace, false), // project tests and build
         (8, p.execute_catalog, true, false), // browser operations
     ];
@@ -592,13 +611,13 @@ mod tests {
     #[test]
     fn stable_catalog_exposes_all_tools_with_valid_schemas() {
         let catalog = all_tools();
-        assert_eq!(catalog.len(), 42);
+        assert_eq!(catalog.len(), 44);
         for t in &catalog {
             assert!(t["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
             assert_eq!(t["inputSchema"]["type"], "object");
         }
         let summary = readiness_summary(None);
-        assert_eq!(summary["registered"], 42);
+        assert_eq!(summary["registered"], 44);
         assert_eq!(summary["ready"], 3);
     }
 }

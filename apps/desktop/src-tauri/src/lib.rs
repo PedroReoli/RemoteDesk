@@ -19,6 +19,7 @@ mod mcp_intent;
 mod mcp_local;
 mod mcp_oauth;
 mod mcp_oauth_store;
+mod mcp_resume;
 mod mcp_tool_dispatch;
 mod mcp_tool_schemas;
 mod mcp_tools_browser;
@@ -187,6 +188,7 @@ pub fn run() {
                 mcp_local::mcp_local_config,
                 mcp_local::mcp_local_stop,
                 mcp_local::mcp_set_keep_in_tray,
+                mcp_local::mcp_forget_resume,
                 mcp_agent_ipc::mcp_agent_session_snapshot,
                 mcp_agent_ipc::mcp_agent_audit_log,
                 mcp_agent_ipc::mcp_agent_clear_audit,

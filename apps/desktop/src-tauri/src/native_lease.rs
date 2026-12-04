@@ -19,7 +19,7 @@ pub struct Binding {
     pub generation: u64,
     pub peer_fingerprint: String,
 }
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct MonitorStamp {
     pub id: u32,
     pub name: String,

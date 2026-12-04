@@ -15,8 +15,9 @@ async fn keep_in_tray_is_default_and_explicit_stop_still_wins() {
     assert_eq!(server.status(), PairingStatus::Off);
 }
 
+#[cfg(windows)]
 #[tokio::test]
-async fn oauth_client_keeps_its_grant_in_tray_but_another_client_cannot_reuse_it() {
+async fn oauth_client_resumes_across_orderly_exit_and_revocation_wins() {
     let introspection = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .unwrap();
@@ -43,39 +44,49 @@ async fn oauth_client_keeps_its_grant_in_tray_but_another_client_cannot_reuse_it
         .await
         .unwrap();
     });
-    let web = WebAccess::new_builtin(
-        "https://desk.example.invalid/mcp",
-        0,
-        "https://auth.example.invalid",
-        &introspection_url,
-        "fixture-server",
-        "fixture-secret",
-        "fixture-owner",
-    )
-    .unwrap();
-    let server = LocalMcp::default();
-    server.start_on(Some(web)).unwrap();
-    let url = server
-        .inner
-        .lock()
+    let web = || {
+        WebAccess::new_builtin(
+            "https://desk.example.invalid/mcp",
+            0,
+            "https://auth.example.invalid",
+            &introspection_url,
+            "fixture-server",
+            "fixture-secret",
+            "fixture-owner",
+        )
         .unwrap()
-        .as_ref()
-        .unwrap()
-        .pairing
-        .url
-        .clone();
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("test-grant.dpapi");
+    let new_server = || LocalMcp {
+        resume_store: Some(ResumeStore(file.clone())),
+        ..Default::default()
+    };
+    let server = new_server();
+    server.start_on(Some(web())).unwrap();
+    let url = |server: &LocalMcp| {
+        server
+            .inner
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .pairing
+            .url
+            .clone()
+    };
     let http = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let call = |bearer: &str, method: &str, params: Value| {
-        let request = http.post(&url).bearer_auth(bearer).json(&json!({
+    let call = |server: &LocalMcp, bearer: &str, method: &str, params: Value| {
+        let request = http.post(url(server)).bearer_auth(bearer).json(&json!({
             "jsonrpc": "2.0", "id": 1, "method": method, "params": params
         }));
         async move { request.send().await.unwrap().json::<Value>().await.unwrap() }
     };
-    let first = call("fixture-a", "initialize", json!({})).await;
+    let first = call(&server, "fixture-a", "initialize", json!({})).await;
     assert_eq!(
         first["result"]["serverInfo"]["version"],
         env!("CARGO_PKG_VERSION")
@@ -93,22 +104,48 @@ async fn oauth_client_keeps_its_grant_in_tray_but_another_client_cannot_reuse_it
             None,
         )
         .unwrap();
+    server
+        .remember_authorization(&session, Some(true), vec![])
+        .unwrap();
     server.on_main_window_close();
 
     assert_eq!(
-        call("fixture-b", "initialize", json!({})).await["error"]["code"],
+        call(&server, "fixture-b", "initialize", json!({})).await["error"]["code"],
         -32001
     );
-    assert!(call("fixture-a", "initialize", json!({})).await["result"].is_object());
-    let catalog = call("fixture-a", "tools/list", json!({})).await;
+    let catalog = call(&server, "fixture-a", "tools/list", json!({})).await;
     assert_eq!(catalog["result"]["tools"], json!(all_tools()));
     let system_info = json!({ "name": "remotedesk_system_info" });
-    let allowed = call("fixture-a", "tools/call", system_info.clone()).await;
+    let allowed = call(&server, "fixture-a", "tools/call", system_info.clone()).await;
     assert!(allowed["result"]["content"].is_array());
     assert!(allowed["result"]["isError"].is_null());
+    let previous_id = session.snapshot().unwrap().session_id;
+    let original_expiry = session.with_session(|s| Ok(s.expires)).unwrap();
+    server.stop_for_exit().unwrap();
+    assert!(file.is_file());
+    let reopened = new_server();
+    reopened.start_on(Some(web())).unwrap();
+    assert_eq!(
+        call(&reopened, "fixture-b", "initialize", json!({})).await["error"]["code"],
+        -32001
+    );
+    assert!(file.is_file());
+    assert!(call(&reopened, "fixture-a", "initialize", json!({})).await["result"].is_object());
+    assert!(!file.exists());
+    let (session, _) = reopened.session_for_ui(true).unwrap();
+    assert_ne!(session.snapshot().unwrap().session_id, previous_id);
+    assert!(
+        session.with_session(|s| Ok(s.expires)).unwrap()
+            <= original_expiry + Duration::from_millis(2)
+    );
+    let allowed = call(&reopened, "fixture-a", "tools/call", system_info.clone()).await;
+    assert!(allowed["result"]["isError"].is_null());
     session.revoke();
-    let denied = call("fixture-a", "tools/call", system_info).await;
+    reopened.forget_resume().unwrap();
+    let denied = call(&reopened, "fixture-a", "tools/call", system_info).await;
     assert_eq!(denied["result"]["isError"], true);
+    reopened.stop_for_exit().unwrap();
+    assert!(!file.exists());
     introspection_task.abort();
 }
 
@@ -233,7 +270,7 @@ async fn endpoint_discovers_only_diagnostics_and_revokes_access() {
     );
     assert_eq!(server.status(), PairingStatus::Paired);
     let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 42);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 44);
     assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
     assert_eq!(server.status(), PairingStatus::Paired);
     let response = read().send().await.unwrap();

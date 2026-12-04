@@ -67,7 +67,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     // Authenticated tools/list exposes the stable catalog before local permissions are granted.
     let initial_list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let initial_tools = initial_list["result"]["tools"].as_array().unwrap();
-    assert_eq!(initial_tools.len(), 42);
+    assert_eq!(initial_tools.len(), 44);
     for tool in initial_tools {
         assert!(tool["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
         assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
@@ -127,13 +127,37 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(names.len(), 42);
+    assert_eq!(names.len(), 44);
     assert!(names.contains(&"remotedesk_system_info"));
     assert!(names.contains(&"remotedesk_read_file"));
     assert!(names.contains(&"remotedesk_click"));
     assert!(names.contains(&"remotedesk_execute"));
     assert!(names.contains(&"remotedesk_get_permissions"));
     assert!(names.contains(&"remotedesk_browser_open"));
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        for args in [
+            vec!["init", "--quiet"],
+            vec!["add", "hello.txt"],
+            vec!["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgSign=false", "commit", "--quiet", "-m", "fixture-history"],
+        ] {
+            assert!(Command::new("git.exe").current_dir(dir.path()).args(args).status().unwrap().success());
+        }
+        fs::write(dir.path().join("hello.txt"), "world\nsecond-line\n").unwrap();
+        for (name, expected) in [
+            ("remotedesk_git_history", "fixture-history"),
+            ("remotedesk_git_diff_summary", "hello.txt"),
+        ] {
+            assert!(names.contains(&name));
+            let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": name })).await;
+            let result: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(result["success"], true);
+            assert!(result["stdout"].as_str().unwrap().contains(expected));
+        }
+        fs::write(dir.path().join("hello.txt"), "world").unwrap();
+    }
 
     for (name, field, value) in [
         ("remotedesk_press_key", "key", "A"),
@@ -331,9 +355,9 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     let details: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(details["permissions"], serde_json::to_value(permissions).unwrap());
     assert_eq!(details["approvedMonitors"], json!([17, 19]));
-    assert_eq!(details["readiness"]["authorized"], 42);
+    assert_eq!(details["readiness"]["authorized"], 44);
     assert_eq!(details["readiness"]["ready"], 34);
-    assert_eq!(details["readiness"]["pendingConfig"], 8);
+    assert_eq!(details["readiness"]["pendingConfig"], 10);
     assert_eq!(details["authorizationState"], "authorized");
     assert_eq!(rpc_call(&client, &pairing, "tools/list", json!({})).await, catalog);
     let unauthorized_monitor = rpc_call(&client, &pairing, "tools/call", json!({

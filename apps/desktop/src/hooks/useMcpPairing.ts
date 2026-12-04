@@ -171,6 +171,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   const [approvalAvailable, setApprovalAvailable] = useState(false)
   const [agentSession, setAgentSession] = useState<AgentSessionSnapshot | null>(null)
   const [preferences, setPreferences] = useState(readAgentPreferences)
+  const [rememberAuthorization, setRememberAuthorization] = useState(false)
   const { profile: profileChoice, monitorId: preparedMonitor, durationMinutes, remember: rememberDecision } = preferences
   const [pendingProfile, setPendingProfile] = useState<{ choice: AgentProfileChoice; monitorId?: number; monitorIds?: number[] } | null>(null)
   const [agentAudit, setAgentAudit] = useState<AgentAuditEntry[]>([])
@@ -183,6 +184,17 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
   function setRememberDecision(remember: boolean) {
     setPreferences(previous => ({ ...previous, remember }))
   }
+
+  async function forgetAuthorization() {
+    try {
+      await invoke('mcp_forget_resume')
+      setRememberAuthorization(false)
+      setFeedback('Autorização guardada removida. Para retirar também o acesso atual, encerre a sessão do agente.')
+    } catch {
+      setFeedback('Não foi possível remover a autorização guardada.')
+    }
+  }
+
   function setPreparedMonitor(monitorId: number | null) {
     setPreferences(previous => ({ ...previous, monitorId }))
   }
@@ -297,6 +309,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
       } else {
         cancelProfileRequest()
         await invoke('mcp_local_stop')
+        setRememberAuthorization(false)
         setStatus('off')
         setTunnel(null)
         setWebUrl(null)
@@ -441,6 +454,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
     setFeedback('')
     try {
       await invoke('mcp_agent_revoke_session')
+      setRememberAuthorization(false)
       setAgentSession(null)
       setControlBar(null)
       setFeedback('Acesso do agente encerrado imediatamente.')
@@ -464,9 +478,10 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
         allMonitors: choice.profile === 'full',
         monitorId: monitorId ?? null,
         ...(monitorIds ? { monitorIds } : {}),
+        ...(rememberAuthorization ? { rememberAuthorization: true } : {}),
       })
       setAgentSession(snap)
-      setFeedback('Perfil autorizado para esta sessão.')
+      setFeedback(rememberAuthorization ? 'Perfil autorizado. Use Sair com segurança para guardar a autorização.' : 'Perfil autorizado para esta sessão.')
       record('mcp_pairing', 'succeeded', { state: 'agent_permissions_updated' })
     } catch (error) {
       setFeedback(typeof error === 'string' ? error : 'Permissões não autorizadas.')
@@ -568,6 +583,6 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
 
   return { available, status, busy, feedback, change, copy, exportFile, tunnel, webUrl, copyWebUrl,
     approvalAvailable, copyApprovalCode, prepareChatGpt, connectTunnel, copyTunnelId, openTunnelPage,
-    agentSession, profileChoice, rememberDecision, setRememberDecision, preparedMonitor, setPreparedMonitor, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
+    agentSession, profileChoice, rememberDecision, setRememberDecision, rememberAuthorization, setRememberAuthorization, forgetAuthorization, preparedMonitor, setPreparedMonitor, profilePending: pendingProfile !== null, requestProfile, cancelProfileRequest, agentAudit, controlBar, auraSettings, updateAuraSettings, durationMinutes, setSessionDuration, setMonitorAuthorization,
     pauseAgentControl, resumeAgentControl, revokeAgentSession, clearAgentAudit, addWorkspace, removeWorkspace }
 }

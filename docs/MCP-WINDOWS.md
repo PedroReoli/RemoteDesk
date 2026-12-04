@@ -18,13 +18,17 @@ Em **Permissões → Personalizado**, ajuste as opções no painel à direita. U
 
 Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar Completo nesta sessão** fica disponível na própria aba **Monitores**. A ferramenta MCP de seleção só alterna entre monitores já autorizados.
 
-Com **Lembrar minha decisão neste PC** marcado, o app guarda o perfil, o monitor preferido, os monitores do perfil personalizado e a duração. Desmarque para limpar essas escolhas ao reabrir. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
+**Lembrar minhas escolhas neste PC** guarda o perfil, a duração e os monitores escolhidos. Para guardar também a autorização, conecte um cliente OAuth, marque **Ao autorizar, permitir retomada depois de sair** e selecione o perfil. Use **Sair com segurança** para gravar a autorização protegida pela conta do Windows.
+
+Ao reabrir e ligar o MCP, a mesma identidade OAuth recupera o tempo restante, limitado a sete dias. O RemoteDesk revalida os monitores e cria uma nova lease. As pastas precisam ser autorizadas novamente. A pausa local permanece vigente. Em caso de encerramento forçado, autorize uma nova sessão.
 
 O catálogo permanece estável durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo as ferramentas ou os argumentos de um release anterior.
 
 Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Manter MCP ligado na bandeja** vem marcado. Fechar e reabrir a janela mantém o servidor ativo e a autorização do mesmo cliente até expirar ou ser revogada. **Iniciar servidor neste PC ao abrir o RemoteDesk** controla a abertura de um servidor quando um novo processo começa.
 
-Confira o estado na bandeja. **Desligar servidor MCP** e **Sair com segurança** encerram a conexão e revogam o acesso. Encerrar o processo ou reiniciar o Windows também encerra as permissões operacionais. O terminal de auditoria fica ao final da tela **Agentes**.
+Confira o estado na bandeja. **Desligar servidor MCP** ou **Encerrar sessão do agente** revoga o acesso e apaga a autorização guardada. Use **Remover autorização guardada** para cancelar só a retomada em outra execução. O terminal de auditoria fica ao final da tela **Agentes**.
+
+Desde a 0.1.48, `remotedesk_git_history` lê até 30 commits e `remotedesk_git_diff_summary` informa arquivos alterados e contagens de linhas do Git. Ambos usam uma pasta Git autorizada para leitura. Atualize o catálogo do cliente para detectar os dois novos nomes se ele continuar mostrando 42 ferramentas.
 
 O topo de **Agentes** mostra o cliente, o perfil ativo, quantos monitores estão autorizados e qual está em foco. Se o Completo estiver salvo e o cliente já tiver conectado, use **Autorizar Completo nesta sessão** no topo.
 

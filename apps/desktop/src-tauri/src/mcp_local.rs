@@ -3,6 +3,7 @@ use crate::{
     mcp_agent_session::AgentSessionManager,
     mcp_audit::{new_correlation_id, AuditEntry, AuditLog, AuditOutcome},
     mcp_oauth::{OAuthPrincipal, WebAccess, METADATA_PATH},
+    mcp_resume::{ResumeStore, SavedGrant},
     mcp_tool_dispatch::dispatch_tool_call,
     mcp_tool_schemas::{all_tools, readiness_summary},
 };
@@ -38,6 +39,7 @@ const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
 pub struct LocalMcp {
     inner: Mutex<Option<Endpoint>>,
     stop_on_window_close: AtomicBool,
+    resume_store: Option<ResumeStore>,
     consent_ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>,
     custom_duration_minutes: Mutex<Option<Option<u64>>>,
     overlay: crate::mcp_aura_overlay::AuraOverlayHandle,
@@ -50,6 +52,7 @@ impl LocalMcp {
         Self {
             inner: Mutex::new(None),
             stop_on_window_close: AtomicBool::new(false),
+            resume_store: ResumeStore::for_current_user(),
             consent_ui: Some(consent_ui),
             custom_duration_minutes: Mutex::new(None),
             overlay: crate::mcp_aura_overlay::AuraOverlayHandle::start(),
@@ -117,6 +120,9 @@ struct Access {
     deadline_tx: tokio::sync::watch::Sender<Option<Instant>>,
     stopped: AtomicBool,
     initialized: OnceLock<Option<OAuthPrincipal>>,
+    initialize_gate: Mutex<()>,
+    resume_store: Option<ResumeStore>,
+    remembered_monitors: Mutex<Option<Vec<crate::native_lease::MonitorStamp>>>,
     session: Arc<AgentSessionManager>,
     audit: Arc<AuditLog>,
 }
@@ -231,6 +237,9 @@ impl LocalMcp {
             deadline_tx,
             stopped: AtomicBool::new(false),
             initialized: OnceLock::new(),
+            initialize_gate: Mutex::new(()),
+            resume_store: self.resume_store.clone(),
+            remembered_monitors: Mutex::new(None),
             session,
             audit: Arc::new(AuditLog::with_diagnostics(self.diagnostics.clone())),
         });
@@ -285,6 +294,51 @@ impl LocalMcp {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+    }
+
+    pub(crate) fn remember_authorization(&self, session: &Arc<AgentSessionManager>, enabled: Option<bool>, approved_stamps: Vec<crate::native_lease::MonitorStamp>) -> Result<(), String> {
+        let current = self.inner.lock().map_err(|_| "Pareamento indisponível.")?;
+        let endpoint = current.as_ref().filter(|e| Arc::ptr_eq(&e.state.session, session) && e.state.valid())
+            .ok_or("O cliente MCP mudou. Autorize novamente.")?;
+        let state = &endpoint.state;
+        let mut remembered = state.remembered_monitors.lock().map_err(|_| "Pareamento indisponível.")?;
+        let enabled = enabled.unwrap_or(remembered.is_some());
+        if enabled && (self.resume_store.is_none() || state.web.as_ref().zip(state.initialized.get().and_then(Option::as_ref))
+            .and_then(|(web, principal)| web.resume_client(principal)).is_none()) {
+            return Err("Guardar a autorização exige um cliente OAuth com identidade estável.".into());
+        }
+        *remembered = enabled.then_some(approved_stamps);
+        Ok(())
+    }
+
+    pub(crate) fn forget_resume(&self) -> Result<(), &'static str> {
+        let current = self.inner.lock().map_err(|_| "Pareamento indisponível.")?;
+        let _gate = current.as_ref().map(|e| e.state.initialize_gate.lock()).transpose()
+            .map_err(|_| "Pareamento indisponível.")?;
+        if let Some(endpoint) = current.as_ref() {
+            *endpoint.state.remembered_monitors.lock().map_err(|_| "Pareamento indisponível.")? = None;
+        }
+        self.resume_store.as_ref().map_or(Ok(()), ResumeStore::clear)
+    }
+
+    pub(crate) fn stop_for_exit(&self) -> Result<(), &'static str> {
+        let mut current = self.inner.lock().map_err(|_| "Pareamento indisponível.")?;
+        let Some(endpoint) = current.take() else { return Ok(()); };
+        let state = &endpoint.state;
+        let _gate = state.initialize_gate.lock().map_err(|_| "Pareamento indisponível.")?;
+        if !state.valid() { return Ok(()); }
+        state.stopped.store(true, Ordering::Release);
+        let monitors = state.remembered_monitors.lock().map_err(|_| "Pareamento indisponível.")?.take();
+        if let Some(monitors) = monitors {
+            let client = state.web.as_ref().zip(state.initialized.get().and_then(Option::as_ref))
+                .and_then(|(web, principal)| web.resume_client(principal));
+            if let Some((client, store)) = client.zip(self.resume_store.as_ref()) {
+                if let Some(grant) = SavedGrant::from_session(&state.session, client, &monitors) {
+                    store.save(&grant)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn on_main_window_close(&self) {
@@ -477,10 +531,17 @@ pub fn mcp_local_config(state: tauri::State<'_, LocalMcp>) -> Option<PairingConf
 pub async fn mcp_local_stop(
     app: tauri::AppHandle,
     state: tauri::State<'_, LocalMcp>,
-) -> Result<(), ()> {
+) -> Result<(), &'static str> {
+    let forgotten = state.forget_resume();
     state.stop();
     crate::safety_tray::update_mcp_status(&app, PairingStatus::Off);
-    Ok(())
+    forgotten
+}
+
+#[tauri::command]
+pub fn mcp_forget_resume(window: tauri::WebviewWindow, state: tauri::State<'_, LocalMcp>) -> Result<(), &'static str> {
+    if window.label() != "main" { return Err("Abra a aba Agentes para revogar a autorização guardada."); }
+    state.forget_resume()
 }
 
 async fn rpc(
@@ -535,13 +596,32 @@ async fn rpc(
                 .as_str()
                 .map(str::to_owned);
             let mode = if access.web.is_some() { "oauth" } else { "local" };
-            let bound = access.initialized.get_or_init(|| {
+            let gate = access.initialize_gate.lock();
+            let Ok(_gate) = gate else { return rpc_result(id, Err((-32000, "Pareamento indisponível."))); };
+            if !access.valid() { return StatusCode::GONE.into_response(); }
+            if access.initialized.get().is_none() {
+                let mut saved = None;
+                if let Some((web, store)) = access.web.as_ref().zip(access.resume_store.as_ref()) {
+                    let owner = principal.as_ref().and_then(|value| web.resume_client(value));
+                    saved = match store.take_for(owner.as_ref()) {
+                        Ok(grant) => grant,
+                        Err(error) => return rpc_result(id, Err((-32001, error))),
+                    };
+                }
                 access.session.start_or_update_client(mode, access.current_expires(),
                     principal.as_ref().map(|p| p.subject.clone()),
                     principal.as_ref().and_then(|p| p.client_id.clone()), client_name, client_version);
-                principal.clone()
-            });
-            if bound != &principal { return rpc_result(id, Err((-32001, "O cliente OAuth mudou. Reinicie o MCP no RemoteDesk para autorizar o outro cliente."))); }
+                if let Some((grant, expires)) = saved.and_then(|grant| grant.expires().map(|expires| (grant, expires))) {
+                    let expires = expires.min(access.current_expires());
+                    if let Ok(monitors) = grant.restore(&access.session, expires) {
+                        access.infinite.store(false, Ordering::Release);
+                        let _ = access.deadline_tx.send(Some(expires));
+                        if let Ok(mut saved) = access.remembered_monitors.lock() { *saved = Some(monitors); }
+                    }
+                }
+                let _ = access.initialized.set(principal.clone());
+            }
+            if access.initialized.get() != Some(&principal) { return rpc_result(id, Err((-32001, "O cliente OAuth mudou. Reinicie o MCP no RemoteDesk para autorizar o outro cliente."))); }
             let corr = new_correlation_id();
             let identity = access.session.identity_label();
             access.audit.record(

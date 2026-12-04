@@ -45,6 +45,16 @@ fn https(value: &str) -> Result<Url, &'static str> {
 }
 
 impl WebAccess {
+    pub(crate) fn resume_client(&self, principal: &OAuthPrincipal) -> Option<crate::mcp_resume::ResumeClient> {
+        let client_id = principal.client_id.as_ref().filter(|id| !id.is_empty())?;
+        Some(crate::mcp_resume::ResumeClient {
+            issuer: self.issuer.clone(),
+            resource: self.url.as_str().to_owned(),
+            subject: principal.subject.clone(),
+            client_id: client_id.clone(),
+        })
+    }
+
     #[cfg(test)]
     pub(crate) fn fixture() -> Self {
         Self {

@@ -6,7 +6,7 @@ use crate::{
         run_browser_op, BrowserClickArgs, BrowserFillArgs, BrowserScrollArgs, BrowserTabArgs,
         BrowserUrlArgs,
     },
-    mcp_tools_dev::{git_status, run_build, run_tests, GitStatusArgs, RunProjectArgs},
+    mcp_tools_dev::{git_diff_summary, git_history, git_status, run_build, run_tests, GitDiffSummaryArgs, GitHistoryArgs, GitStatusArgs, RunProjectArgs},
     mcp_tools_execute::{
         execute_catalog_operation, list_authorized_apps_catalog, ExecuteArgs,
     },
@@ -416,6 +416,30 @@ pub async fn dispatch_tool_call(
                         Err(e) => Err((true, e)),
                     },
                     Err(_) => Err((false, "Argumentos inválidos.".into())),
+                }
+            }
+        }
+        "remotedesk_git_history" => {
+            if !perms.files_read { Err((true, "Permissão 'filesRead' necessária.".into())) }
+            else {
+                match serde_json::from_value::<GitHistoryArgs>(args) {
+                    Ok(p) => match session.resolve_workspace(p.workspace_id.as_deref(), false) {
+                        Ok(dir) => git_history(&dir, p.limit).await.map(text_result).map_err(|e| (false, e)),
+                        Err(e) => Err((true, e)),
+                    },
+                    Err(_) => Err((false, "Argumentos inválidos para consultar o histórico.".into())),
+                }
+            }
+        }
+        "remotedesk_git_diff_summary" => {
+            if !perms.files_read { Err((true, "Permissão 'filesRead' necessária.".into())) }
+            else {
+                match serde_json::from_value::<GitDiffSummaryArgs>(args) {
+                    Ok(p) => match session.resolve_workspace(p.workspace_id.as_deref(), false) {
+                        Ok(dir) => git_diff_summary(&dir, p.staged).await.map(text_result).map_err(|e| (false, e)),
+                        Err(e) => Err((true, e)),
+                    },
+                    Err(_) => Err((false, "Argumentos inválidos para consultar as alterações.".into())),
                 }
             }
         }

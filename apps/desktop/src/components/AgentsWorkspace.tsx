@@ -241,10 +241,20 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           </div>
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={pairing.rememberDecision} onChange={event => pairing.setRememberDecision(event.target.checked)} />
-            <span>Lembrar minha decisão neste PC
-              <small className="mt-1 block text-xs text-domus-muted">Guarda o perfil, a duração e os monitores escolhidos. Cada nova sessão ainda pede autorização.</small>
+            <span>Lembrar minhas escolhas neste PC
+              <small className="mt-1 block text-xs text-domus-muted">Guarda o perfil, a duração e os monitores escolhidos para a próxima configuração.</small>
             </span>
           </label>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox checked={pairing.rememberAuthorization} disabled={pairing.busy || session?.client.mode !== 'oauth'}
+                onChange={event => pairing.setRememberAuthorization(event.target.checked)} />
+              <span>Ao autorizar, permitir retomada depois de sair
+                <small className="mt-1 block text-xs text-domus-muted">Conecte via OAuth e confirme um perfil. Ao usar Sair com segurança, o mesmo cliente pode voltar pelo tempo restante, até sete dias. Pastas precisam de autorização novamente.</small>
+              </span>
+            </label>
+            <Button type="button" size="sm" variant="outline" disabled={pairing.busy} onClick={() => void pairing.forgetAuthorization()}>Remover autorização guardada</Button>
+          </div>
         </div>
         {effectivePerms?.screenView && <p className="text-sm text-domus-muted">
           Troque o monitor em foco ou retire acesso em <Button type="button" size="sm" variant="outline" onClick={() => setPanel('monitors')}>Monitores</Button>.
