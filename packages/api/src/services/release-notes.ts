@@ -1,5 +1,13 @@
 const releases = [
   {
+    version: '0.1.45',
+    changes: [
+      'A tela Aura e atalhos usa toda a largura disponível e reorganiza indicadores e prévia conforme o espaço.',
+      'Aparência ganhou os temas Coral, Carbono e Aço, com prévias e escolha salva.',
+      'A janela principal ganhou uma barra de título que acompanha o tema, com botões de minimizar, maximizar e fechar.',
+    ],
+  },
+  {
     version: '0.1.44',
     changes: [
       'Configurações ganhou prévias dos três temas, notas de versão e diagnóstico local.',
