@@ -1,5 +1,14 @@
 const releases = [
   {
+    version: '0.1.46',
+    changes: [
+      'Agentes ganhou opções de pareamento em um painel flutuante e destaque no perfil selecionado.',
+      'Você pode escolher se quer guardar o perfil, a duração e os monitores neste PC.',
+      'A bandeja mostra o estado do MCP e permite desligar o servidor. O MCP pode continuar ativo com a janela fechada.',
+      'Os temas claros ficaram mais suaves e as telas ganharam transições curtas.',
+    ],
+  },
+  {
     version: '0.1.45',
     changes: [
       'A tela Aura e atalhos usa toda a largura disponível e reorganiza indicadores e prévia conforme o espaço.',
