@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { Inbox, Link2 } from 'lucide-react'
 import { getApiUrl, configureApi } from './services/apiClient'
 import { hasNativeAgent } from './services/agentPairing'
 import { closeRelayIfNative, relayStatus, type RelayStatus } from './services/relay'
@@ -311,8 +312,8 @@ export default function SupportApp() {
           </nav>
           <nav aria-label={receiving ? 'Opções para receber suporte' : 'Opções do prestador'} className="domus-connection-actions">
             {receiving ? <>
-              <Button type="button" size="sm" variant="ghost" aria-current={page === 'requests' ? 'page' : undefined} onClick={() => navigate('requests')}>Pedidos recebidos</Button>
-              <Button type="button" size="sm" variant="ghost" aria-current={page === 'invitations' ? 'page' : undefined} onClick={() => navigate('invitations')}>Convites e acessos</Button>
+              <Button id="connection-requests" type="button" variant="outline" aria-current={page === 'requests' ? 'page' : undefined} onClick={() => navigate('requests')}><Inbox aria-hidden="true" />Pedidos recebidos</Button>
+              <Button type="button" variant="outline" aria-current={page === 'invitations' ? 'page' : undefined} onClick={() => navigate('invitations')}><Link2 aria-hidden="true" />Convites e acessos</Button>
             </> : session && <Button type="button" size="sm" variant="ghost" aria-current={page === 'connections' ? 'page' : undefined} onClick={() => navigate('connections')}>Computadores autorizados</Button>}
           </nav>
         </div>}

@@ -97,7 +97,21 @@ export function SupportProvide({ apiUrl, session, onSession, result, onResult, o
   const active = status === 'PENDING' || status === 'APPROVED'
   return <div className="space-y-5">
     {!native && <Alert variant="warning">Use o aplicativo Windows para prestar suporte. O navegador não conecta nem prepara uma identidade.</Alert>}
-    {!session ? <Card className="domus-connection-panel"><CardHeader className="domus-connection-intro"><CardTitle>Entre para prestar suporte</CardTitle><CardDescription>Use sua conta de prestador para abrir o convite da pessoa atendida.</CardDescription></CardHeader><CardContent><form onSubmit={login} className="grid max-w-2xl gap-4 sm:grid-cols-2"><Label htmlFor="provider-email">E-mail<Input id="provider-email" type="email" autoComplete="username" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} /></Label><Label htmlFor="provider-password">Senha<Input ref={password} id="provider-password" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></Label><Button disabled={!native || busy}>{busy ? 'Conferindo acesso…' : 'Entrar e preparar este Windows'}</Button><p className="text-sm text-domus-muted sm:col-span-2">No primeiro acesso, o aplicativo prepara a identidade deste Windows para sua conta.</p></form></CardContent></Card> : <>
+    {!session ? <Card as="section" aria-labelledby="provider-login-title" className="domus-provider-login shadow-none">
+      <CardHeader className="domus-provider-intro">
+        <ShieldCheck className="mb-3 size-8 text-domus-accent" aria-hidden="true" />
+        <CardTitle id="provider-login-title" className="text-2xl">Entre para prestar suporte</CardTitle>
+        <CardDescription className="text-sm leading-6">Depois de entrar, use o código ou o link que a pessoa atendida enviou.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={login} className="grid gap-4">
+          <Label htmlFor="provider-email">E-mail<Input id="provider-email" type="email" className="mt-2 min-h-11" autoComplete="username" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} /></Label>
+          <Label htmlFor="provider-password">Senha<Input ref={password} id="provider-password" type="password" className="mt-2 min-h-11" autoComplete="current-password" required maxLength={256} disabled={busy} /></Label>
+          <Button disabled={!native || busy}>{busy ? 'Conferindo acesso…' : 'Entrar e preparar este Windows'}</Button>
+          <p className="text-xs text-domus-muted">No primeiro acesso, o aplicativo prepara a identidade deste Windows para sua conta.</p>
+        </form>
+      </CardContent>
+    </Card> : <>
       <Card className="domus-connection-panel"><CardHeader className="domus-connection-intro"><CardTitle>Abra o convite recebido</CardTitle><CardDescription>A pessoa atendida aprova o pedido e escolhe o monitor no Windows.</CardDescription></CardHeader><CardContent className="space-y-4">
         <form onSubmit={request} className="space-y-3">
           <Label htmlFor="received-support-code">Link ou código do convite</Label>

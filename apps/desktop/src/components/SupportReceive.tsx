@@ -29,6 +29,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
   const [mode, setMode] = useState<'ONCE' | 'RECURRING'>('ONCE')
   const [scope, setScope] = useState<'VIEW' | 'CONTROL'>('VIEW')
   const [acknowledged, setAcknowledged] = useState(false)
+  const [inviteHelpOpen, setInviteHelpOpen] = useState(false)
   const [code, setCode] = useState<SupportCode | null>(null)
   const [codeVisible, setCodeVisible] = useState(false)
   const [snapshot, setSnapshot] = useState<HostSnapshot | null>(null)
@@ -115,7 +116,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
     try {
       if (!prepared) { await prepareSupportHost(apiUrl); if (attempt !== generation.current) return; setPrepared(true) }
       const created = await hostCall<SupportCode>(apiUrl, 'create', { mode, scope, acknowledged })
-      if (attempt === generation.current) { setCode(created); setAcknowledged(false); onDiagnostic('code_generate', 'succeeded', { mode, scope }) }
+      if (attempt === generation.current) { setCode(created); setAcknowledged(false); setInviteHelpOpen(false); onDiagnostic('code_generate', 'succeeded', { mode, scope }) }
     } catch (error) { if (attempt === generation.current) { setError(errorMessage(error)); onDiagnostic('code_generate', 'failed', { mode, scope }) } }
     finally { setBusy(false) }
   }
@@ -155,7 +156,28 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}
         <div className="grid max-w-4xl gap-5 md:grid-cols-2">
-          <ChoiceGroup id="support-kind" label="Tipo de convite" disabled={busy} value={mode} onChange={next => { setMode(next); setAcknowledged(false) }} options={[
+          <ChoiceGroup id="support-kind" label="Tipo de convite" disabled={busy} value={mode} onChange={next => {
+            setMode(next)
+            setAcknowledged(false)
+            setInviteHelpOpen(next === 'RECURRING')
+          }} selectedDetails={mode === 'RECURRING' && (inviteHelpOpen ? (
+            <section id="recurring-invite-help" className="domus-invite-popover" aria-labelledby="recurring-invite-title" onKeyDown={event => {
+              if (event.key !== 'Escape') return
+              event.stopPropagation()
+              setInviteHelpOpen(false)
+              event.currentTarget.closest('fieldset')?.querySelector<HTMLInputElement>('input:checked')?.focus()
+            }}>
+              <h3 id="recurring-invite-title" className="text-sm font-semibold">Atenção ao convite recorrente</h3>
+              <p className="text-sm text-domus-muted">Depois da sua aprovação, o convite vincula a conta do prestador até você revogar o vínculo. Cada atendimento ainda precisa da sua aprovação.</p>
+              <Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />Entendo e vou enviar o convite apenas ao prestador escolhido.</Label>
+              <Button type="button" size="sm" variant="secondary" onClick={event => {
+                event.currentTarget.closest('fieldset')?.querySelector<HTMLInputElement>('input:checked')?.focus()
+                setInviteHelpOpen(false)
+              }}>{acknowledged ? 'Concluir' : 'Fechar aviso'}</Button>
+            </section>
+          ) : <Button type="button" size="sm" variant="outline" className="m-2" onClick={() => setInviteHelpOpen(true)}>
+            {acknowledged ? 'Revisar aviso' : 'Revisar e aceitar aviso'}
+          </Button>)} options={[
             { value: 'ONCE', label: 'Código de uso único', description: 'Vale por 10 minutos.' },
             { value: 'RECURRING', label: 'Prestador recorrente', description: 'Vincula o prestador após sua aprovação.' },
           ]} />
@@ -164,7 +186,6 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
             { value: 'CONTROL', label: 'Tela, mouse e teclado', description: 'Permite solicitar controle do computador.' },
           ]} />
         </div>
-        {mode === 'RECURRING' && <Alert variant="warning"><p className="mb-2.5">O primeiro prestador que usar este convite ficará vinculado à própria conta após sua aprovação. A autorização não tem prazo final e poderá ser revogada abaixo. Cada atendimento continuará exigindo sua aprovação. Não há acesso desassistido.</p><Label className="flex items-start gap-2"><Checkbox checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} disabled={busy} />Entendo o vínculo recorrente e vou enviar o convite somente ao prestador desejado.</Label></Alert>}
         <div className="flex flex-wrap items-center gap-3"><Button id="tutorial-code" size="lg" className="min-h-12 w-full text-base sm:min-w-56 sm:w-auto" disabled={!native || busy || (mode === 'RECURRING' && !acknowledged)} onClick={() => { setCodeVisible(false); void create() }}>{busy ? 'Preparando…' : 'Gerar código de acesso'}</Button></div>
         {code?.code && seconds > 0 && <div className="domus-motion-enter space-y-3.5 rounded-xl border border-domus-accent/40 bg-domus-surface p-4">
           <div className="flex flex-wrap items-center gap-4">
@@ -218,7 +239,8 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       </CardContent></Card>}
     {view !== 'receive' && !prepared && <Card><CardHeader>
       <CardTitle>{view === 'requests' ? 'Nenhum pedido recebido' : 'Nenhum convite criado'}</CardTitle>
-      <CardDescription>Gere um convite para a pessoa que vai prestar suporte a este computador.</CardDescription>
+      <CardDescription>{view === 'requests' ? 'Os pedidos de quem recebeu seu convite aparecem aqui.' : 'Gere um convite para a pessoa que vai prestar suporte a este computador.'}</CardDescription>
+      {view === 'requests' && <div className="pt-4"><SupportComputer label="Este computador" /></div>}
     </CardHeader><CardContent><Button type="button" onClick={() => onNavigate('receive')}>Criar novo convite</Button></CardContent></Card>}
     {prepared && view === 'requests' && <>
       {entries.filter(e => e.localStatus === 'APPROVED_TRANSPORT_BLOCKED' && Date.parse(e.request.expiresAt) > clock).map(e => (

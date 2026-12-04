@@ -1,4 +1,5 @@
 import { ConfirmAction } from './ui/confirm-action'
+import { SupportComputer } from './SupportComputer'
 import { useEffect, useState } from 'react'
 import { ClipboardCheck, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react'
 import { hasNativeAgent } from '../services/agentPairing'
@@ -111,7 +112,10 @@ export function HostConsent({ entries, onUpdate }: { entries: HostEntry[]; onUpd
     {!native && <Alert role="status" variant="warning">Este fluxo exige o aplicativo Windows instalado.</Alert>}
     {busy && <p role="status" className="text-xs">Aguardando consulta ou decisão na janela nativa…</p>}
     {error && <p role="alert">{error}</p>}
-    {entries.length === 0 && <p className="text-xs text-domus-muted">Nenhum pedido pendente neste momento. Ao receber um pedido, ele aparecerá aqui automaticamente.</p>}
+    {entries.length === 0 && <div className="grid justify-items-center gap-3 py-7 text-center">
+      <SupportComputer label="Este computador" />
+      <p className="text-sm text-domus-muted">Nenhum pedido pendente. Novos pedidos aparecem aqui automaticamente.</p>
+    </div>}
     <ul className="space-y-3">{ordered.map((entry) => {
       const presentation = statusPresentation[entry.localStatus] ?? { label: 'Estado desconhecido; bloqueado', variant: 'danger' as const }
       return <li key={entry.request.id} className="space-y-3 rounded-xl border border-domus-border bg-domus-paper/60 p-4 transition-colors hover:border-domus-accent/40 shadow-sm">

@@ -52,13 +52,10 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
   return (
     <div ref={shell} className="domus-shell min-h-screen">
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
-        <LeftSidebar active={isConnectionPage(page)} version={version} onConnection={onOpenConnection} />
+        <LeftSidebar active={isConnectionPage(page)} version={version} onConnection={onOpenConnection} page={page} navigate={navigate} />
         <div className="domus-shell__content min-w-0">
           <header className="domus-shell__header">
             <div className="domus-command-bar">
-              <nav aria-label="Áreas do aplicativo">
-                {utilityPages.map(destination => <Button type="button" key={destination} size="sm" variant="ghost" aria-current={page === destination ? 'page' : undefined} onClick={() => navigate(destination)}>{PAGE_LABELS[destination]}</Button>)}
-              </nav>
               <div className="flex flex-wrap items-center gap-1">
                 {onToggleFullWidth && (
                   <Button type="button" variant="ghost" size="icon" aria-pressed={fullWidth} aria-label={fullWidth ? 'Centralizar conteúdo' : 'Largura total'} onClick={onToggleFullWidth}>
@@ -66,7 +63,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
                   </Button>
                 )}
                 <Button id="tutorial-trigger" type="button" variant="ghost" size="icon" aria-label="Abrir tutorial guiado" onClick={event => tutorial.start(event.currentTarget)}><CircleHelp aria-hidden="true" /></Button>
-                <Button ref={contextToggle} type="button" variant="ghost" size="icon" aria-label="Contexto" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" onClick={toggleContext}><PanelRight aria-hidden="true" /></Button>
+                <Button id="context-toggle" ref={contextToggle} type="button" variant="ghost" size="icon" aria-label="Contexto" aria-expanded={layout.contextOpen} aria-controls="context-sidebar" onClick={toggleContext}><PanelRight aria-hidden="true" /></Button>
               </div>
             </div>
           </header>
@@ -102,8 +99,6 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
     </div>
   )
 }
-
-const utilityPages = ['history', 'agents', 'settings'] as const
 
 export function isConnectionPage(page: NavPage | 'advanced') {
   return page === 'receive' || page === 'provide' || page === 'requests' || page === 'invitations' || page === 'connections'

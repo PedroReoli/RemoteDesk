@@ -15,7 +15,7 @@ it('restores focus, resumes, restarts and completes all steps even when a target
     return <div ref={scope}>
       <button id="start" onClick={event => tutorial.start(event.currentTarget)}>Abrir tutorial</button>
       <button onClick={() => setShowCode(true)}>Mostrar código</button>
-      <nav id="primary-navigation" />
+      <nav className="domus-connection-switch" />
       <div hidden={!showCode}><button id="tutorial-code">Gerar código</button></div>
       <TutorialCoachmark
         active={tutorial.state.active}

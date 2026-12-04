@@ -22,8 +22,8 @@ export function NativeSessionIndicator() {
   }, [])
   if (!hasNativeAgent()) return null
   const active = status && !['closed', 'error'].includes(status.state)
-  const idle = !unavailable && !status?.nativeError && !status?.nativeActive && !status?.viewOpen && !active
-  return <Alert as="section" aria-label="Indicador nativo de sessão" variant={unavailable || status?.nativeError ? 'danger' : status?.nativeActive ? 'success' : 'info'} className={idle ? 'flex flex-wrap items-center justify-between gap-2 px-3.5 py-2' : 'flex min-h-[56px] flex-wrap items-start gap-3'}>
+  if (!unavailable && !status?.nativeError && !status?.nativeActive && !status?.viewOpen && !active) return null
+  return <Alert as="section" aria-label="Indicador nativo de sessão" variant={unavailable || status?.nativeError ? 'danger' : status?.nativeActive ? 'success' : 'info'} className="flex min-h-[56px] flex-wrap items-start gap-3">
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
       {unavailable || status?.nativeError ? <ShieldAlert aria-hidden="true" className="size-4 shrink-0 text-domus-danger" /> : status?.nativeActive ? <Radio aria-hidden="true" className="size-4 shrink-0 text-domus-success" /> : <MonitorOff aria-hidden="true" className="size-4 shrink-0 text-domus-accent" />}
       <div className="min-w-0 flex-1">

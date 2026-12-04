@@ -42,12 +42,13 @@ describe('visual foundations', () => {
 
   it('keeps seven tutorial steps anchored to real controls', () => {
     expect(TUTORIAL_STEPS).toHaveLength(7)
-    expect(TUTORIAL_STEPS[0].target.split(', ')).toEqual(['.domus-connection-switch', '#primary-navigation'])
+    expect(TUTORIAL_STEPS[0].target.split(', ')).toEqual(['.domus-connection-switch', '#connection-home'])
     expect(TUTORIAL_STEPS[6].target).toBe('#tutorial-trigger')
-    expect(TUTORIAL_STEPS.slice(1).map(step => step.target.slice(1))).toEqual([
+    expect(TUTORIAL_STEPS.slice(1).map(step => step.target.split(', ')[0].slice(1))).toEqual([
       'tutorial-code', 'tutorial-review-request', 'tutorial-session',
-      'context-sidebar', 'session-stop', 'tutorial-trigger',
+      'context-toggle', 'session-stop', 'tutorial-trigger',
     ])
+    expect(TUTORIAL_STEPS.find(step => step.id === 'decision')?.target).toContain('#connection-requests')
   })
 
   it('redacts all sensitive fields and complete email addresses', () => {

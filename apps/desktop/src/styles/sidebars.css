@@ -38,6 +38,8 @@
   border-radius: 0;
   border-inline-start: 2px solid transparent;
   font-size: 0.69rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .domus-sidebar .domus-sidebar__item[aria-current='page'] {
   border-inline-start-color: hsl(var(--domus-accent));
@@ -92,17 +94,13 @@
 }
 
 [data-tutorial-highlight] {
-  outline: 3px solid hsl(var(--domus-accent));
+  outline: 3px solid hsl(var(--domus-accent)) !important;
   outline-offset: 3px;
+  box-shadow: 0 0 0 6px hsl(var(--domus-accent) / 0.18) !important;
 }
 
-#primary-navigation[data-tutorial-highlight] {
-  outline: none;
-}
-
-#primary-navigation[data-tutorial-highlight] [aria-current='page'] {
-  outline: 2px solid hsl(var(--domus-cyan));
-  outline-offset: -2px;
+#primary-navigation [data-tutorial-highlight] {
+  outline-offset: -4px;
 }
 
 .domus-tooltip {
@@ -139,7 +137,7 @@
 
 .domus-shell__grid {
   display: grid;
-  --domus-nav-width: clamp(3.1rem, 8vw, 5.25rem);
+  --domus-nav-width: clamp(3.85rem, 8vw, 6.15rem);
   grid-template-columns: var(--domus-nav-width) minmax(0, 1fr);
   min-height: 100dvh;
   align-items: start;

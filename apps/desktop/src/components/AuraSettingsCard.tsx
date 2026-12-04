@@ -48,13 +48,15 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
   const demoColor = demoState === 'paused' ? '#FACC15' : settings.colorHex
 
   return (
-    <div className="space-y-4 text-sm">
+    <div className="domus-aura-layout text-sm">
       <div>
-        <h2 className="text-base font-semibold">Aura e atalhos</h2>
-        <p className="mt-1 text-sm text-domus-muted">Ajuste o aviso que aparece nos monitores durante o controle e confira as teclas de emergência.</p>
+        <h2 className="text-lg font-semibold">Aura e atalhos</h2>
+        <p className="mt-1 text-sm text-domus-muted">Escolha o que aparece na tela quando o agente está no controle.</p>
       </div>
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+      <div className="domus-aura-controls">
+      <fieldset className="domus-aura-section grid divide-y divide-domus-border">
+        <legend className="mb-1 font-semibold">Indicadores na tela</legend>
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
           <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Realçar monitores compartilhados</p>
@@ -62,7 +64,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
           <Checkbox checked={settings.cursorIndicator} disabled={busy} onChange={e => patch({ cursorIndicator: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Indicador visual do cursor</p>
@@ -70,27 +72,14 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </label>
 
-        <div className="flex items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
-          <div>
-            <p className="flex items-center gap-1 font-semibold text-domus-ink">
-              <Keyboard className="size-3.5" aria-hidden="true" /> Atalhos de emergência
-            </p>
-            <ul className="mt-1 space-y-1 text-domus-muted">
-              <li><kbd>Ctrl+Alt+Espaço</kbd> · Pausar ou retomar {hotkeys?.pause === false && '· Indisponível'}</li>
-              <li><kbd>Ctrl+Alt+Esc</kbd> · Encerrar {hotkeys?.stop === false && '· Indisponível'}</li>
-            </ul>
-            {(!hotkeys || !hotkeys.pause || !hotkeys.stop) && <p className="mt-1 text-domus-muted">Os botões de pausa e encerramento estão na tela Agentes.</p>}
-          </div>
-        </div>
-
-        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-domus-border/80 p-2.5">
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
           <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Mostrar atividade sobre a tela</p>
             <p className="text-[11px] text-domus-muted">Exibe a atividade do agente e muda de lado quando o ponteiro se aproxima.</p>
           </div>
         </label>
-      </div>
+      </fieldset>
 
       <div className="space-y-1.5">
         <span className="font-semibold text-domus-muted">Controle humano</span>
@@ -113,10 +102,12 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         </div>
       </div>
 
+      <fieldset className="domus-aura-section space-y-3 p-3">
+      <legend className="font-semibold">Aparência</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-domus-muted">Cor:</span>
+        <span className="font-semibold text-domus-muted">Cor</span>
         {COLOR_PRESETS.map(c => (
-          <Button key={c.hex} type="button" size="sm" variant={settings.colorHex === c.hex ? 'default' : 'outline'} disabled={busy} onClick={() => patch({ colorHex: c.hex })}>
+          <Button key={c.hex} type="button" size="sm" variant={settings.colorHex === c.hex ? 'secondary' : 'outline'} aria-pressed={settings.colorHex === c.hex} disabled={busy} onClick={() => patch({ colorHex: c.hex })}>
             <span className="size-2.5 rounded-full" style={{ backgroundColor: c.hex }} aria-hidden="true" />
             {c.label}
           </Button>
@@ -124,15 +115,15 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-domus-muted">Posição do popup:</span>
+        <span className="font-semibold text-domus-muted">Posição do aviso</span>
         {POSITIONS.map(p => (
-          <Button key={p.id} type="button" size="sm" variant={settings.barPosition === p.id ? 'default' : 'outline'} disabled={busy} onClick={() => patch({ barPosition: p.id })}>
+          <Button key={p.id} type="button" size="sm" variant={settings.barPosition === p.id ? 'secondary' : 'outline'} aria-pressed={settings.barPosition === p.id} disabled={busy} onClick={() => patch({ barPosition: p.id })}>
             {p.label}
           </Button>
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1">
           <span className="font-semibold text-domus-muted">Espessura ({settings.thicknessPx}px)</span>
           <input type="range" min={2} max={16} value={settings.thicknessPx} disabled={busy} onChange={e => patch({ thicknessPx: Number(e.target.value) })} className="w-full accent-domus-accent" />
@@ -141,16 +132,18 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           <span className="font-semibold text-domus-muted">Opacidade ({Math.round(settings.opacity * 100)}%)</span>
           <input type="range" min={20} max={100} value={Math.round(settings.opacity * 100)} disabled={busy} onChange={e => patch({ opacity: Number(e.target.value) / 100 })} className="w-full accent-domus-accent" />
         </label>
-        <div className="flex items-end">
+        <div className="sm:col-span-2">
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox checked={settings.animation} disabled={busy} onChange={e => patch({ animation: e.target.checked })} />
             <span>Animar indicador do cursor</span>
           </label>
         </div>
       </div>
+      </fieldset>
+      </div>
 
-      {/* Interactive Aura Preview (demo only, no operational permissions) */}
-      <div className="space-y-2 rounded-xl border border-domus-border/80 bg-domus-bg/50 p-3">
+      <div className="domus-aura-preview">
+      <div className="space-y-3 rounded-lg border border-domus-border bg-domus-bg/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Eye className="size-3.5 text-domus-cyan" aria-hidden="true" />
@@ -169,7 +162,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </div>
         <div
-          className="relative h-24 w-full overflow-hidden rounded-lg bg-[#080d17]"
+          className="relative min-h-36 w-full overflow-hidden rounded-md bg-[#080d17]"
           style={{
             boxShadow: demoState !== 'off' && settings.enabled ? `inset 0 0 0 ${Math.min(settings.thicknessPx, 8)}px ${demoColor}` : undefined,
             opacity: demoState !== 'off' ? settings.opacity : 0.75,
@@ -190,11 +183,17 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
               {demoState === 'paused' ? 'Controle pausado' : 'Controle ativo'}
             </div>
           )}
-          <span className="absolute bottom-2 left-3 text-[10px] text-slate-400">
-            <Shield className="mr-1 inline size-3 text-domus-cyan" aria-hidden="true" />
-            Modo demonstração não concede permissões operacionais.
-          </span>
         </div>
+        <p className="text-xs text-domus-muted"><Shield className="mr-1 inline size-3" aria-hidden="true" /> A demonstração não concede permissões.</p>
+      </div>
+      <div className="rounded-lg border border-domus-border p-3">
+        <h3 className="flex items-center gap-2 font-semibold"><Keyboard className="size-4" aria-hidden="true" /> Atalhos de emergência</h3>
+        <ul className="mt-2 space-y-2 text-sm text-domus-muted">
+          <li><kbd>Ctrl+Alt+Espaço</kbd> · Pausar ou retomar {hotkeys?.pause === false && '· Indisponível'}</li>
+          <li><kbd>Ctrl+Alt+Esc</kbd> · Encerrar {hotkeys?.stop === false && '· Indisponível'}</li>
+        </ul>
+        {(!hotkeys || !hotkeys.pause || !hotkeys.stop) && <p className="mt-2 text-xs text-domus-muted">Também é possível pausar ou encerrar no topo da tela Agentes.</p>}
+      </div>
       </div>
     </div>
   )

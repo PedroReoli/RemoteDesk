@@ -24,7 +24,6 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
   const heading = useRef<HTMLHeadingElement>(null)
   const popup = useRef<HTMLElement>(null)
   const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null)
-  const [hasTarget, setHasTarget] = useState(false)
   const unavailableStep = useRef<TutorialStepId | null>(null)
   const step = TUTORIAL_STEPS[index]
   const target = step?.id === 'code' && page === 'provide' ? '#received-support-code, #provider-email' : step?.target
@@ -38,10 +37,13 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
         Array.from(root.querySelectorAll<HTMLElement>(selector.trim()))
       ).find(candidate => !candidate.closest('[hidden]')) ?? null
       const targetElement = visibleTarget
-      setHasTarget(!!targetElement)
       if (highlighted !== targetElement) {
         highlighted?.removeAttribute('data-tutorial-highlight')
         targetElement?.setAttribute('data-tutorial-highlight', '')
+        const bounds = targetElement?.getBoundingClientRect()
+        if (bounds && (bounds.bottom < 0 || bounds.top >= window.innerHeight)) {
+          targetElement?.scrollIntoView({ block: 'nearest' })
+        }
         highlighted = targetElement
       }
       const rect = targetElement?.getBoundingClientRect()
@@ -109,7 +111,7 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
         {provider && <Button type="button" size="sm" variant="outline" onClick={() => { navigate('provide'); onNext() }}>Prestar suporte</Button>}
       </div>}
       {step.id === 'decision' && navigate && page !== 'requests' && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => navigate('requests')}>Abrir Pedidos recebidos</Button>}
-      {step.id === 'decision' && page === 'requests' && !hasTarget && <p className="mt-2 text-sm">Quando chegar um pedido, a ação Revisar pedido aparecerá ao lado do prestador.</p>}
+      {step.id === 'decision' && page === 'requests' && <p className="mt-2 text-sm">A ação Revisar pedido aparece quando um prestador solicita acesso.</p>}
       <details className="mt-3 text-xs leading-5 text-domus-muted">
         <summary className="w-fit cursor-pointer rounded font-semibold focus-visible:outline focus-visible:outline-domus-cyan">Todos os passos</summary>
         <ol className="mt-1 space-y-1">

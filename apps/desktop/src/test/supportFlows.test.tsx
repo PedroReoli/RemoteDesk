@@ -30,7 +30,8 @@ async function render() {
   const root = createRoot(container)
   await act(async () => root.render(<SupportApp />))
   const click = async (label: string) => {
-    const button = Array.from(container.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)
+    const buttons = [...container.querySelectorAll('button'), ...document.querySelectorAll<HTMLButtonElement>('.domus-agent-drawer button')]
+    const button = buttons.find(b => !b.closest('[hidden]') && (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label)
     expect(button).toBeDefined(); await act(async () => button!.click())
   }
   const fill = async (id: string, value: string) => {
@@ -70,7 +71,7 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
   })
   const view = await render()
   try {
-    const nav = view.container.querySelector('[aria-label="Áreas do aplicativo"]')
+    const nav = view.container.querySelector('#primary-navigation')
     expect(nav?.textContent).toContain('Agentes')
     await view.click('Agentes')
     expect(view.container.querySelector('h1')?.textContent).toBe('Agentes')
@@ -78,6 +79,8 @@ it('authorizes the full profile in one action, keeps the terminal visible and hi
     expect(pauseBtn?.disabled).toBe(true)
     const customBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Personalizado'))!
     await act(async () => customBtn.click())
+    expect(document.querySelector('aside#custom-permissions-drawer')).not.toBeNull()
+    expect(document.querySelector('#custom-permissions-drawer[aria-modal]')).toBeNull()
     await view.click('Salvar escolha')
     expect(view.container.textContent).toContain('Personalizado · aguardando cliente.')
     const fullBtn = () => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Completo'))!
@@ -285,7 +288,7 @@ it('keeps a single connection entry in the sidebar and opens provider sign-in in
     expect(view.container.querySelector('#provider-email')?.closest('[hidden]')).toBeNull()
 
     const sidebar = view.container.querySelectorAll('#primary-navigation button')
-    expect(Array.from(sidebar, button => button.textContent?.trim())).toEqual(['Conexão'])
+    expect(Array.from(sidebar, button => button.textContent?.trim())).toEqual(['Conexão', 'Histórico', 'Agentes', 'Configurações'])
     await view.click('Conexão')
     expect(view.container.querySelector('[aria-label="Tipo de atendimento"] [aria-current="page"]')?.textContent).toBe('Receber suporte')
   } finally { await view.cleanup() }
@@ -336,6 +339,7 @@ it('defaults to receiving support without account fields and hides provider tool
     const generate = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Gerar código de acesso')!
     expect(generate.disabled).toBe(true) // browser never simulates a Windows identity
     await view.click('Configurações')
+    await view.click('Atendimento e inicialização')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     expect(localStorage.getItem('remotedesk.supportMode')).toBe('true')
     await view.click('Conexão')
@@ -415,7 +419,10 @@ it('generates a code through the native boundary without host email/password and
     })
     const generate = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === 'Gerar código de acesso')!
     expect(generate.disabled).toBe(true)
-    expect(view.container.textContent).toContain('Não há acesso desassistido')
+    expect(view.container.querySelector('#recurring-invite-help')?.textContent).toContain('Cada atendimento ainda precisa da sua aprovação.')
+    await view.click('Fechar aviso')
+    expect(generate.disabled).toBe(true)
+    await view.click('Revisar e aceitar aviso')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     expect(generate.disabled).toBe(false)
   } finally { await view.cleanup() }
@@ -516,6 +523,10 @@ it('changes only a validated, different server after closing the current access'
   const view = await render()
   try {
     await view.click('Configurações')
+    await view.click('Servidor')
+    expect(view.container.querySelector('#settings-theme')?.hasAttribute('hidden')).toBe(true)
+    expect(view.container.querySelector('#settings-server')?.hasAttribute('hidden')).toBe(false)
+    await act(async () => { view.container.querySelector<HTMLDetailsElement>('#settings-server details')!.open = true })
     expect(view.container.querySelector('#settings-server-title')?.textContent).toBe('Servidor de suporte')
     await view.fill('#support-api', 'https://desk.reolicodeapi.com/')
     await view.submit('#support-api')
@@ -554,9 +565,11 @@ it('ignores a late login after provider mode was disabled and re-enabled', async
   try {
     await view.click('Prestar suporte'); await view.fill('#provider-email', 'operator@example.invalid'); await view.fill('#provider-password', 'test-only-password'); await view.submit('#provider-email')
     await view.click('Configurações')
+    await view.click('Atendimento e inicialização')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     expect(view.container.querySelector('nav')?.textContent).not.toContain('Prestar suporte')
     await view.click('Configurações')
+    await view.click('Atendimento e inicialização')
     await act(async () => (view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
     await act(async () => complete({ accessToken: 'stale-test-only-token', expiresIn: 900, name: 'Stale operator', userId: 'test-user', fingerprint: 'b'.repeat(64) }))
     expect(view.container.textContent).not.toContain('Stale operator')

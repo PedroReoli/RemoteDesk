@@ -93,10 +93,8 @@
   justify-content: space-between;
   gap: 0.5rem;
 }
-.domus-command-bar { min-height: 3.5rem; padding-block: 0.3rem; }
-.domus-command-bar nav { display: flex; flex-wrap: wrap; gap: 0.125rem; }
-.domus-command-bar nav button { padding-inline: 0.65rem; }
-.domus-command-bar [aria-current='page'], .domus-connection-actions [aria-current='page'] {
+.domus-command-bar { min-height: 3.5rem; padding-block: 0.3rem; justify-content: flex-end; }
+.domus-connection-actions [aria-current='page'] {
   color: hsl(var(--domus-ink));
   background: hsl(var(--domus-paper));
 }
@@ -107,7 +105,7 @@
 .domus-user-session { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
 .domus-main { min-width: 0; padding-block: 0 2.75rem; }
 .domus-main > :not([hidden]) + :not([hidden]) { margin-block-start: 1rem; }
-.domus-connection-nav { border-block-end: 1px solid hsl(var(--domus-border)); }
+.domus-connection-nav { justify-content: flex-start; column-gap: 1.25rem; border-block-end: 1px solid hsl(var(--domus-border)); }
 .domus-connection-switch, .domus-connection-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .domus-connection-switch button {
   padding-inline: 0.6rem;
@@ -120,26 +118,89 @@
   border-block-end-color: hsl(var(--domus-accent));
   background: transparent;
 }
-.domus-connection-actions { padding-block: 0.2rem; }
-.domus-connection-panel { overflow: hidden; box-shadow: none; }
+.domus-connection-actions { padding-block: 0.45rem; }
+.domus-connection-actions button { background: hsl(var(--domus-surface)); white-space: normal; text-align: left; }
+.domus-connection-actions [aria-current='page'] { border-color: hsl(var(--domus-accent)); }
+.domus-connection-panel { box-shadow: none; }
 .domus-connection-panel > div { padding-inline: clamp(1rem, 4vw, 2.75rem); }
 .domus-connection-panel > div:last-child { padding-block: 1.5rem; }
 .domus-connection-intro {
   padding-block: clamp(1.75rem, 5vw, 3.75rem);
   background: hsl(var(--domus-paper));
   border-inline-start: 4px solid hsl(var(--domus-accent));
+  border-radius: 0.7rem 0.7rem 0 0;
 }
 .domus-connection-intro h2 { font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.1; }
 .domus-connection-intro p { margin-top: 0.4rem; font-size: 0.9rem; }
-.domus-settings-layout { display: grid; gap: 1rem; }
-.domus-settings-layout > nav { align-content: start; }
-.domus-agents-overview { display: grid; gap: 1rem; align-items: start; }
-.domus-section-tabs button { border-radius: 0; border-block-end: 2px solid transparent; }
-.domus-section-tabs button[aria-pressed='true'] {
-  border-block-end-color: hsl(var(--domus-accent));
+.domus-invite-popover {
+  position: absolute;
+  z-index: 18;
+  top: calc(100% + 0.6rem);
+  inset-inline-start: 0;
+  width: min(100%, 30rem);
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid hsl(var(--domus-warning));
+  border-radius: 0.65rem;
   color: hsl(var(--domus-ink));
-  background: transparent;
-  box-shadow: none;
+  background: hsl(var(--domus-surface));
+  box-shadow: var(--domus-visual-shadow);
+}
+.domus-invite-popover::before {
+  content: '';
+  position: absolute;
+  top: -0.36rem;
+  inset-inline-start: 0.95rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: solid hsl(var(--domus-warning));
+  border-width: 1px 0 0 1px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.domus-provider-login { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 60rem; }
+.domus-provider-login > div { padding: clamp(1rem, 4vw, 2.5rem); }
+.domus-provider-intro { background: hsl(var(--domus-paper)); align-self: stretch; justify-content: center; }
+.domus-settings-layout, .domus-agents-workspace, .domus-agent-config,
+.domus-agents-overview, .domus-aura-layout, .domus-aura-controls, .domus-aura-preview {
+  display: grid;
+  gap: 0.875rem;
+  align-items: start;
+  min-width: 0;
+}
+.domus-agent-navigation { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.domus-settings-layout > nav button, .domus-agent-navigation button {
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+}
+.domus-settings-layout > nav [aria-current='page'], .domus-agent-navigation [aria-pressed='true'] {
+  border-inline-start: 3px solid hsl(var(--domus-accent));
+  background: hsl(var(--domus-accent-soft));
+}
+.domus-agent-config > section, .domus-agents-workspace > section { box-shadow: none; }
+.domus-agent-status { border-inline-start: 3px solid hsl(var(--domus-border)); }
+.domus-monitor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.875rem; }
+.domus-aura-section { min-width: 0; border: 1px solid hsl(var(--domus-border)); border-radius: 0.65rem; }
+.domus-aura-section legend { margin-left: 0.6rem; padding-inline: 0.3rem; }
+.domus-agent-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 76;
+  width: min(100vw, 26rem);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 1.1rem;
+  padding: 1.25rem;
+  border-inline-start: 1px solid hsl(var(--domus-border));
+  background: hsl(var(--domus-surface));
+  box-shadow: -1rem 0 3rem hsl(215 55% 4% / 0.35);
+}
+@media (min-width: 760px) {
+  .domus-provider-login { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .domus-provider-intro { border-block-end: 0; border-inline-end: 1px solid hsl(var(--domus-border)); }
 }
 .domus-history-list { padding-inline-start: 0.85rem; border-inline-start: 1px solid hsl(var(--domus-border)); }
 @media (min-width: 1440px) {
@@ -147,8 +208,17 @@
 }
 @media (min-width: 900px) {
   .domus-settings-layout { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); }
-  .domus-settings-layout > nav { grid-column: 1; grid-row: 1 / span 5; position: sticky; top: 1rem; flex-direction: column; align-items: flex-start; align-self: start; border: 0; }
-  .domus-settings-layout > section { grid-column: 2; }
+  .domus-settings-layout > nav { grid-column: 1; grid-row: 1; position: sticky; top: 1rem; flex-direction: column; align-items: stretch; border: 0; }
+  .domus-settings-layout > section { grid-column: 2; grid-row: 1; }
+  .domus-agent-config { grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr); }
+  .domus-agent-navigation { flex-direction: column; }
+}
+@media (min-width: 1240px) {
+  .domus-aura-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .domus-aura-layout > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 559px) {
+  .domus-invite-popover { position: relative; inset: auto; width: auto; margin: 0.7rem; }
 }
 [aria-label='Seções de configurações'] + section,
 section[id^='settings-'] { scroll-margin-block: 1rem; }

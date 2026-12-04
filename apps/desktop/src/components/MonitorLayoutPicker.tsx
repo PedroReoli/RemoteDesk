@@ -67,7 +67,7 @@ export function MonitorLayoutPicker({
     ordered.some(monitor => !approvedMonitors.includes(monitor.id))
 
   return (
-    <div className="space-y-3 rounded-xl border border-domus-border bg-domus-surface/40 p-3">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-domus-ink">
           <Monitor className="size-4 text-domus-cyan" aria-hidden="true" />
@@ -96,7 +96,7 @@ export function MonitorLayoutPicker({
           Nenhum monitor detectado. Clique em Atualizar monitores para tentar novamente.
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="domus-monitor-grid">
           {ordered.map((mon, idx) => {
             const authorized = approvedMonitors.includes(mon.id)
             const selected = selectedMonitorId === mon.id
@@ -109,13 +109,13 @@ export function MonitorLayoutPicker({
                 className={`flex min-w-0 flex-col items-center rounded-xl border p-3 transition-colors ${
                   authorized
                     ? 'border-emerald-500/60 bg-emerald-500/5'
-                    : 'border-dashed border-domus-border bg-domus-bg/40'
+                    : 'border-domus-border bg-domus-bg/40'
                 }`}
               >
                 {/* Visual monitor mock */}
                 <div className="flex w-full flex-col items-center">
                   <div
-                    className={`relative flex aspect-video w-full max-w-[220px] flex-col justify-between rounded-lg border-2 p-2.5 shadow-sm ${
+                    className={`relative flex min-h-32 w-full flex-col justify-between rounded-lg border-2 p-3 ${
                       authorized
                         ? selected
                           ? 'border-domus-cyan bg-gradient-to-br from-domus-cyan/20 via-domus-surface to-emerald-500/15'

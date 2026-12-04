@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
-import { Activity, Clock, FolderOpen, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Activity, Clock, FolderOpen, Monitor, Pause, Play, Shield, Sliders, Square, Terminal, Trash2, X, Zap } from 'lucide-react'
 import type { AgentPermissions, AgentProfileChoice, useMcpPairing } from '../hooks/useMcpPairing'
 import { AuthorizedAppsManager } from './AuthorizedAppsManager'
 import { AgentDiagnostics } from './AgentDiagnostics'
@@ -12,7 +13,7 @@ import { Checkbox } from './ui/checkbox'
 import { ConfirmAction } from './ui/confirm-action'
 
 type Pairing = ReturnType<typeof useMcpPairing>
-const PANELS = [['permissions', 'Permissões'], ['monitors', 'Monitores'], ['aura', 'Aura e atalhos']] as const
+const PANELS = [['permissions', 'Permissões', Shield], ['monitors', 'Monitores', Monitor], ['aura', 'Aura e atalhos', Sliders]] as const
 type Panel = typeof PANELS[number][0]
 type AuditFilter = 'all' | 'computer_use' | 'files' | 'apps' | 'errors'
 
@@ -48,6 +49,15 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null)
   const [customDraft, setCustomDraft] = useState<AgentPermissions>(effectivePerms ?? LOW_RISK_PERMS)
+  const customTrigger = useRef<HTMLButtonElement>(null)
+  const customHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (customOpen) customHeading.current?.focus()
+  }, [customOpen])
+  function closeCustom() {
+    setCustomOpen(false)
+    customTrigger.current?.focus()
+  }
   const { preparedMonitor, setPreparedMonitor } = pairing
 
   const controlsDisabled = pairing.busy || !connected
@@ -62,6 +72,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
     ? session.selectedMonitor : null
   const canAuthorizeSavedFull = connected && (chosenPreset === 'full' || effectivePreset === 'full') && activePreset !== 'full'
   const chooseProfile = (profile: AgentProfileChoice['profile'], permissions: AgentPermissions) => {
+    setCustomOpen(false)
     pairing.requestProfile({ profile, permissions }, preparedMonitor ?? undefined)
   }
 
@@ -90,11 +101,11 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   })
 
   return (
-    <div className="space-y-4">
+    <div className="domus-agents-workspace">
       <div className="domus-agents-overview">
       {connectionCard}
 
-      <Card as="section" aria-labelledby="agents-session-title" className="shadow-none">
+      <Card as="section" aria-labelledby="agents-session-title" className="domus-agent-status shadow-none">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -139,39 +150,36 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
           </div>}
 
           {/* Atividade atual / última intenção */}
-          <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-domus-border/60 bg-domus-surface/50 px-3 py-2.5 text-xs">
+          {recentOp && <div className="flex flex-wrap items-start justify-between gap-2 border-t border-domus-border pt-2 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-domus-muted">
+              <div className="flex items-center gap-1.5 font-semibold text-domus-muted">
                 <Activity className="size-3.5 text-domus-cyan" aria-hidden="true" />
                 <span>Atividade do agente</span>
               </div>
-              {recentOp ? (
-                <>
                   <p className="font-medium text-domus-ink">{recentOp.intent}</p>
                   <p className="text-[11px] text-domus-muted">
                     {recentOp.factual}
                     {recentOp.outcomeMessage ? ` — ${recentOp.outcomeMessage}` : ''}
                   </p>
-                </>
-              ) : (
-                <p className="text-domus-muted">Nenhuma operação recente registrada nesta sessão.</p>
-              )}
             </div>
             {recentOp && (
               <Badge variant={recentOp.lifecycle === 'SUCCEEDED' ? 'success' : recentOp.lifecycle === 'EXECUTING' ? 'neutral' : 'danger'}>
                 {recentOp.lifecycle === 'SUCCEEDED' ? 'Concluído' : recentOp.lifecycle === 'EXECUTING' ? 'Executando' : recentOp.lifecycle === 'DENIED' ? 'Bloqueado' : 'Falhou'}
               </Badge>
             )}
-          </div>
+          </div>}
 
           {pairing.feedback && <p role="status" className="text-xs text-domus-muted">{pairing.feedback}</p>}
         </CardContent>
       </Card>
       </div>
 
-      <nav aria-label="Configuração dos agentes" className="domus-section-tabs flex flex-wrap gap-2 border-b border-domus-border">
-        {PANELS.map(([key, label]) => (
-          <Button key={key} type="button" size="sm" variant={panel === key ? 'default' : 'ghost'} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</Button>
+      <div className="domus-agent-config">
+      <nav aria-label="Configuração dos agentes" className="domus-agent-navigation">
+        {PANELS.map(([key, label, Icon]) => (
+          <Button key={key} type="button" variant={panel === key ? 'secondary' : 'ghost'} aria-pressed={panel === key} onClick={() => { setCustomOpen(false); setPanel(key) }}>
+            <Icon aria-hidden="true" /> {label}
+          </Button>
         ))}
       </nav>
 
@@ -209,7 +217,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Zap className="size-3.5 shrink-0" aria-hidden="true" /> Completo</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Todos os monitores atuais, mouse, teclado, processos, catálogo e navegador isolado. Arquivos nas pastas autorizadas.</span>
             </Button>
-            <Button type="button" aria-pressed={(chosenPreset ?? activePreset) === 'custom'} variant={(chosenPreset ?? activePreset) === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(choice?.profile === 'custom' ? choice.permissions : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
+            <Button ref={customTrigger} type="button" aria-expanded={customOpen} aria-controls={customOpen ? 'custom-permissions-drawer' : undefined} variant={(chosenPreset ?? activePreset) === 'custom' ? 'secondary' : 'outline'} disabled={pairing.busy} className="h-auto w-full min-w-0 flex-col items-start gap-1 whitespace-normal p-3 text-left" onClick={() => { setCustomDraft(choice?.profile === 'custom' ? choice.permissions : effectivePerms ?? LOW_RISK_PERMS); setCustomOpen(true) }}>
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Sliders className="size-3.5 shrink-0" aria-hidden="true" /> Personalizado…</span>
               <span className="text-[11px] font-normal leading-snug opacity-80">Escolha cada permissão.</span>
             </Button>
@@ -270,6 +278,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       {panel === 'aura' && <Card as="section" aria-label="Aura e controle humano"><CardContent className="domus-motion-enter p-4">
         <AuraSettingsCard settings={pairing.auraSettings} busy={pairing.busy} onChange={next => void pairing.updateAuraSettings(next)} />
       </CardContent></Card>}
+      </div>
 
       <Card as="section" aria-labelledby="agent-audit-title"><CardContent className="space-y-3 p-4">
         <h2 id="agent-audit-title" className="text-base font-semibold">Auditoria e diagnóstico</h2>
@@ -343,17 +352,20 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
         </div>
       </CardContent></Card>
 
-      {customOpen && (
-        <div role="dialog" aria-modal="true" aria-labelledby="custom-perms-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-domus-border bg-domus-surface p-5 shadow-2xl">
+      {customOpen && createPortal(
+        <aside id="custom-permissions-drawer" aria-labelledby="custom-perms-title" className="domus-agent-drawer domus-motion-enter" onKeyDown={event => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          closeCustom()
+        }}>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 id="custom-perms-title" className="text-base font-semibold text-domus-ink">Permissões personalizadas</h2>
+                <h2 ref={customHeading} tabIndex={-1} id="custom-perms-title" className="text-lg font-semibold text-domus-ink">Permissões personalizadas</h2>
                 <p className="text-xs text-domus-muted">Escolha exatamente o que o agente MCP pode acessar nesta sessão.</p>
               </div>
-              <Button type="button" size="icon" variant="ghost" aria-label="Fechar" onClick={() => setCustomOpen(false)}><X className="size-4" /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label="Fechar permissões personalizadas" onClick={closeCustom}><X className="size-4" aria-hidden="true" /></Button>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid divide-y divide-domus-border">
               {([
                 ['systemInfo', 'Informações do sistema'],
                 ['processesRead', 'Listar processos'],
@@ -364,18 +376,18 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
                 ['inputControl', 'Controlar mouse e teclado'],
                 ['executeCatalog', 'Catálogo administrativo e navegador isolado'],
               ] as const).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 text-xs">
+                <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-sm">
                   <Checkbox disabled={pairing.busy} checked={customDraft[key]} onChange={e => toggle(key, e.target.checked)} />
                   <span>{label}</span>
                 </label>
               ))}
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setCustomOpen(false)}>Cancelar</Button>
-              <Button type="button" disabled={pairing.busy} onClick={() => { setCustomOpen(false); chooseProfile('custom', customDraft) }}>{connected ? 'Confirmar perfil' : 'Salvar escolha'}</Button>
+              <Button type="button" variant="outline" onClick={closeCustom}>Cancelar</Button>
+              <Button type="button" disabled={pairing.busy} onClick={() => { closeCustom(); chooseProfile('custom', customDraft) }}>{connected ? 'Confirmar perfil' : 'Salvar escolha'}</Button>
             </div>
-          </div>
-        </div>
+        </aside>,
+        document.body,
       )}
     </div>
   )
