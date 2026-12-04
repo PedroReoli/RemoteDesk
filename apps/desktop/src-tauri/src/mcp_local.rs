@@ -516,7 +516,7 @@ async fn rpc(
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "remotedesk", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "As ferramentas operacionais aparecem no catálogo para clientes autenticados, mas exigem autorização local explícita na aba Agentes do Domus RemoteDesk antes da execução."
+                "instructions": "As ferramentas operacionais aparecem no catálogo para clientes autenticados, mas exigem autorização local explícita na aba Agentes do Domus RemoteDesk antes da execução. Para várias teclas na mesma janela já confirmada, prefira remotedesk_press_keys em uma chamada."
             }))
         }
         "ping" => Ok(json!({})),
@@ -723,7 +723,7 @@ mod tests {
         );
         assert_eq!(server.status(), PairingStatus::Paired);
         let tools = list().send().await.unwrap().json::<Value>().await.unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 41);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 42);
         assert_eq!(tools["result"]["tools"][0]["name"], "remotedesk_status");
         assert_eq!(server.status(), PairingStatus::Paired);
         let response = read().send().await.unwrap();

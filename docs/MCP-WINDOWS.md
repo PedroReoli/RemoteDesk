@@ -18,7 +18,7 @@ Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar 
 
 O app guarda o perfil escolhido, o monitor preferido, os monitores do perfil personalizado e a duração para o próximo pareamento. Uma nova sessão precisa de autorização local. A reconexão do mesmo cliente ao servidor ativo conserva a concessão vigente. Para trocar de identidade OAuth, desligue e religue o MCP pelo app e autorize o novo cliente.
 
-O catálogo continua com 41 ferramentas durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo os argumentos de um release anterior.
+O catálogo permanece estável durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo as ferramentas ou os argumentos de um release anterior.
 
 Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Desligar MCP** encerra a conexão e revoga o acesso. O terminal de auditoria fica ao final da tela **Agentes**.
 
@@ -31,6 +31,8 @@ A confirmação local do perfil **Completo** também autoriza abrir páginas, na
 Para enviar teclas ou digitar, informe o `hwnd` da janela de destino no monitor autorizado. Se o cliente ainda usar um catálogo sem esse campo, chame `remotedesk_get_active_window` antes do teclado. O RemoteDesk usa a janela confirmada nessa sessão e confere novamente o foco e o processo antes de enviar as teclas. Depois de solicitar uma troca de foco, consulte a janela ativa de novo para enviar teclado sem `hwnd`.
 
 `remotedesk_press_key` usa as teclas de operação do teclado numérico para `+`, `-`, `*` e `/` sem modificadores. Os demais caracteres usam o layout da janela de destino ou retornam `UNSUPPORTED_KEY` quando não têm tecla correspondente. Use `remotedesk_type` para texto Unicode. `eventSent` confirma o envio ao Windows, e o efeito no aplicativo pode ser verificado por captura.
+
+Para até oito teclas consecutivas, use `remotedesk_press_keys` com o `hwnd` confirmado, o `intent` e um array `keys` na ordem desejada. O RemoteDesk verifica a janela, a autorização, o monitor e a atividade humana durante a sequência. Se houver interrupção, consulte `keysSent` e confira a tela antes de retomar.
 
 Para reduzir as chamadas, informe a primeira tecla em `key` e até sete teclas adicionais em `then`. Exemplo de argumentos para uma Calculadora já em foco: `{"key":"Escape","then":["8","+","2","Enter"],"intent":"Calcular oito mais dois"}`. O MCP usa o mesmo HWND e processo para toda a sequência, verifica foco e autorização antes de cada tecla e interrompe a sequência ao detectar entrada física. Confirme o resultado com uma captura. O detector conta eventos locais sem ler os códigos das teclas ou as posições do cursor.
 

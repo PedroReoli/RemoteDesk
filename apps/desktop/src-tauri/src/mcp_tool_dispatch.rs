@@ -16,7 +16,7 @@ use crate::{
     },
     mcp_tools_input::{
         execute_click, execute_drag, execute_press_key, execute_scroll, execute_type, ClickArgs,
-        DragArgs, PressKeyArgs, ScrollArgs, TypeArgs,
+        DragArgs, PressKeyArgs, PressKeysArgs, ScrollArgs, TypeArgs,
     },
     mcp_tools_screen::{capture_screenshot, list_monitors, select_monitor, SelectMonitorArgs},
     mcp_tools_system::{
@@ -68,15 +68,18 @@ fn classify_error(denied: bool, msg: &str) -> (&'static str, &'static str, bool)
     }
 }
 
-fn error_result(correlation_id: &str, denied: bool, message: &str) -> Value {
+fn error_result(correlation_id: &str, denied: bool, message: &str, keys_sent: Option<usize>) -> Value {
     let (code, action, retryable) = classify_error(denied, message);
-    let payload = json!({
+    let mut payload = json!({
         "code": code,
         "message": message,
         "requiredAction": action,
-        "retryable": retryable,
+        "retryable": retryable && !keys_sent.is_some_and(|sent| sent > 0),
         "correlationId": correlation_id
     });
+    if let Some(sent) = keys_sent {
+        payload["keysSent"] = json!(sent);
+    }
     json!({
         "isError": true,
         "content": [{ "type": "text", "text": payload.to_string() }]
@@ -171,7 +174,7 @@ pub async fn dispatch_tool_call(
             let msg = "Controle pausado pelo usuário no RemoteDesk. Aguarde a retomada e capture uma nova tela.".to_owned();
             audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
             diagnose(classify_error(true, &msg).0);
-            return Ok(error_result(&corr, true, &msg));
+            return Ok(error_result(&corr, true, &msg, (name == "remotedesk_press_keys").then_some(0)));
         }
         match crate::mcp_intent::validate_and_extract_intent(&args) {
             Ok(intent) => {
@@ -183,16 +186,17 @@ pub async fn dispatch_tool_call(
             Err(msg) => {
                 audit.record(&corr, name, AuditOutcome::Denied, &identity, &msg);
                 diagnose(classify_error(false, &msg).0);
-                return Ok(error_result(&corr, false, &msg));
+                return Ok(error_result(&corr, false, &msg, (name == "remotedesk_press_keys").then_some(0)));
             }
         }
         if matches!(
             name,
-            "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll" | "remotedesk_type" | "remotedesk_press_key"
+            "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll" | "remotedesk_type" | "remotedesk_press_key" | "remotedesk_press_keys"
         ) {
             session.mark_agent_input();
         }
     }
+    let mut keyboard_keys_sent = (name == "remotedesk_press_keys").then_some(0);
     let outcome: Result<Value, (bool, String)> = match name {
         "remotedesk_system_info" => {
             if !perms.system_info {
@@ -340,12 +344,24 @@ pub async fn dispatch_tool_call(
             if !perms.input_control { Err((true, "Permissão 'inputControl' não concedida.".into())) }
             else { serde_json::from_value::<TypeArgs>(args).map_err(|_| (false, "Informe o texto e, quando disponível, o hwnd da janela de destino.".into())).and_then(|p| execute_type(session, p).map(text_result).map_err(|e| (false, e))) }
         }
-        "remotedesk_press_key" => {
-            if !perms.input_control { Err((true, "Permissão 'inputControl' não concedida.".into())) }
-            else {
-                match serde_json::from_value::<PressKeyArgs>(args) {
-                    Ok(p) => execute_press_key(session, p).await.map(text_result).map_err(|e| (false, e)),
-                    Err(_) => Err((false, "Informe a tecla e, quando disponível, o hwnd da janela de destino.".into())),
+        "remotedesk_press_key" | "remotedesk_press_keys" => {
+            if !perms.input_control {
+                Err((true, "Permissão 'inputControl' não concedida.".into()))
+            } else {
+                let parsed = if name == "remotedesk_press_keys" {
+                    serde_json::from_value::<PressKeysArgs>(args)
+                        .map_err(|_| "Informe o hwnd e uma lista de teclas.".to_owned())
+                        .and_then(PressKeyArgs::try_from)
+                } else {
+                    serde_json::from_value::<PressKeyArgs>(args)
+                        .map_err(|_| "Informe a tecla e, quando disponível, o hwnd da janela de destino.".to_owned())
+                };
+                match parsed {
+                    Ok(keys) => execute_press_key(session, keys).await.map(text_result).map_err(|error| {
+                        keyboard_keys_sent = Some(error.keys_sent);
+                        (false, error.message)
+                    }),
+                    Err(message) => Err((false, message)),
                 }
             }
         }
@@ -560,7 +576,7 @@ pub async fn dispatch_tool_call(
                 monitor_id,
                 Some(elapsed_ms),
             );
-            Ok(error_result(&corr, denied, &message))
+            Ok(error_result(&corr, denied, &message, keyboard_keys_sent))
         }
     }
 }

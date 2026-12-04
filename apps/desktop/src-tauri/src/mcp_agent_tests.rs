@@ -67,7 +67,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
     // Authenticated tools/list exposes the stable catalog before local permissions are granted.
     let initial_list = rpc_call(&client, &pairing, "tools/list", json!({})).await;
     let initial_tools = initial_list["result"]["tools"].as_array().unwrap();
-    assert_eq!(initial_tools.len(), 41);
+    assert_eq!(initial_tools.len(), 42);
     for tool in initial_tools {
         assert!(tool["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
         assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
@@ -127,7 +127,7 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(names.len(), 41);
+    assert_eq!(names.len(), 42);
     assert!(names.contains(&"remotedesk_system_info"));
     assert!(names.contains(&"remotedesk_read_file"));
     assert!(names.contains(&"remotedesk_click"));
@@ -165,6 +165,28 @@ async fn agent_session_enforces_permissions_files_frames_and_revocation() {
             assert_eq!(payload["code"], "KEYBOARD_TARGET_REQUIRED");
             assert_eq!(payload["requiredAction"], "call_remotedesk_get_active_window");
         }
+    }
+
+    let sequence = initial_tools.iter().find(|tool| tool["name"] == "remotedesk_press_keys").unwrap();
+    let schema = &sequence["inputSchema"];
+    assert_eq!(schema["required"], json!(["hwnd", "keys", "intent"]));
+    assert_eq!(schema["properties"]["keys"]["maxItems"], 8);
+    for mut arguments in [
+        json!({ "keys": ["Enter"] }),
+        json!({ "hwnd": 0, "keys": ["Enter"] }),
+        json!({ "hwnd": 1, "keys": [] }),
+        json!({ "hwnd": 1, "keys": ["1", "2", "3", "4", "5", "6", "7", "8", "9"] }),
+    ] {
+        arguments["intent"] = json!("Verificar limites da sequência de teclado");
+        let response = rpc_call(&client, &pairing, "tools/call", json!({
+            "name": "remotedesk_press_keys",
+            "arguments": arguments,
+        })).await;
+        assert_eq!(response["result"]["isError"], true);
+        let payload: Value = serde_json::from_str(
+            response["result"]["content"][0]["text"].as_str().unwrap(),
+        ).unwrap();
+        assert_eq!(payload["keysSent"], 0);
     }
 
     // Ungranted tool in catalog is still denied at tools/call time.
@@ -307,8 +329,8 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     let details: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(details["permissions"], serde_json::to_value(permissions).unwrap());
     assert_eq!(details["approvedMonitors"], json!([17, 19]));
-    assert_eq!(details["readiness"]["authorized"], 41);
-    assert_eq!(details["readiness"]["ready"], 33);
+    assert_eq!(details["readiness"]["authorized"], 42);
+    assert_eq!(details["readiness"]["ready"], 34);
     assert_eq!(details["readiness"]["pendingConfig"], 8);
     assert_eq!(details["authorizationState"], "authorized");
     assert_eq!(rpc_call(&client, &pairing, "tools/list", json!({})).await, catalog);

@@ -26,7 +26,7 @@ impl Stage {
         match tool {
             "remotedesk_capture_window" | "remotedesk_screenshot" => Self::Capture,
             "remotedesk_click" | "remotedesk_drag" | "remotedesk_scroll" | "remotedesk_type"
-            | "remotedesk_press_key" | "remotedesk_focus_window" => Self::WindowsInput,
+            | "remotedesk_press_key" | "remotedesk_press_keys" | "remotedesk_focus_window" => Self::WindowsInput,
             _ => Self::Tool,
         }
     }

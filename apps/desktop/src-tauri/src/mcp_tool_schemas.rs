@@ -244,6 +244,20 @@ pub fn all_tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "remotedesk_press_keys",
+            "description": "Prefira esta ferramenta para várias teclas na mesma janela em foco. Exemplo de keys: [\"Escape\",\"8\",\"+\",\"2\",\"Enter\"]. Envie até oito teclas por chamada, com o HWND confirmado. A sequência para se mudar o foco, houver entrada física ou a autorização mudar. Confira keysSent e valide o efeito no aplicativo antes de repetir.",
+            "annotations": { "readOnlyHint": false, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["hwnd", "keys"],
+                "properties": {
+                    "hwnd": { "type": "integer", "minimum": 1, "description": "Identificador da janela em foco." },
+                    "keys": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 32 } }
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "remotedesk_list_apps",
             "description": "Lista os aplicativos permitidos no catálogo (notepad, calc, mspaint, explorer, chrome, msedge, firefox, brave, opera, code, wt, github_desktop).",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
@@ -541,7 +555,7 @@ pub fn readiness_summary(snap: Option<&AgentSessionSnapshot>) -> Value {
         (2, p.files_write, writable_workspace, false),
         (2, p.screen_view, true, false), // list and select monitors
         (2, p.screen_view, monitor, false), // capture screen or window
-        (6, input, monitor, s.control_paused), // mouse, teclado e foco de janela
+        (7, input, monitor, s.control_paused), // mouse, teclado e foco de janela
         (2, p.execute_catalog, true, false), // list apps and execute
         (2, p.screen_view || p.execute_catalog, true, false), // list and inspect windows
         (3, p.execute_catalog || p.input_control, true, false),
@@ -578,13 +592,13 @@ mod tests {
     #[test]
     fn stable_catalog_exposes_all_tools_with_valid_schemas() {
         let catalog = all_tools();
-        assert_eq!(catalog.len(), 41);
+        assert_eq!(catalog.len(), 42);
         for t in &catalog {
             assert!(t["name"].as_str().is_some_and(|n| n.starts_with("remotedesk_")));
             assert_eq!(t["inputSchema"]["type"], "object");
         }
         let summary = readiness_summary(None);
-        assert_eq!(summary["registered"], 41);
+        assert_eq!(summary["registered"], 42);
         assert_eq!(summary["ready"], 3);
     }
 }

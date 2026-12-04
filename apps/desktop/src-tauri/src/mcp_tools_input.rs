@@ -78,6 +78,50 @@ pub struct PressKeyArgs {
     pub meta: bool,
 }
 
+#[derive(serde::Deserialize)]
+pub struct PressKeysArgs {
+    hwnd: isize,
+    keys: Vec<String>,
+}
+
+impl TryFrom<PressKeysArgs> for PressKeyArgs {
+    type Error = String;
+
+    fn try_from(args: PressKeysArgs) -> Result<Self, Self::Error> {
+        if args.hwnd <= 0 {
+            return Err("Informe um HWND válido para a sequência.".into());
+        }
+        let mut keys = args.keys.into_iter();
+        let key = keys.next().ok_or("Informe pelo menos uma tecla.")?;
+        Ok(Self {
+            hwnd: Some(args.hwnd),
+            key,
+            then: keys.collect(),
+            ctrl: false,
+            alt: false,
+            shift: false,
+            meta: false,
+        })
+    }
+}
+
+pub struct KeyboardFailure {
+    pub message: String,
+    pub keys_sent: usize,
+}
+
+impl From<String> for KeyboardFailure {
+    fn from(message: String) -> Self {
+        Self { message, keys_sent: 0 }
+    }
+}
+
+impl From<&str> for KeyboardFailure {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
 pub fn image_to_norm(x: f64, y: f64, width: u32, height: u32) -> Result<(f64, f64), String> {
     if !x.is_finite() || !y.is_finite() || width == 0 || height == 0 {
         return Err("Coordenadas inválidas.".to_owned());
@@ -490,7 +534,7 @@ pub fn execute_type(manager: &AgentSessionManager, args: TypeArgs) -> Result<Val
 pub async fn execute_press_key(
     manager: &AgentSessionManager,
     args: PressKeyArgs,
-) -> Result<Value, String> {
+) -> Result<Value, KeyboardFailure> {
     let _keyboard = MCP_KEYBOARD.try_lock().map_err(|_| "Já há um comando de teclado em andamento.")?;
     let keys = key_sequence(&args)?;
     let epoch = if keys.len() > 1 {
@@ -540,7 +584,12 @@ pub async fn execute_press_key(
             }
             result
         }) {
-            return Err(if keys.len() == 1 { error } else { format!("{error} Sequência interrompida após {sent} de {} teclas. Confira a tela antes de repetir.", keys.len()) });
+            let message = if keys.len() == 1 {
+                error
+            } else {
+                format!("{error} Sequência interrompida após {sent} de {} teclas. Confira a tela antes de repetir.", keys.len())
+            };
+            return Err(KeyboardFailure { message, keys_sent: sent });
         }
     }
     Ok(json!({ "ok": true, "key": keys[0], "keysSent": keys.len(), "eventSent": true, "effectVerified": false }))

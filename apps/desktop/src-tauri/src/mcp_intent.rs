@@ -11,6 +11,7 @@ pub fn requires_intent(tool_name: &str) -> bool {
             | "remotedesk_scroll"
             | "remotedesk_type"
             | "remotedesk_press_key"
+            | "remotedesk_press_keys"
             | "remotedesk_write_file"
             | "remotedesk_apply_patch"
             | "remotedesk_execute"
@@ -94,6 +95,10 @@ pub fn build_factual_operation(tool_name: &str, args: &Value) -> String {
         "remotedesk_press_key" => {
             let key = args["key"].as_str().unwrap_or("?");
             format!("Tecla '{key}'")
+        }
+        "remotedesk_press_keys" => {
+            let count = args["keys"].as_array().map_or(0, Vec::len);
+            format!("Sequência de {count} teclas")
         }
         "remotedesk_execute" => {
             let op = args["operationId"].as_str().unwrap_or("?");
