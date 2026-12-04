@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Copy } from 'lucide-react'
 import { Button } from './ui/button'
@@ -39,12 +39,12 @@ function timings(report: DiagnosticReport) {
   })
 }
 
-export function AgentDiagnostics() {
+export function AgentDiagnostics({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const [report, setReport] = useState<DiagnosticReport | null>(null)
   const [feedback, setFeedback] = useState('')
   const [loading, setLoading] = useState(false)
 
-  async function load(copy: boolean) {
+  const load = useCallback(async (copy: boolean) => {
     setLoading(true)
     setFeedback('')
     try {
@@ -59,15 +59,17 @@ export function AgentDiagnostics() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => { if (initiallyOpen) void load(false) }, [initiallyOpen, load])
 
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void load(true)}><Copy aria-hidden="true" /> Copiar diagnóstico</Button>
       {feedback && <p role="status" className="text-xs text-domus-muted">{feedback}</p>}
     </div>
-    <details className="rounded-lg border border-domus-border p-3" onToggle={event => {
-      if (event.currentTarget.open && !report && !loading) void load(false)
+    <details open={initiallyOpen || undefined} className="rounded-lg border border-domus-border p-3" onToggle={event => {
+      if (!initiallyOpen && event.currentTarget.open && !report && !loading) void load(false)
     }}>
       <summary className="cursor-pointer text-sm font-medium">Histórico local e tempos de resposta</summary>
       <div className="mt-3 space-y-2 text-xs">
@@ -77,6 +79,7 @@ export function AgentDiagnostics() {
         </div>
         {report && (
         <>
+          <p>Agente {report.sessionActive ? 'conectado' : 'inativo'} · {report.approvedMonitorCount} monitores autorizados{report.controlPaused ? ' · Controle pausado' : ''}</p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {timings(report).map(item => <li className="rounded border border-domus-border px-2 py-1" key={item.name}>
               {item.name} · p50 {item.p50Ms} ms · p95 {item.p95Ms} ms · {item.count} chamadas

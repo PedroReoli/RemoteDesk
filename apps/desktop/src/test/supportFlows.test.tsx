@@ -288,7 +288,7 @@ it('keeps a single connection entry in the sidebar and opens provider sign-in in
     expect(view.container.querySelector('#provider-email')?.closest('[hidden]')).toBeNull()
 
     const sidebar = view.container.querySelectorAll('#primary-navigation button')
-    expect(Array.from(sidebar, button => button.textContent?.trim())).toEqual(['Conexão', 'Histórico', 'Agentes', 'Configurações'])
+    expect(Array.from(sidebar, button => button.textContent?.trim())).toEqual(['Conexão', 'Histórico', 'Agentes', 'Configurações', 'Sobre'])
     await view.click('Conexão')
     expect(view.container.querySelector('[aria-label="Tipo de atendimento"] [aria-current="page"]')?.textContent).toBe('Receber suporte')
   } finally { await view.cleanup() }
@@ -358,12 +358,9 @@ it('persists the chosen appearance and opens the new invite flow from its sectio
     expect(view.container.querySelector('h1')?.textContent).toBe('Conexão')
     expect(view.container.querySelector('#support-kind')).not.toBeNull()
     await view.click('Configurações')
-    const control = view.container.querySelector<HTMLSelectElement>('#color-theme')!
-    expect(Array.from(control.options, option => option.value)).toEqual(['light', 'nexus', 'dark'])
-    await act(async () => {
-      control.value = 'light'
-      control.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    const previews = view.container.querySelectorAll('[data-preview-theme]')
+    expect(Array.from(previews, preview => preview.getAttribute('data-preview-theme'))).toEqual(['light', 'nexus', 'dark'])
+    await view.click('Claro')
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(localStorage.getItem('remotedesk.theme')).toBe('light')
   } finally { await view.cleanup() }
@@ -513,42 +510,21 @@ it('keeps the request across navigation, polls decisions, and clears provider ac
   } finally { await view.cleanup() }
 })
 
-it('changes only a validated, different server after closing the current access', async () => {
-  native()
-  vi.mocked(invoke).mockImplementation(async command => {
-    if (command === 'restore_support_host') return null
-    if (command === 'host_consent_status') return []
-    return closed
-  })
+it('shows release notes in Updates and keeps server editing out of settings', async () => {
+  vi.mocked(fetch).mockResolvedValue({
+    ok: true, json: async () => ({ available: false, changelog: [{ version: '0.1.44', changes: ['Exibe notas da versão.'] }] }),
+  } as Response)
   const view = await render()
   try {
     await view.click('Configurações')
-    await view.click('Servidor')
-    expect(view.container.querySelector('#settings-theme')?.hasAttribute('hidden')).toBe(true)
-    expect(view.container.querySelector('#settings-server')?.hasAttribute('hidden')).toBe(false)
-    await act(async () => { view.container.querySelector<HTMLDetailsElement>('#settings-server details')!.open = true })
-    expect(view.container.querySelector('#settings-server-title')?.textContent).toBe('Servidor de suporte')
-    await view.fill('#support-api', 'https://desk.reolicodeapi.com/')
-    await view.submit('#support-api')
-    await view.click('Continuar')
-    await view.click('Confirmar ação')
-    expect(invoke).not.toHaveBeenCalledWith('close_relay')
-    expect(view.container.textContent).toContain('Este endereço já é o servidor')
-    await view.fill('#support-api', 'https://invalid.example/has-path')
-    await view.submit('#support-api')
-    await view.click('Continuar')
-    await view.click('Confirmar ação')
-    expect(invoke).not.toHaveBeenCalledWith('close_relay')
-    expect(localStorage.getItem('remotedesk.apiOrigin')).toBeNull()
-    await view.fill('#support-api', 'https://support.example.invalid')
-    await view.submit('#support-api')
-    await view.click('Continuar')
-    expect(invoke).not.toHaveBeenCalledWith('close_relay')
-    await view.click('Confirmar ação')
-    expect(invoke).toHaveBeenCalledWith('close_relay')
-    expect(localStorage.getItem('remotedesk.apiOrigin')).toBe('https://support.example.invalid')
-    expect(view.container.textContent).toContain('Servidor alterado')
-    expect(view.container.querySelector<HTMLInputElement>('#support-api')?.value).toBe('https://support.example.invalid')
+    expect(view.container.querySelector('[aria-label="Seções de configurações"]')?.textContent).not.toContain('Servidor')
+    await view.click('Atualizações')
+    expect(view.container.querySelector('#settings-panel')?.textContent).toContain('Exibe notas da versão.')
+    expect(fetch).toHaveBeenCalledWith('https://desk.reolicodeapi.com/download/info', expect.objectContaining({ credentials: 'omit' }))
+    await view.click('Sobre')
+    expect(view.container.querySelector('#about-product')?.textContent).toBe('Ajuda remota com você no controle')
+    await view.click('Abrir Conexão')
+    expect(view.container.querySelector('h1')?.textContent).toBe('Conexão')
   } finally { await view.cleanup() }
 })
 

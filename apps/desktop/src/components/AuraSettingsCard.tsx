@@ -5,6 +5,7 @@ import type { AuraSettings } from '../hooks/useMcpPairing'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { Badge } from './ui/badge'
+import { Select } from './ui/select'
 
 interface Props {
   settings: AuraSettings
@@ -51,12 +52,12 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
     <div className="domus-aura-layout text-sm">
       <div>
         <h2 className="text-lg font-semibold">Aura e atalhos</h2>
-        <p className="mt-1 text-sm text-domus-muted">Escolha o que aparece na tela quando o agente está no controle.</p>
+        <p className="mt-1 text-sm text-domus-muted">Ajuste os sinais na tela e a prioridade do controle local.</p>
       </div>
       <div className="domus-aura-controls">
       <fieldset className="domus-aura-section grid divide-y divide-domus-border">
         <legend className="mb-1 font-semibold">Indicadores na tela</legend>
-        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-2">
           <Checkbox checked={settings.enabled} disabled={busy} onChange={e => patch({ enabled: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Realçar monitores compartilhados</p>
@@ -64,7 +65,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-2">
           <Checkbox checked={settings.cursorIndicator} disabled={busy} onChange={e => patch({ cursorIndicator: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Indicador visual do cursor</p>
@@ -72,7 +73,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-3 px-3 py-3">
+        <label className="flex cursor-pointer items-start gap-3 px-3 py-2">
           <Checkbox checked={settings.showControlBar} disabled={busy} onChange={e => patch({ showControlBar: e.target.checked })} />
           <div>
             <p className="font-semibold text-domus-ink">Mostrar atividade sobre a tela</p>
@@ -102,8 +103,8 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         </div>
       </div>
 
-      <fieldset className="domus-aura-section space-y-3 p-3">
-      <legend className="font-semibold">Aparência</legend>
+      <details className="domus-aura-section space-y-3 p-3">
+      <summary className="cursor-pointer font-semibold">Ajustes da aparência</summary>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-domus-muted">Cor</span>
         {COLOR_PRESETS.map(c => (
@@ -114,14 +115,15 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <label className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-domus-muted">Posição do aviso</span>
-        {POSITIONS.map(p => (
-          <Button key={p.id} type="button" size="sm" variant={settings.barPosition === p.id ? 'secondary' : 'outline'} aria-pressed={settings.barPosition === p.id} disabled={busy} onClick={() => patch({ barPosition: p.id })}>
-            {p.label}
-          </Button>
-        ))}
-      </div>
+        <Select value={settings.barPosition} disabled={busy} onChange={event => {
+          const position = POSITIONS.find(candidate => candidate.id === event.target.value)
+          if (position) patch({ barPosition: position.id })
+        }}>
+          {POSITIONS.map(position => <option key={position.id} value={position.id}>{position.label}</option>)}
+        </Select>
+      </label>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1">
@@ -139,7 +141,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </label>
         </div>
       </div>
-      </fieldset>
+      </details>
       </div>
 
       <div className="domus-aura-preview">
@@ -162,7 +164,7 @@ export function AuraSettingsCard({ settings, busy, onChange }: Props) {
           </div>
         </div>
         <div
-          className="relative min-h-36 w-full overflow-hidden rounded-md bg-[#080d17]"
+          className="relative min-h-24 w-full overflow-hidden rounded-md bg-[#080d17]"
           style={{
             boxShadow: demoState !== 'off' && settings.enabled ? `inset 0 0 0 ${Math.min(settings.thicknessPx, 8)}px ${demoColor}` : undefined,
             opacity: demoState !== 'off' ? settings.opacity : 0.75,

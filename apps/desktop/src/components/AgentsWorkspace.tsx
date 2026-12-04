@@ -101,7 +101,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
   })
 
   return (
-    <div className="domus-agents-workspace">
+    <div className="domus-agents-workspace domus-motion-enter">
       <div className="domus-agents-overview">
       {connectionCard}
 
@@ -174,7 +174,7 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
       </Card>
       </div>
 
-      <div className="domus-agent-config">
+      <div className={`domus-agent-config${panel === 'aura' ? ' domus-agent-config--aura' : ''}`}>
       <nav aria-label="Configuração dos agentes" className="domus-agent-navigation">
         {PANELS.map(([key, label, Icon]) => (
           <Button key={key} type="button" variant={panel === key ? 'secondary' : 'ghost'} aria-pressed={panel === key} onClick={() => { setCustomOpen(false); setPanel(key) }}>

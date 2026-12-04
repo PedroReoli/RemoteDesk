@@ -1,12 +1,12 @@
-import { Cable, History, Plug, Settings } from 'lucide-react'
+import { Cable, History, Info, Plug, Settings } from 'lucide-react'
 import appIcon from '../../src-tauri/icons/128x128.png'
 import { Button } from './ui/button'
 
 export type ReceivePage = 'receive' | 'requests' | 'invitations'
-export type NavPage = ReceivePage | 'provide' | 'connections' | 'history' | 'settings' | 'agents'
+export type NavPage = ReceivePage | 'provide' | 'connections' | 'history' | 'settings' | 'agents' | 'about'
 
 export const APP_AREAS = [
-  ['history', 'Histórico', History], ['agents', 'Agentes', Plug], ['settings', 'Configurações', Settings],
+  ['history', 'Histórico', History], ['agents', 'Agentes', Plug], ['settings', 'Configurações', Settings], ['about', 'Sobre', Info],
 ] as const
 
 export function LeftSidebar({ active, version, onConnection, page, navigate }: {

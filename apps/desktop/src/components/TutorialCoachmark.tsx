@@ -82,15 +82,22 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
   const last = index === TUTORIAL_STEPS.length - 1
   return createPortal(
     <section ref={popup} className="domus-coachmark domus-motion-enter p-4" role="dialog" aria-label="Tutorial guiado" style={anchor ? { ...anchor, right: 'auto', bottom: 'auto', maxHeight: `calc(100dvh - ${anchor.top + 12}px)` } : undefined} onKeyDown={event => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'Escape') {
         event.preventDefault()
         onSkip()
+        return
       }
-      if (event.key === 'Enter' && !event.defaultPrevented && !event.repeat &&
-          !(event.target instanceof HTMLElement && event.target.closest('button, summary, input, select, textarea, a, [contenteditable]'))) {
+      if (event.repeat || (event.target instanceof HTMLElement && event.target.closest('button, summary, input, select, textarea, a, [contenteditable]'))) return
+      if (event.key === 'Enter') {
         event.preventDefault()
         if (last) onFinish()
         else onNext()
+      } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault()
+        if (event.key === 'ArrowLeft') onPrevious()
+        else if (event.key === 'ArrowRight') onNext()
+        else onGoTo(event.key === 'Home' ? 0 : TUTORIAL_STEPS.length - 1)
       }
     }}>
       <div className="flex items-start justify-between gap-3">
@@ -129,6 +136,7 @@ export function TutorialCoachmark({ active, index, scope, page, provider, naviga
         <Button type="button" size="sm" className="domus-control" title={last ? 'Pressione Enter no texto do tutorial para concluir.' : 'Pressione Enter no texto do tutorial para avançar.'} onClick={last ? onFinish : onNext}>{last ? 'Concluir' : 'Próximo'}</Button>
         {index > 0 && <Button type="button" size="sm" variant="ghost" className="domus-control" onClick={onRestart}>Reiniciar tutorial</Button>}
       </div>
+      <p className="mt-2 text-xs text-domus-muted">Com o título em foco, use ← e → para navegar, Home e End para saltar e Esc para fechar.</p>
     </section>,
     document.body,
   )

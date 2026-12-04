@@ -30,9 +30,10 @@ export interface AppShellProps {
   fullWidth?: boolean
   onToggleFullWidth?: () => void
   onOpenConnection: () => void
+  animateViews: boolean
 }
 
-export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, fullWidth, onToggleFullWidth, onOpenConnection }: AppShellProps) {
+export function AppShell({ version, page, provider, navigate, layout, onToggleContext, tutorial, toasts, cipherReady, correlationId, eventCount, children, session, busy, onExit, fullWidth, onToggleFullWidth, onOpenConnection, animateViews }: AppShellProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const contextPanel = useRef<HTMLElement>(null)
@@ -50,7 +51,7 @@ export function AppShell({ version, page, provider, navigate, layout, onToggleCo
     onToggleContext()
   }
   return (
-    <div ref={shell} className="domus-shell min-h-screen">
+    <div ref={shell} className="domus-shell min-h-screen" data-view-motion={animateViews ? 'on' : 'off'}>
       <div className={cn("domus-shell__grid", !layout.contextOpen && "domus-shell__grid--no-context")}>
         <LeftSidebar active={isConnectionPage(page)} version={version} onConnection={onOpenConnection} page={page} navigate={navigate} />
         <div className="domus-shell__content min-w-0">
@@ -114,4 +115,5 @@ const PAGE_LABELS: Record<NavPage | 'advanced', string> = {
   history: 'Histórico',
   settings: 'Configurações',
   agents: 'Agentes',
+  about: 'Sobre',
 }

@@ -8,6 +8,7 @@ export type UiScreen =
   | 'history'
   | 'settings'
   | 'agents'
+  | 'about'
   | 'advanced'
 
 export type UiAction =

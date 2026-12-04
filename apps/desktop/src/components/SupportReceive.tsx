@@ -151,7 +151,7 @@ export function SupportReceive({ apiUrl, prepared, setPrepared, entries, onEntri
       setNotice('Não foi possível copiar o link. Envie o código abaixo.')
     }
   }
-  return <div className="space-y-4">
+  return <div key={view} className="domus-motion-enter space-y-4">
     {view === 'receive' && <Card as="section" aria-labelledby="receive-title" className="domus-connection-panel"><CardHeader className="domus-connection-intro"><CardTitle id="receive-title">{code?.code && seconds > 0 ? 'Seu convite está pronto' : 'Convide quem vai ajudar'}</CardTitle><CardDescription>Envie um código ao prestador e revise o pedido quando ele chegar.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {!native && <Alert variant="warning">Abra o aplicativo Windows. O navegador não gera uma identidade nem inicia atendimento.</Alert>}

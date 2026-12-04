@@ -15,7 +15,8 @@ import { SupportWorkspace } from './components/SupportWorkspace'
 import { SupportConnectionDiagram } from './components/SupportComputer'
 import { diagnosticRequestId, SupportFailure } from './components/SupportFailure'
 import { SupportHistory } from './components/SupportHistory'
-import { SupportSettings } from './components/SupportSettings'
+import { SupportSettings, type StartPage } from './components/SupportSettings'
+import { AboutRemoteDesk } from './components/AboutRemoteDesk'
 import { McpPairingCard } from './components/McpPairingCard'
 import { AgentsWorkspace } from './components/AgentsWorkspace'
 import { UpdateNotification } from './components/UpdateNotification'
@@ -47,15 +48,21 @@ function apiOrigin(input: string) {
   return url.origin
 }
 function initialOrigin() { try { return apiOrigin(preference('remotedesk.apiOrigin') || getApiUrl()) } catch { return 'https://desk.reolicodeapi.com' } }
+function initialPage(): StartPage {
+  const saved = preference('remotedesk.startPage')
+  return saved === 'agents' || saved === 'history' ? saved : 'receive'
+}
 
 export default function SupportApp() {
   const { theme, setTheme } = useColorTheme()
   const [fullWidth, setFullWidth] = useState(() => preference('remotedesk.fullWidth') === 'true')
+  const [animateViews, setAnimateViews] = useState(() => preference('remotedesk.animateViews') !== 'false')
+  const [startPage, setStartPage] = useState(initialPage)
   const [autostart, setAutostart] = useState(false)
   const [alwaysOnMcp, setAlwaysOnMcp] = useState(() => preference('remotedesk.alwaysOnMcp') === 'true')
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
-  const [page, setPage] = useState<Page>('receive')
-  const [apiUrl, setApiUrl] = useState(initialOrigin)
+  const [page, setPage] = useState<Page>(startPage)
+  const [apiUrl] = useState(initialOrigin)
   const [session, setSession] = useState<OperatorSession | null>(null)
   const [result, setResult] = useState<SupportResult | null>(null)
   const [prepared, setPrepared] = useState(false)
@@ -133,31 +140,6 @@ export default function SupportApp() {
     epoch.current++; setSession(null); setResult(null); setWorkspace(null); setPendingInvite(null); configureApi(apiUrl, '', 'bearer')
     setFailedRequestId(undefined)
     await closeRelayIfNative()
-  }
-  async function changeServer(input: string) {
-    if (busy) return
-    setError('')
-    setNotice('')
-    try {
-      const next = apiOrigin(input)
-      if (next === apiUrl) {
-        setNotice('Este endereço já é o servidor de suporte atual.')
-        return
-      }
-      setBusy(true)
-      await clearAccess()
-      setPrepared(false)
-      consent.setEntries([])
-      setUpdateTrigger(0)
-      configureApi(next, '', 'bearer')
-      setApiUrl(next)
-      savePreference('remotedesk.apiOrigin', next)
-      setNotice('Servidor alterado. Prepare o computador para receber suporte ou entre com sua conta de prestador.')
-    } catch (error) {
-      setError(errorMessage(error))
-    } finally {
-      setBusy(false)
-    }
   }
   async function toggleProvider(enabled: boolean, openProvider = false) {
     if (busy) return; setBusy(true); setError('')
@@ -276,6 +258,11 @@ export default function SupportApp() {
     })()
   }
   if (provider && page === 'advanced') return <Suspense fallback={<p role="status">Carregando ferramentas…</p>}><div className="space-y-3"><div className="space-y-3 p-4"><Button variant="outline" onClick={() => navigate('settings')}>Voltar às configurações</Button><Alert variant="warning">Área técnica para administrar identidades existentes e investigar contratos legados. O atendimento por código fica na navegação simplificada.</Alert></div><AdvancedTools /></div></Suspense>
+  function changeWidth(enabled: boolean) {
+    setFullWidth(enabled)
+    savePreference('remotedesk.fullWidth', String(enabled))
+  }
+
   return <AppShell
     version={APP_VERSION}
     page={page}
@@ -292,11 +279,8 @@ export default function SupportApp() {
     session={session}
     busy={busy}
     fullWidth={fullWidth}
-    onToggleFullWidth={() => {
-      const next = !fullWidth
-      setFullWidth(next)
-      savePreference('remotedesk.fullWidth', String(next))
-    }}
+    animateViews={animateViews}
+    onToggleFullWidth={() => changeWidth(!fullWidth)}
     onExit={() => { setBusy(true); setError(''); void clearAccess().catch(error => setError(errorMessage(error))).finally(() => setBusy(false)) }}
   >
       <main className={cn('domus-main', !fullWidth && 'domus-main--contained')} aria-busy={busy}>
@@ -305,7 +289,7 @@ export default function SupportApp() {
         {error && <div className="space-y-2"><SupportFailure requestId={failedRequestId} onCopy={copyDiagnostics}>{error}</SupportFailure>{error.includes('Incompatibilidade de versão') && <Button type="button" size="sm" onClick={() => window.open(`${apiUrl}/download`, '_blank')} className="gap-2 bg-domus-accent text-white">Baixar versão compatível</Button>}</div>}{notice && <p role="status" className="text-xs text-domus-muted">{notice}</p>}
         {connectingTo && (!workspace || workspace.state === 'closed') && <SupportConnectionDiagram peer={connectingTo} />}
         {workspace && <SupportWorkspace key={workspace.generation} initial={workspace} peerName={workspace.role === 'operator' && result?.request.id === workspace.requestId ? result.hostname : undefined} onCipherChange={setObservedCipher} onDiagnostic={shellEvent} onCopyDiagnostics={copyDiagnostics} />}
-        {isConnectionPage(page) && <div className="domus-connection-nav">
+        {isConnectionPage(page) && <div className="domus-connection-nav domus-motion-enter">
           <nav aria-label="Tipo de atendimento" className="domus-connection-switch">
             <Button type="button" variant="ghost" aria-current={receiving ? 'page' : undefined} onClick={() => navigate('receive')}>Receber suporte</Button>
             <Button type="button" variant="ghost" aria-current={!receiving ? 'page' : undefined} disabled={busy} onClick={() => provider ? navigate('provide') : void toggleProvider(true, true)}>Prestar suporte</Button>
@@ -321,6 +305,10 @@ export default function SupportApp() {
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
         {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} /> : null} />}
+        {page === 'about' && <AboutRemoteDesk version={APP_VERSION} onConnection={() => navigate('receive')} onTutorial={() => {
+          const trigger = document.activeElement
+          shellTutorial.start(trigger instanceof HTMLElement ? trigger : null)
+        }} />}
         {page === 'settings' && (
           <SupportSettings
             key={apiUrl}
@@ -330,8 +318,14 @@ export default function SupportApp() {
             busy={busy}
             onToggleProvider={enabled => void toggleProvider(enabled)}
             onCheckUpdates={() => setUpdateTrigger(trigger => trigger + 1)}
-            onChangeServer={origin => void changeServer(origin)}
             onOpenAdvanced={() => navigate('advanced')}
+            fullWidth={fullWidth}
+            onWidthChange={changeWidth}
+            animateViews={animateViews}
+            onAnimateViews={enabled => { setAnimateViews(enabled); savePreference('remotedesk.animateViews', String(enabled)) }}
+            startPage={startPage}
+            onStartPage={destination => { setStartPage(destination); savePreference('remotedesk.startPage', destination) }}
+            eventCount={events.length}
             theme={theme}
             onThemeChange={setTheme}
             autostart={autostart}
