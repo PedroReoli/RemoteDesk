@@ -22,7 +22,9 @@ Com **Lembrar minha decisão neste PC** marcado, o app guarda o perfil, o monito
 
 O catálogo permanece estável durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo as ferramentas ou os argumentos de um release anterior.
 
-Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento em um painel flutuante. **Manter MCP ligado enquanto o app estiver aberto** inicia o servidor neste PC ao abrir e mantém a conexão quando a janela vai para a bandeja. As permissões ativas seguem a validade da sessão. Confira o estado na bandeja e use **Desligar servidor MCP** para encerrar a conexão e revogar o acesso sem fechar o app. **Sair com segurança** também desliga o servidor. O terminal de auditoria fica ao final da tela **Agentes**.
+Abra **Opções** para ver o endereço, o código OAuth e as opções de pareamento. **Manter MCP ligado na bandeja** vem marcado. Fechar e reabrir a janela mantém o servidor ativo e a autorização do mesmo cliente até expirar ou ser revogada. **Iniciar servidor neste PC ao abrir o RemoteDesk** controla a abertura de um servidor quando um novo processo começa.
+
+Confira o estado na bandeja. **Desligar servidor MCP** e **Sair com segurança** encerram a conexão e revogam o acesso. Encerrar o processo ou reiniciar o Windows também encerra as permissões operacionais. O terminal de auditoria fica ao final da tela **Agentes**.
 
 O topo de **Agentes** mostra o cliente, o perfil ativo, quantos monitores estão autorizados e qual está em foco. Se o Completo estiver salvo e o cliente já tiver conectado, use **Autorizar Completo nesta sessão** no topo.
 
@@ -86,7 +88,7 @@ O RemoteDesk também pode servir o diagnóstico a partir do Windows usando um pr
 
 O proxy deve encaminhar apenas `/mcp` e `/.well-known/oauth-protected-resource/mcp` para o destino `http://127.0.0.1:40124` ou para a porta escolhida, reescrevendo o cabeçalho `Host` para o endereço e porta locais. Use um certificado público válido. A máquina precisa estar ligada e alcançável pelo proxy, por conexão direta ou por uma conexão de saída para a infraestrutura que você controla.
 
-O provedor deve suportar autorização por código com PKCE e publicar a descoberta OAuth. Configure o escopo `remotedesk:diagnostics` e a audiência igual à URL pública do MCP. A resposta de introspecção deve informar `active`, `iss`, `sub`, `aud` e `scope`. O RemoteDesk exige todos esses valores e encerra o servidor ao parar a sessão ou fechar a janela.
+O provedor deve suportar autorização por código com PKCE e publicar a descoberta OAuth. Configure o escopo `remotedesk:diagnostics` e a audiência igual à URL pública do MCP. A resposta de introspecção deve informar `active`, `iss`, `sub`, `aud` e `scope`. O RemoteDesk exige todos esses valores. Com **Manter MCP ligado na bandeja** marcado, fechar a janela preserva a sessão em andamento.
 
 Com essa configuração pronta, clique em **Ligar MCP** e **Opções → Copiar URL HTTPS**. Em ChatGPT Plugins, selecione **URL do servidor → OAuth**, cole a URL e autorize a conta. Consulte `remotedesk_status` para confirmar a conectividade externa. As ferramentas operacionais exigem autorização separada na aba Agentes. Consulte os [requisitos OAuth do ChatGPT](https://developers.openai.com/plugins/build/auth).
 

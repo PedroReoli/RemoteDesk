@@ -79,7 +79,7 @@ export function SupportSettings(props: SupportSettingsProps) {
             <Label className="flex items-center gap-3"><Checkbox checked={provider} disabled={busy} aria-describedby="provider-mode-help" onChange={event => props.onToggleProvider(event.target.checked)} /> Modo prestador de suporte</Label>
             <p id="provider-mode-help" className="text-xs text-domus-muted">{provider ? 'Desativar encerra o atendimento local e sai da conta de prestador.' : 'Ative para entrar com sua conta e atender outras pessoas.'}</p>
             <Label className="flex items-center gap-3"><Checkbox checked={autostart} disabled={busy} onChange={event => props.onToggleAutostart(event.target.checked)} /> Iniciar junto com o Windows</Label>
-            <Label className="flex items-center gap-3"><Checkbox checked={alwaysOnMcp} disabled={busy} onChange={event => props.onToggleAlwaysOnMcp(event.target.checked)} /> Manter MCP ligado enquanto o app estiver aberto</Label>
+            <Label className="flex items-center gap-3"><Checkbox checked={alwaysOnMcp} disabled={busy} onChange={event => props.onToggleAlwaysOnMcp(event.target.checked)} /> Iniciar servidor MCP ao abrir o RemoteDesk</Label>
             <fieldset className="flex flex-wrap gap-2 border-t border-domus-border pt-2">
               <legend className="text-sm font-semibold">Tela ao abrir o RemoteDesk</legend>
               {([['receive', 'Conexão'], ['agents', 'Agentes'], ['history', 'Histórico']] as const).map(([page, label]) =>

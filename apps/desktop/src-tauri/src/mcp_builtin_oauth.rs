@@ -28,6 +28,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::process::Command;
+use tokio::sync::watch;
 use zeroize::Zeroizing;
 
 const DEFAULT_PUBLIC_HOST: &str = "mcp.reolicodeapi.com";
@@ -58,7 +59,7 @@ struct OAuthStore {
     approval_code: Zeroizing<String>,
     introspection_secret: Zeroizing<String>,
     state_file: PathBuf,
-    deadline: Instant,
+    deadline: watch::Receiver<Option<Instant>>,
     attempts: u32,
     clients_file: PathBuf,
     clients: HashMap<String, Vec<String>>,
@@ -68,9 +69,14 @@ struct OAuthStore {
     http: Client,
 }
 
+impl OAuthStore {
+    fn limit_expiry(&self, expires: Instant) -> Instant {
+        self.deadline.borrow().map_or(expires, |deadline| deadline.min(expires))
+    }
+}
+
 pub(crate) struct BuiltinWebTunnel {
     pub(crate) approval_code: Zeroizing<String>,
-    pub(crate) expires: Instant,
     gateway_task: tokio::task::JoinHandle<()>,
     ssh_task: tokio::task::JoinHandle<()>,
     #[cfg(windows)]
@@ -214,7 +220,7 @@ fn bind_ssh_to_app(child: &tokio::process::Child) -> Option<std::os::windows::io
 }
 
 pub(crate) fn start_builtin_if_available(
-    expires: Instant,
+    deadline: watch::Receiver<Option<Instant>>,
 ) -> Result<Option<(WebAccess, BuiltinWebTunnel)>, &'static str> {
     let Some(ssh_key) = default_ssh_key_path() else {
         return Ok(None);
@@ -253,7 +259,7 @@ pub(crate) fn start_builtin_if_available(
         approval_code: approval_code.clone(),
         introspection_secret: introspection_secret.clone(),
         state_file,
-        deadline: expires,
+        deadline: deadline.clone(),
         attempts: 0,
         clients_file,
         clients,
@@ -275,10 +281,11 @@ pub(crate) fn start_builtin_if_available(
         .layer(DefaultBodyLimit::max(256 * 1024))
         .with_state(store);
 
+    let gateway_deadline = deadline.clone();
     let gateway_task = tokio::spawn(async move {
         tokio::select! {
             _ = axum::serve(listener, app) => {}
-            _ = tokio::time::sleep_until(expires.into()) => {}
+            _ = crate::mcp_control_state::wait_for_deadline(gateway_deadline) => {}
         }
     });
 
@@ -296,7 +303,7 @@ pub(crate) fn start_builtin_if_available(
     let ssh_task = tokio::spawn(async move {
         tokio::select! {
             _ = child.wait() => {}
-            _ = tokio::time::sleep_until(expires.into()) => { let _ = child.kill().await; }
+            _ = crate::mcp_control_state::wait_for_deadline(deadline) => { let _ = child.kill().await; }
         }
     });
 
@@ -314,7 +321,6 @@ pub(crate) fn start_builtin_if_available(
         web,
         BuiltinWebTunnel {
             approval_code,
-            expires,
             gateway_task,
             ssh_task,
             #[cfg(windows)]
@@ -439,7 +445,7 @@ async fn oauth_authorize(State(store): State<Arc<Mutex<OAuthStore>>>, uri: Uri) 
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": "temporarily_unavailable"}))).into_response();
     }
     let id = random_b64();
-    let exp = (now + Duration::from_secs(180)).min(s.deadline);
+    let exp = s.limit_expiry(now + Duration::from_secs(180));
     s.interactions.insert(
         id.clone(),
         Interaction {
@@ -507,7 +513,7 @@ async fn oauth_approve(
         .append_pair("code", &code)
         .append_pair("state", &entry.state)
         .append_pair("iss", &s.issuer);
-    let code_exp = (now + Duration::from_secs(90)).min(s.deadline);
+    let code_exp = s.limit_expiry(now + Duration::from_secs(90));
     s.codes.insert(
         code,
         Interaction {

@@ -11,8 +11,10 @@ import { Label } from './ui/label'
 import { Checkbox } from './ui/checkbox'
 
 type Pairing = ReturnType<typeof useMcpPairing>
-export function McpPairingCard({ pairing, alwaysOn, onAlwaysOnChange }: {
+export function McpPairingCard({ pairing, keepInTray, onKeepInTrayChange, alwaysOn, onAlwaysOnChange }: {
   pairing: Pairing
+  keepInTray: boolean
+  onKeepInTrayChange: (enabled: boolean) => Promise<void>
   alwaysOn: boolean
   onAlwaysOnChange: (enabled: boolean) => void
 }) {
@@ -97,11 +99,15 @@ export function McpPairingCard({ pairing, alwaysOn, onAlwaysOnChange }: {
         </div>
         <CardContent className="space-y-3 pt-3">
         <Label className="flex items-start gap-2 rounded-lg border border-domus-border p-3">
-          <Checkbox checked={alwaysOn} onChange={event => onAlwaysOnChange(event.target.checked)} />
+          <Checkbox checked={keepInTray} onChange={event => void onKeepInTrayChange(event.target.checked)} />
           <span>
-            Manter MCP ligado enquanto o app estiver aberto
-            <small className="mt-1 block font-normal leading-snug text-domus-muted">Inicia o servidor neste PC ao abrir. Na bandeja, as permissões da sessão continuam valendo até expirar ou você encerrar a sessão.</small>
+            Manter MCP ligado na bandeja
+            <small className="mt-1 block font-normal leading-snug text-domus-muted">Ao fechar a janela, o mesmo cliente mantém as permissões já autorizadas até expirarem ou você encerrar a sessão.</small>
           </span>
+        </Label>
+        <Label className="flex items-center gap-2 px-3 pb-2">
+          <Checkbox checked={alwaysOn} onChange={event => onAlwaysOnChange(event.target.checked)} />
+          Iniciar servidor neste PC ao abrir o RemoteDesk
         </Label>
         {!running && <fieldset disabled={pairing.busy} className="flex flex-wrap gap-2">
           <legend className="sr-only">Modo de conexão MCP</legend>

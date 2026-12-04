@@ -306,7 +306,7 @@ export function useMcpPairing(record: UiDiagnostic, inspectAgents: boolean) {
       }
       record('mcp_pairing', 'succeeded', { state: enable ? 'started' : 'stopped' })
     } catch (error) {
-      setFeedback(enable && typeof error === 'string' ? error : enable ? 'Não foi possível iniciar o servidor MCP.' : 'Não foi possível parar o servidor MCP. Feche a janela para encerrar.')
+      setFeedback(enable && typeof error === 'string' ? error : enable ? 'Não foi possível iniciar o servidor MCP.' : 'Não foi possível parar o servidor MCP. Use Desligar servidor MCP na bandeja.')
       record('mcp_pairing', 'failed', { state: enable ? 'start' : 'stop' })
     } finally {
       setBusy(false)

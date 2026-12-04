@@ -60,6 +60,7 @@ export default function SupportApp() {
   const [startPage, setStartPage] = useState(initialPage)
   const [autostart, setAutostart] = useState(false)
   const [alwaysOnMcp, setAlwaysOnMcp] = useState(() => preference('remotedesk.alwaysOnMcp') === 'true')
+  const [keepMcpInTray, setKeepMcpInTray] = useState(() => preference('remotedesk.keepMcpInTray') !== 'false')
   const [provider, setProvider] = useState(() => preference('remotedesk.supportMode') === 'true')
   const [page, setPage] = useState<Page>(startPage)
   const [apiUrl] = useState(initialOrigin)
@@ -99,9 +100,9 @@ export default function SupportApp() {
     void invoke<boolean>('get_windows_autostart').then(v => setAutostart(v === true)).catch(() => {})
   }, [])
   useEffect(() => {
-    if (!hasNativeAgent()) return
-    void invoke('mcp_set_keep_in_tray', { enabled: alwaysOnMcp }).catch(err => setError(errorMessage(err)))
-  }, [alwaysOnMcp])
+    if (!hasNativeAgent() || preference('remotedesk.keepMcpInTray') !== 'false') return
+    void invoke('mcp_set_keep_in_tray', { enabled: false }).catch(err => setError(errorMessage(err)))
+  }, [])
   useEffect(() => {
     if (!hasNativeAgent() || !alwaysOnMcp || mcpAutoStarted.current) return
     if (pairing.status !== 'off') { mcpAutoStarted.current = true; return }
@@ -113,6 +114,15 @@ export default function SupportApp() {
     mcpAutoStarted.current = false
     setAlwaysOnMcp(enabled)
     savePreference('remotedesk.alwaysOnMcp', String(enabled))
+  }
+  async function toggleKeepMcpInTray(enabled: boolean) {
+    try {
+      await invoke('mcp_set_keep_in_tray', { enabled })
+      savePreference('remotedesk.keepMcpInTray', String(enabled))
+      setKeepMcpInTray(enabled)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
   const receiving = page !== 'provide' && page !== 'connections'
   const notify = useCallback((input: ToastInput, outcome: UiOutcome) => {
@@ -322,7 +332,7 @@ export default function SupportApp() {
         <div className="domus-motion-enter" hidden={!['receive', 'requests', 'invitations'].includes(page)}><SupportReceive key={apiUrl} view={page === 'requests' || page === 'invitations' ? page : 'receive'} apiUrl={apiUrl} prepared={prepared} setPrepared={setPrepared} entries={consent.entries} onEntries={consent.setEntries} connectionBusy={busy} onConnect={id => void connect(id, 'host')} onDiagnostic={shellEvent} onNavigate={navigate} /></div>
         {provider && <><div className="domus-motion-enter" hidden={page !== 'provide'}><SupportProvide key={apiUrl} apiUrl={apiUrl} session={session} onSession={next => { if (epoch.current === renderedEpoch && current.current.provider && current.current.apiUrl === apiUrl) { setSession(next); configureApi(apiUrl, next.accessToken, 'bearer') } }} result={result} onResult={acceptResult} connectionBusy={busy} onConnect={id => void connect(id, 'operator')} pendingInvite={pendingInvite} onInviteStaged={clearPendingInvite} onDiagnostic={shellEvent} /></div><div className="domus-motion-enter" hidden={page !== 'connections'}><SupportConnections apiUrl={apiUrl} session={session} hasActiveRequest={activeRequest} onResult={next => { if (acceptResult(next)) setPage('provide') }} /></div></>}
         {page === 'history' && <div className="domus-motion-enter"><SupportHistory apiUrl={apiUrl} session={provider ? session : null} prepared={prepared} requestId={result?.request.id} /></div>}
-        {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} alwaysOn={alwaysOnMcp} onAlwaysOnChange={toggleAlwaysOnMcp} /> : null} />}
+        {page === 'agents' && <AgentsWorkspace pairing={pairing} connectionCard={pairing.available ? <McpPairingCard pairing={pairing} keepInTray={keepMcpInTray} onKeepInTrayChange={toggleKeepMcpInTray} alwaysOn={alwaysOnMcp} onAlwaysOnChange={toggleAlwaysOnMcp} /> : null} />}
         {page === 'about' && <AboutRemoteDesk version={APP_VERSION} onConnection={() => navigate('receive')} onTutorial={() => {
           const trigger = document.activeElement
           shellTutorial.start(trigger instanceof HTMLElement ? trigger : null)

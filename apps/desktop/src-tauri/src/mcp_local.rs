@@ -37,7 +37,7 @@ const PAIRING_LABEL: &[u8] = b"RemoteDesk MCP pairing v1";
 #[derive(Default)]
 pub struct LocalMcp {
     inner: Mutex<Option<Endpoint>>,
-    keep_in_tray: AtomicBool,
+    stop_on_window_close: AtomicBool,
     consent_ui: Option<Arc<crate::mcp_consent_ui::ConsentPromptManager>>,
     custom_duration_minutes: Mutex<Option<Option<u64>>>,
     overlay: crate::mcp_aura_overlay::AuraOverlayHandle,
@@ -49,7 +49,7 @@ impl LocalMcp {
     pub fn with_consent_ui(consent_ui: Arc<crate::mcp_consent_ui::ConsentPromptManager>) -> Self {
         Self {
             inner: Mutex::new(None),
-            keep_in_tray: AtomicBool::new(false),
+            stop_on_window_close: AtomicBool::new(false),
             consent_ui: Some(consent_ui),
             custom_duration_minutes: Mutex::new(None),
             overlay: crate::mcp_aura_overlay::AuraOverlayHandle::start(),
@@ -163,6 +163,18 @@ impl LocalMcp {
     }
 
     fn start_on(&self, web: Option<WebAccess>) -> Result<PairingStatus, &'static str> {
+        let (duration, infinite) = self.current_duration();
+        let expires = Instant::now() + duration;
+        let (deadline_tx, _) = tokio::sync::watch::channel((!infinite).then_some(expires));
+        self.start_on_until(web, expires, deadline_tx)
+    }
+
+    fn start_on_until(
+        &self,
+        web: Option<WebAccess>,
+        expires: Instant,
+        deadline_tx: tokio::sync::watch::Sender<Option<Instant>>,
+    ) -> Result<PairingStatus, &'static str> {
         let mut current = self.inner.lock().map_err(|_| "Pareamento indisponível.")?;
         if let Some(endpoint) = current.as_ref() {
             let status = endpoint.status();
@@ -199,8 +211,7 @@ impl LocalMcp {
         session.set_consent_ui(self.consent_ui.clone());
         session.attach_overlay(self.overlay.clone());
         self.hotkeys.bind_session(Some(session.clone()));
-        let (dur, infinite) = self.current_duration();
-        let expires = Instant::now() + dur;
+        let infinite = deadline_tx.borrow().is_none();
         let mode = if web.is_some() { "oauth" } else { "local" };
         session.start_or_update_client(
             mode,
@@ -211,8 +222,7 @@ impl LocalMcp {
             None,
         );
         let _ = session.set_duration_state(expires, infinite);
-        let (deadline_tx, deadline_rx) =
-            tokio::sync::watch::channel(if infinite { None } else { Some(expires) });
+        let deadline_rx = deadline_tx.subscribe();
         let state = Arc::new(Access {
             host,
             web,
@@ -278,7 +288,7 @@ impl LocalMcp {
     }
 
     pub(crate) fn on_main_window_close(&self) {
-        if !self.keep_in_tray.load(Ordering::Acquire) {
+        if self.stop_on_window_close.load(Ordering::Acquire) {
             self.stop();
         }
     }
@@ -377,10 +387,11 @@ pub async fn mcp_pc_start(
     if let Some(web) = WebAccess::configured()? {
         return state.start_on(Some(web));
     }
-    let (dur, _) = state.current_duration();
+    let (dur, infinite) = state.current_duration();
     let expires = Instant::now() + dur;
-    if let Some((web, builtin)) = crate::mcp_builtin_oauth::start_builtin_if_available(expires)? {
-        let status = state.start_on(Some(web))?;
+    let (deadline_tx, deadline_rx) = tokio::sync::watch::channel((!infinite).then_some(expires));
+    if let Some((web, builtin)) = crate::mcp_builtin_oauth::start_builtin_if_available(deadline_rx)? {
+        let status = state.start_on_until(Some(web), expires, deadline_tx)?;
         if let Ok(mut current) = state.inner.lock() {
             if let Some(endpoint) = current.as_mut() {
                 endpoint.builtin_web = Some(builtin);
@@ -402,9 +413,7 @@ fn pilot_approval_code(state: &LocalMcp) -> Option<String> {
     let current = state.inner.lock().ok()?;
     let endpoint = current.as_ref().filter(|endpoint| endpoint.state.valid())?;
     if let Some(builtin) = &endpoint.builtin_web {
-        if Instant::now() < builtin.expires {
-            return Some(builtin.approval_code.as_str().to_owned());
-        }
+        return Some(builtin.approval_code.as_str().to_owned());
     }
     let web = endpoint.state.web.as_ref()?;
     let public_url = std::env::var("REMOTEDESK_MCP_PUBLIC_URL").ok()?;
@@ -455,7 +464,7 @@ pub fn mcp_set_keep_in_tray(
     if window.label() != "main" {
         return Err("Ajuste a continuidade do MCP na janela principal.");
     }
-    state.keep_in_tray.store(enabled, Ordering::Release);
+    state.stop_on_window_close.store(!enabled, Ordering::Release);
     Ok(())
 }
 

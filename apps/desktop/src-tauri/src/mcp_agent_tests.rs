@@ -324,6 +324,8 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
     assert!(session.set_permissions_direct(permissions, None, Some(stamp.clone()), Some(vec![17, 19]), Some(("expired-session", &owner))).is_err());
     session.set_permissions_direct(permissions, None, Some(stamp), Some(vec![17, 19]), Some((&session_id, &owner))).unwrap();
 
+    server.on_main_window_close();
+    assert_eq!(server.status(), PairingStatus::Paired);
     rpc_call(&client, &pairing, "initialize", json!({ "protocolVersion": VERSIONS[0] })).await;
     let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": "remotedesk_get_permissions" })).await;
     let details: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
@@ -352,4 +354,8 @@ async fn full_profile_is_visible_to_the_client_when_files_still_need_a_folder() 
         assert!(reply["result"]["isError"].is_null(), "{name} should be allowed");
     }
     assert!(session.resolve_workspace(None, true).is_err());
+    session.revoke();
+    rpc_call(&client, &pairing, "initialize", json!({ "protocolVersion": VERSIONS[0] })).await;
+    let reply = rpc_call(&client, &pairing, "tools/call", json!({ "name": "remotedesk_system_info" })).await;
+    assert_eq!(reply["result"]["isError"], true);
 }

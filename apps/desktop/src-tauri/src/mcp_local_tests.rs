@@ -1,18 +1,115 @@
 use super::*;
 
 #[tokio::test]
-async fn keep_in_tray_is_opt_in_and_explicit_stop_still_wins() {
+async fn keep_in_tray_is_default_and_explicit_stop_still_wins() {
     let server = LocalMcp::default();
-    assert_eq!(server.start(), Ok(PairingStatus::Waiting));
-    server.on_main_window_close();
-    assert_eq!(server.status(), PairingStatus::Off);
-
-    server.keep_in_tray.store(true, Ordering::Release);
     assert_eq!(server.start(), Ok(PairingStatus::Waiting));
     server.on_main_window_close();
     assert_eq!(server.status(), PairingStatus::Waiting);
     server.stop();
     assert_eq!(server.status(), PairingStatus::Off);
+
+    server.stop_on_window_close.store(true, Ordering::Release);
+    assert_eq!(server.start(), Ok(PairingStatus::Waiting));
+    server.on_main_window_close();
+    assert_eq!(server.status(), PairingStatus::Off);
+}
+
+#[tokio::test]
+async fn oauth_client_keeps_its_grant_in_tray_but_another_client_cannot_reuse_it() {
+    let introspection = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let introspection_url = format!("http://{}/introspect", introspection.local_addr().unwrap());
+    let introspection_task = tokio::spawn(async move {
+        axum::serve(
+            introspection,
+            Router::new().route(
+                "/introspect",
+                post(|body: String| async move {
+                    let client_id = if body.starts_with("token=fixture-a&") {
+                        "client-a"
+                    } else {
+                        "client-b"
+                    };
+                    Json(json!({
+                        "active": true, "iss": "https://auth.example.invalid",
+                        "sub": "fixture-owner", "aud": "https://desk.example.invalid/mcp",
+                        "scope": "remotedesk:diagnostics", "client_id": client_id
+                    }))
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    });
+    let web = WebAccess::new_builtin(
+        "https://desk.example.invalid/mcp",
+        0,
+        "https://auth.example.invalid",
+        &introspection_url,
+        "fixture-server",
+        "fixture-secret",
+        "fixture-owner",
+    )
+    .unwrap();
+    let server = LocalMcp::default();
+    server.start_on(Some(web)).unwrap();
+    let url = server
+        .inner
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .pairing
+        .url
+        .clone();
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let call = |bearer: &str, method: &str, params: Value| {
+        let request = http.post(&url).bearer_auth(bearer).json(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params
+        }));
+        async move { request.send().await.unwrap().json::<Value>().await.unwrap() }
+    };
+    let first = call("fixture-a", "initialize", json!({})).await;
+    assert_eq!(
+        first["result"]["serverInfo"]["version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    let (session, _) = server.session_for_ui(true).unwrap();
+    session
+        .set_permissions_direct(
+            crate::mcp_agent_session::AgentPermissions {
+                system_info: true,
+                ..Default::default()
+            },
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    server.on_main_window_close();
+
+    assert_eq!(
+        call("fixture-b", "initialize", json!({})).await["error"]["code"],
+        -32001
+    );
+    assert!(call("fixture-a", "initialize", json!({})).await["result"].is_object());
+    let catalog = call("fixture-a", "tools/list", json!({})).await;
+    assert_eq!(catalog["result"]["tools"], json!(all_tools()));
+    let system_info = json!({ "name": "remotedesk_system_info" });
+    let allowed = call("fixture-a", "tools/call", system_info.clone()).await;
+    assert!(allowed["result"]["content"].is_array());
+    assert!(allowed["result"]["isError"].is_null());
+    session.revoke();
+    let denied = call("fixture-a", "tools/call", system_info).await;
+    assert_eq!(denied["result"]["isError"], true);
+    introspection_task.abort();
 }
 
 #[tokio::test]
