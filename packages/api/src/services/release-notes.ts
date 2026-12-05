@@ -1,5 +1,12 @@
 const releases = [
   {
+    version: '0.1.50',
+    changes: [
+      'A opção de iniciar com o Windows é consultada em segundo plano ao abrir a seção de inicialização.',
+      'O diagnóstico de abertura separa o tempo de pintura do WebView da recepção da mensagem pelo Windows.',
+    ],
+  },
+  {
     version: '0.1.49',
     changes: [
       'A abertura carrega a tela principal em paralelo com a proteção local e adia telas secundárias até a navegação.',

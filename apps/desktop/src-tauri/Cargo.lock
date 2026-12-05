@@ -1067,7 +1067,7 @@ dependencies = [
 
 [[package]]
 name = "domus-remotedesk"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "axum",
  "base64 0.22.1",
