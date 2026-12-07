@@ -36,7 +36,7 @@ tokio-util = { version = "0.7", features = ["codec"] }
 futures-util = { version = "0.3", features = ["sink"] }
 
 [target.'cfg(windows)'.dependencies]
-rfd = { version = "0.17", default-features = false }
+rfd = { version = "0.18", default-features = false }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = { version = "2.14.0", default-features = false, features = ["native-tls"] }
