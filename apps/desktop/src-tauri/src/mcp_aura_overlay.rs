@@ -418,8 +418,11 @@ mod win32 {
                 Vec::new()
             };
 
+            let recording_changed = last_rendered.as_ref().is_some_and(|previous| {
+                previous.settings.show_in_recordings != snapshot.settings.show_in_recordings
+            });
             windows.retain(|id, &mut hwnd| {
-                if !visible_ids.contains(id) {
+                if recording_changed || !visible_ids.contains(id) {
                     unsafe {
                         ShowWindow(hwnd, SW_HIDE);
                         DestroyWindow(hwnd);
@@ -464,7 +467,9 @@ mod win32 {
                                 std::ptr::null(),
                             );
                             if !w.is_null() {
-                                SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE);
+                                if !snapshot.settings.show_in_recordings {
+                                    SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE);
+                                }
                                 ShowWindow(w, SW_SHOWNOACTIVATE);
                             }
                             w

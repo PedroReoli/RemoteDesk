@@ -99,6 +99,8 @@ pub struct AuraSettings {
     pub show_control_bar: bool,
     pub bar_position: String,
     pub cursor_indicator: bool,
+    #[serde(default)]
+    pub show_in_recordings: bool,
     pub human_priority_mode: bool,
     #[serde(default = "default_priority_policy")]
     pub priority_policy: String,
@@ -117,6 +119,7 @@ impl Default for AuraSettings {
             show_control_bar: true,
             bar_position: "top-center".to_owned(),
             cursor_indicator: true,
+            show_in_recordings: false,
             human_priority_mode: true,
             priority_policy: default_priority_policy(),
             excluded_monitors: Vec::new(),
@@ -274,6 +277,17 @@ impl ControlRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_is_opt_in_for_saved_aura_settings() {
+        let mut saved = serde_json::to_value(AuraSettings::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("showInRecordings");
+        let legacy: AuraSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert!(!legacy.show_in_recordings);
+        saved["showInRecordings"] = true.into();
+        let opted_in: AuraSettings = serde_json::from_value(saved).unwrap();
+        assert!(opted_in.sanitized().show_in_recordings);
+    }
 
     #[test]
     fn state_machine_validates_transitions_and_sanitizes_settings() {

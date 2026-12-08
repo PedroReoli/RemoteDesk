@@ -20,6 +20,11 @@ Se Completo foi preparado e os monitores ainda estiverem impedidos, **Autorizar 
 
 **Lembrar minhas escolhas neste PC** guarda o perfil, a duração e os monitores escolhidos. Para guardar também a autorização, conecte um cliente OAuth, marque **Ao autorizar, permitir retomada depois de sair** e selecione o perfil. Use **Sair com segurança** para gravar a autorização protegida pela conta do Windows.
 
+Em **Agentes → Permissões**, marque **Mostrar a aura em gravações de tela** para
+que a borda, a barra de atividade e os indicadores possam aparecer em gravadores
+compatíveis. A escolha é local e começa desmarcada. Use a captura da área de
+trabalho do gravador para incluir as janelas da aura.
+
 Ao reabrir e ligar o MCP, a mesma identidade OAuth recupera o tempo restante, limitado a sete dias. O RemoteDesk revalida os monitores e cria uma nova lease. As pastas precisam ser autorizadas novamente. A pausa local permanece vigente. Em caso de encerramento forçado, autorize uma nova sessão.
 
 O catálogo permanece estável durante a execução do servidor. A listagem e a atualização de schemas não concedem acesso. Se `remotedesk_get_permissions` mostrar `awaiting_local_consent`, selecione o perfil na aba **Agentes** e consulte as permissões novamente. Atualize o catálogo no cliente se ele continuar exibindo as ferramentas ou os argumentos de um release anterior.

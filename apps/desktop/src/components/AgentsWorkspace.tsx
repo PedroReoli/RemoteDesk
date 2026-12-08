@@ -245,6 +245,13 @@ export function AgentsWorkspace({ pairing, connectionCard }: { pairing: Pairing;
               <small className="mt-1 block text-xs text-domus-muted">Guarda o perfil, a duração e os monitores escolhidos para a próxima configuração.</small>
             </span>
           </label>
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox checked={pairing.auraSettings.showInRecordings}
+              onChange={event => void pairing.updateAuraSettings({ ...pairing.auraSettings, showInRecordings: event.target.checked })} />
+            <span>Mostrar a aura em gravações de tela
+              <small className="mt-1 block text-xs text-domus-muted">Inclui o contorno, os indicadores e a barra de atividade nas capturas de tela compatíveis.</small>
+            </span>
+          </label>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={pairing.rememberAuthorization} disabled={pairing.busy || session?.client.mode !== 'oauth'}

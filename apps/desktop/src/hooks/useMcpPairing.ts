@@ -15,6 +15,7 @@ export interface AuraSettings {
   showControlBar: boolean
   barPosition: string
   cursorIndicator: boolean
+  showInRecordings: boolean
   humanPriorityMode: boolean
   priorityPolicy: 'human_priority' | 'shared' | 'exclusive_temp'
   excludedMonitors: number[]
@@ -29,6 +30,7 @@ export const DEFAULT_AURA_SETTINGS: AuraSettings = {
   showControlBar: true,
   barPosition: 'top-center',
   cursorIndicator: true,
+  showInRecordings: false,
   humanPriorityMode: true,
   priorityPolicy: 'human_priority',
   excludedMonitors: [],
@@ -64,7 +66,8 @@ function readCachedAura(): AuraSettings {
   try {
     const raw = window.localStorage.getItem(AURA_PREFS_KEY)
     if (!raw) return DEFAULT_AURA_SETTINGS
-    return { ...DEFAULT_AURA_SETTINGS, ...(JSON.parse(raw) as Partial<AuraSettings>) }
+    const cached = JSON.parse(raw) as Partial<AuraSettings> | null
+    return { ...DEFAULT_AURA_SETTINGS, ...cached, showInRecordings: cached?.showInRecordings === true }
   } catch {
     return DEFAULT_AURA_SETTINGS
   }
