@@ -1,6 +1,6 @@
 # 📐 Padrões de Arquitetura & Boas Práticas — Domus RemoteDesk
 
-Este documento compila as diretrizes de código escalável adotadas no projeto, unificando as regras de `F:\Projetos\boaspraticas` e os pareceres de auditoria de `F:\Projetos\Relatorios-AI`.
+Este documento compila as diretrizes de código escalável adotadas no projeto, com base nas regras de boas práticas e nos pareceres de auditoria.
 
 ---
 

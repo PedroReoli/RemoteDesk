@@ -2,6 +2,10 @@
 
 Plataforma proprietária de controle e assistência remota a estações de trabalho e servidores, desenvolvida pela **Domus — Sua Solução Digital**.
 
+O código-fonte do RemoteDesk é proprietário, com todos os direitos reservados.
+As dependências listadas em [Third-Party Notices](THIRD-PARTY-NOTICES.md) têm
+licenças próprias.
+
 [Pareamento MCP de diagnóstico no Windows](docs/MCP-WINDOWS.md)
 
 As notas exibidas em **Configurações → Atualizações** vêm do campo `changelog`

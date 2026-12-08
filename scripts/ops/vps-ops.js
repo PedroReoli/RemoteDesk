@@ -12,7 +12,13 @@ const projectRoot = path.resolve(__dirname, '../..')
 
 const VPS_REMOTE_DIR = '/opt/services/remotedesk'
 const VPS_SSH_KEY = `${process.env.USERPROFILE || process.env.HOME}/.ssh/id_ed25519_hostinger`
-const COFRE_ENV = 'E:\\AI_HUB\\cofre\\remotedesk.env'
+const LOCAL_CONFIG_PATH = path.join(projectRoot, '.privado', 'vps-ops.json')
+const localConfig = existsSync(LOCAL_CONFIG_PATH)
+  ? JSON.parse(readFileSync(LOCAL_CONFIG_PATH, 'utf8'))
+  : {}
+const VPS_SSH_TARGET = process.env.REMOTEDESK_VPS_SSH_TARGET || localConfig.sshTarget || 'remotedesk-vps'
+const COFRE_ENV = process.env.REMOTEDESK_VPS_ENV_FILE || localConfig.envFile || ''
+const SAFE_SSH_TARGET = /^(?:[a-zA-Z0-9_][a-zA-Z0-9_-]*@)?[a-zA-Z0-9][a-zA-Z0-9.-]*$/
 const BACKUPS_DIR = path.resolve(projectRoot, 'data/backups')
 const DEPLOY_COMPOSE = 'docker-compose.yml'
 const READY_URL = 'https://desk.reolicodeapi.com/readyz'
@@ -35,12 +41,16 @@ function prompt(question) {
 }
 
 function run(command, label, { dryRun = false } = {}) {
+  if (!SAFE_SSH_TARGET.test(VPS_SSH_TARGET)) {
+    console.error('Destino SSH inválido. Configure REMOTEDESK_VPS_SSH_TARGET.')
+    return false
+  }
   return executeCommand(command, label, { cwd: projectRoot, dryRun })
 }
 
 function ssh(command, label, options = {}) {
   return run(
-    `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com ${JSON.stringify(`cd ${VPS_REMOTE_DIR} && ${command}`)}`,
+    `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} ${JSON.stringify(`cd ${VPS_REMOTE_DIR} && ${command}`)}`,
     label,
     options
   )
@@ -78,27 +88,27 @@ function readinessCommand(url) {
 export function vpsStatus({ dryRun = false } = {}) {
   console.log(`\n  ${c.cyan}▸${c.reset} Verificando status dos containers na VPS...`)
   run(
-    `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "cd ${VPS_REMOTE_DIR} && docker compose ps"`,
+    `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "cd ${VPS_REMOTE_DIR} && docker compose ps"`,
     'Status dos Containers na VPS',
     { dryRun }
   )
 
   console.log(`\n  ${c.cyan}▸${c.reset} Testando endpoint /readyz (HTTPS e Local)...`)
   run(
-    `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "curl -sI https://desk.reolicodeapi.com/readyz || curl -sI http://127.0.0.1:3001/readyz"`,
+    `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "curl -sI https://desk.reolicodeapi.com/readyz || curl -sI http://127.0.0.1:3001/readyz"`,
     'Healthcheck /readyz',
     { dryRun }
   )
 }
 
 export function vpsSyncEnv({ dryRun = false } = {}) {
-  if (!existsSync(COFRE_ENV)) {
-    console.log(`\n  ${c.red}✖ Arquivo do cofre não encontrado:${c.reset} ${COFRE_ENV}`)
+  if (!COFRE_ENV || /["\x60$%!\r\n]/.test(COFRE_ENV) || !existsSync(COFRE_ENV)) {
+    console.log(`\n  ${c.red}✖ Configure REMOTEDESK_VPS_ENV_FILE com o caminho do arquivo de ambiente local.${c.reset}`)
     return false
   }
   console.log(`\n  ${c.cyan}▸${c.reset} Enviando .env do cofre para a VPS com permissões restritas...`)
   return run(
-    `scp -i "${VPS_SSH_KEY}" "${COFRE_ENV}" root@desk.reolicodeapi.com:${VPS_REMOTE_DIR}/.env && ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "chmod 600 ${VPS_REMOTE_DIR}/.env"`,
+    `scp -i "${VPS_SSH_KEY}" "${COFRE_ENV}" ${VPS_SSH_TARGET}:${VPS_REMOTE_DIR}/.env && ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "chmod 600 ${VPS_REMOTE_DIR}/.env"`,
     'Sincronizar .env Seguro do Cofre',
     { dryRun }
   )
@@ -114,7 +124,7 @@ export function vpsDeploy({ dryRun = false } = {}) {
   if (!run(packCmd, 'Gerar pacote compactado', { dryRun })) return false
 
   console.log(`\n  ${c.cyan}▸${c.reset} 2/5 Enviando arquivos para a VPS via SCP...`)
-  const scpCmd = `scp -i "${VPS_SSH_KEY}" "${tarFile}" root@desk.reolicodeapi.com:${VPS_REMOTE_DIR}/`
+  const scpCmd = `scp -i "${VPS_SSH_KEY}" "${tarFile}" ${VPS_SSH_TARGET}:${VPS_REMOTE_DIR}/`
   if (!run(scpCmd, 'Upload do pacote via SCP', { dryRun })) return false
 
   console.log(`\n  ${c.cyan}▸${c.reset} 3/5 Extraindo arquivos na VPS...`)
@@ -152,7 +162,7 @@ export function vpsRollback({ image = process.env.REMOTEDESK_ROLLBACK_IMAGE || '
 export function vpsMigrate({ dryRun = false } = {}) {
   console.log(`\n  ${c.yellow}▸${c.reset} Executando Prisma Migrate Deploy no PostgreSQL da VPS...`)
   return run(
-    `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "cd ${VPS_REMOTE_DIR} && docker compose --profile maintenance run --rm migrate"`,
+    `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "cd ${VPS_REMOTE_DIR} && docker compose --profile maintenance run --rm migrate"`,
     'Prisma Migrate Deploy (VPS)',
     { dryRun }
   )
@@ -165,18 +175,18 @@ export function vpsBackupDb({ dryRun = false } = {}) {
   const localDump = path.resolve(BACKUPS_DIR, `backup_remotedesk_${timestamp}.dump`)
 
   console.log(`\n  ${c.yellow}▸${c.reset} 1/2 Gerando dump do PostgreSQL na VPS...`)
-  const dumpCmd = `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "docker exec remotedesk-postgres pg_dump -U remotedesk -F c -b -f ${remoteDump} remotedesk && docker cp remotedesk-postgres:${remoteDump} ${remoteDump} && docker exec remotedesk-postgres rm -f ${remoteDump}"`
+  const dumpCmd = `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "docker exec remotedesk-postgres pg_dump -U remotedesk -F c -b -f ${remoteDump} remotedesk && docker cp remotedesk-postgres:${remoteDump} ${remoteDump} && docker exec remotedesk-postgres rm -f ${remoteDump}"`
   if (!run(dumpCmd, 'Gerar pg_dump na VPS', { dryRun })) return false
 
   console.log(`\n  ${c.yellow}▸${c.reset} 2/2 Baixando backup para ${localDump}...`)
-  const downloadCmd = `scp -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com:${remoteDump} "${localDump}" && ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "rm -f ${remoteDump}"`
+  const downloadCmd = `scp -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET}:${remoteDump} "${localDump}" && ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "rm -f ${remoteDump}"`
   return run(downloadCmd, 'Download do backup localmente', { dryRun })
 }
 
 export function vpsLogs({ dryRun = false } = {}) {
   console.log(`\n  ${c.cyan}▸${c.reset} Conectando aos logs em tempo real da API (Ctrl+C para sair)...`)
   return run(
-    `ssh -t -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "cd ${VPS_REMOTE_DIR} && docker compose logs -f --tail 100 api"`,
+    `ssh -t -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "cd ${VPS_REMOTE_DIR} && docker compose logs -f --tail 100 api"`,
     'Logs da API em tempo real',
     { dryRun }
   )
@@ -211,7 +221,7 @@ function publishDownload(file, filename, { dryRun }) {
   const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
   const staging = `downloads/.remotedesk-${randomUUID()}.upload`
   if (!run(
-    `scp -i "${VPS_SSH_KEY}" "${file}" root@desk.reolicodeapi.com:${VPS_REMOTE_DIR}/${staging}`,
+    `scp -i "${VPS_SSH_KEY}" "${file}" ${VPS_SSH_TARGET}:${VPS_REMOTE_DIR}/${staging}`,
     'Upload do Instalador para VPS',
     { dryRun }
   )) return false
@@ -229,7 +239,7 @@ function publishDownload(file, filename, { dryRun }) {
 export function vpsRestart({ dryRun = false } = {}) {
   console.log(`\n  ${c.yellow}▸${c.reset} Reiniciando container da API na VPS...`)
   return run(
-    `ssh -i "${VPS_SSH_KEY}" root@desk.reolicodeapi.com "cd ${VPS_REMOTE_DIR} && docker compose restart api"`,
+    `ssh -i "${VPS_SSH_KEY}" ${VPS_SSH_TARGET} "cd ${VPS_REMOTE_DIR} && docker compose restart api"`,
     'Reiniciar API RemoteDesk',
     { dryRun }
   )
@@ -242,7 +252,7 @@ export async function handleVpsSubmenu() {
   console.log(`  ${c.bold}[2]${c.reset} Deploy completo da API na VPS (Sync + Build + Up)`)
   console.log(`  ${c.bold}[3]${c.reset} Executar Migrations do Prisma no banco da VPS`)
   console.log(`  ${c.bold}[4]${c.reset} Fazer backup do banco PostgreSQL da VPS (Download local)`)
-  console.log(`  ${c.bold}[5]${c.reset} Sincronizar .env seguro do Cofre (E:\\AI_HUB\\cofre) para a VPS`)
+  console.log(`  ${c.bold}[5]${c.reset} Sincronizar .env seguro local para a VPS`)
   console.log(`  ${c.bold}[6]${c.reset} Ver logs da API em tempo real (docker logs)`)
   console.log(`  ${c.bold}[7]${c.reset} Reiniciar serviço da API`)
   console.log(`  ${c.bold}[8]${c.reset} Publicar instalador .exe da versão atual na VPS (/downloads)`)

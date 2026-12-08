@@ -15,9 +15,8 @@ flowchart LR
 
 * **Domínio Público:** `https://desk.reolicodeapi.com`
 * **Certificado SSL:** Let's Encrypt (gerenciado e renovado automaticamente pelo Traefik)
-* **IP da VPS:** `desk.reolicodeapi.com`
 * **Diretório na VPS:** `/opt/services/remotedesk/`
-* **Ambiente Seguro (.env):** Armazenado no servidor e espelhado localmente no cofre `E:\AI_HUB\cofre\remotedesk.env` (nunca versionado no Git).
+* **Ambiente Seguro (.env):** Armazenado no servidor e no cofre local. Informe ao CLI o caminho local com `REMOTEDESK_VPS_ENV_FILE`.
 
 ---
 
@@ -35,12 +34,16 @@ pnpm ops:vps
 npm run ops:vps
 ```
 
+Configure `REMOTEDESK_VPS_SSH_TARGET` com o destino SSH da VPS ou use o alias
+`remotedesk-vps` na configuração do OpenSSH. Como alternativa, defina
+`sshTarget` e `envFile` em `.privado/vps-ops.json`, que é ignorado pelo Git.
+
 ### Funcionalidades do Menu:
 1. **Verificar status dos containers e /readyz:** Exibe o estado do Docker na VPS e testa o healthcheck via HTTPS.
 2. **Deploy da API na VPS:** Envia por SCP a API e as dependências do monorepo, usa o Compose instalado na VPS e reconstrói e recria somente o contêiner da API. A prontidão é verificada em `/readyz`. Sessões em andamento podem ser interrompidas durante a troca do contêiner.
 3. **Executar Migrations do Prisma:** Roda o container de migração de forma isolada aplicando novos schemas no PostgreSQL da VPS.
 4. **Fazer backup do banco PostgreSQL da VPS:** Gera um dump binário (`pg_dump -F c`) no banco remoto e faz download automático para a pasta `data/backups/`.
-5. **Sincronizar .env seguro:** Envia o arquivo do cofre local (`E:\AI_HUB\cofre\remotedesk.env`) para `/opt/services/remotedesk/.env` na VPS com permissões `600`.
+5. **Sincronizar .env seguro:** Envia o arquivo de ambiente configurado para `/opt/services/remotedesk/.env` na VPS com permissões `600`.
 6. **Ver logs da API em tempo real:** Conecta via SSH interativo exibindo `docker compose logs -f`.
 7. **Reiniciar serviço da API:** Reinicia apenas o container da API.
 8. **Publicar instalador Windows:** Envia o NSIS x64 da versão atual, verifica SHA-256 na VPS e conclui a publicação com uma troca atômica no diretório de downloads.
@@ -64,7 +67,7 @@ Para preparar um release com atualização integrada:
 
 1. Gere o NSIS x64 com a mesma chave pública incorporada em
    `apps/desktop/src-tauri/keys/update.pub`. Mantenha a chave privada
-   protegida no cofre local `E:\AI_HUB\cofre\remotedesk-updater`.
+   protegida no cofre local e informe o diretório em `REMOTEDESK_UPDATER_KEY_DIRECTORY` ou com `-KeyDirectory`.
 2. Na conta Windows responsável pela assinatura, execute
    `pwsh -File scripts/windows/sign-updater.ps1 -InstallerPath "<instalador>"`.
    O script usa a senha protegida por DPAPI na conta Windows que configurou

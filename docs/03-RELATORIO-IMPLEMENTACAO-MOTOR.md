@@ -2,7 +2,7 @@
 
 > **Relatório histórico:** 10/11/2026. Os números e o veredito abaixo descrevem uma auditoria antiga e não comprovam homologação atual, acesso físico entre computadores ou prontidão de produção.
 > **Status atual:** integração experimental; consulte `docs/PILOTO-WINDOWS.md`, `packages/api/REMOTE_SESSION_LIMITATIONS.md` e `apps/desktop/NATIVE_IO_DESKTOP.md`.
-> **Repositório:** `F:\Projetos\DomusDev\Internos\RemoteDesk`  
+> **Repositório:** `RemoteDesk`
 > **Governança:** Monorepo pnpm, Tauri 2.0 (Rust), React 19, Fastify, Prisma (PostgreSQL)
 
 ---
@@ -80,7 +80,7 @@ mas não substituem instalação, captura, controle, revogação e reconexão f�
 ## 4. Arquivos Entregues & Estrutura de Código
 
 ```
-F:\Projetos\DomusDev\Internos\RemoteDesk/
+RemoteDesk/
 ├── apps/
 │   └── desktop/
 │       ├── src-tauri/

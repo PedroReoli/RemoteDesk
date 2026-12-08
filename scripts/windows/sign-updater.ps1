@@ -3,11 +3,21 @@ param(
     [Parameter(Mandatory)]
     [string] $InstallerPath,
 
-    [string] $KeyDirectory = 'E:\AI_HUB\cofre\remotedesk-updater'
+    [string] $KeyDirectory = $env:REMOTEDESK_UPDATER_KEY_DIRECTORY
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$localConfig = Join-Path $PSScriptRoot '../../.privado/vps-ops.json'
+if ([string]::IsNullOrWhiteSpace($KeyDirectory) -and (Test-Path -LiteralPath $localConfig)) {
+    $settings = Get-Content -Raw -LiteralPath $localConfig | ConvertFrom-Json -AsHashtable
+    $KeyDirectory = $settings['updaterKeyDirectory']
+}
+
+if ([string]::IsNullOrWhiteSpace($KeyDirectory)) {
+    throw 'Configure REMOTEDESK_UPDATER_KEY_DIRECTORY ou informe -KeyDirectory.'
+}
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $version = (Get-Content -Raw -LiteralPath (Join-Path $root 'package.json') | ConvertFrom-Json).version

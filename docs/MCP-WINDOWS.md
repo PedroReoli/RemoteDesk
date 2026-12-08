@@ -64,7 +64,7 @@ anteriores pelo menu **Sair com segurança** do ícone na bandeja. Em PowerShell
 
 ```powershell
 $env:REMOTEDESK_PILOT_PUBLIC_HOST = 'mcp.reolicodeapi.com'
-$env:REMOTEDESK_PILOT_SSH_TARGET = 'mcp-tunnel@desk.reolicodeapi.com'
+$env:REMOTEDESK_PILOT_SSH_TARGET = 'mcp-tunnel@<host-vps>'
 $env:REMOTEDESK_PILOT_SSH_KEY = Join-Path $env:USERPROFILE '.ssh/id_ed25519_remotedesk_mcp_tunnel'
 node scripts/windows/mcp-web-pilot.mjs --ssh "$env:LOCALAPPDATA\Domus RemoteDesk\domus-remotedesk.exe"
 ```
