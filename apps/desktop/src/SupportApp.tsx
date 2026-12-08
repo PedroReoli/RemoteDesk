@@ -39,7 +39,7 @@ const SupportSettings = lazy(() => import('./components/SupportSettings').then(m
 const AboutRemoteDesk = lazy(() => import('./components/AboutRemoteDesk').then(module => ({ default: module.AboutRemoteDesk })))
 const McpPairingCard = lazy(() => import('./components/McpPairingCard').then(module => ({ default: module.McpPairingCard })))
 const AgentsWorkspace = lazy(() => import('./components/AgentsWorkspace').then(module => ({ default: module.AgentsWorkspace })))
-const APP_VERSION = '0.1.50'
+const APP_VERSION = '0.1.52'
 type Page = NavPage | 'advanced'
 function preference(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function savePreference(key: string, value: string) { try { window.localStorage.setItem(key, value) } catch { /* Session preferences still work if storage is disabled. */ } }

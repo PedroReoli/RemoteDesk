@@ -1,5 +1,11 @@
 const releases = [
   {
+    version: '0.1.52',
+    changes: [
+      'A opção Mostrar a aura em gravações de tela permite gravar a borda e os indicadores do agente em capturas compatíveis.',
+    ],
+  },
+  {
     version: '0.1.50',
     changes: [
       'A opção de iniciar com o Windows é consultada em segundo plano ao abrir a seção de inicialização.',
