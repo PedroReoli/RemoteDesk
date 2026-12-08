@@ -44,3 +44,7 @@ Thumbs.db
 # Migrations Prisma
 !packages/database/prisma/migrations/
 !packages/database/prisma/migrations/**/*.sql
+/.agents/
+/.trello/
+/.reoli-central.local.json
+/.privado

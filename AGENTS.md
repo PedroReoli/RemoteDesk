@@ -55,3 +55,8 @@ git diff --check
 
 Testes físicos `ignored` só podem ser executados explicitamente em host autorizado e
 ocioso. Consulte `apps/desktop/NATIVE_IO_DESKTOP.md`.
+
+## Regras
+Leia primeiro `.agents/rules/RULES-ROUTER.json`; carregue apenas as regras indicadas para a tarefa.
+## Skills
+Leia primeiro `.agents/SKILLS-ROUTER.json`; carregue apenas as skills indicadas e as memórias necessárias em `.agents/memory/`.
